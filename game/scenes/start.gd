@@ -8,7 +8,58 @@ const Match = preload("res://campaign/match.gd")
 const Art = preload("res://assets/pixel_art.gd")
 const Navigation = preload("res://ui/navigation.gd")
 
+const Display = preload("res://mobile/display.gd")
+const AndroidBridge = preload("res://mobile/android_bridge.gd")
+const Remap = preload("res://remap/panel.gd")
+var display: Display
+var remap: Remap
 var session := Match.new()
+
+
+func install_controls() -> void:
+    var mobile := OS.has_feature("android") or "--mobile" in OS.get_cmdline_user_args()
+    if mobile:
+        get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+        get_tree().quit_on_go_back = false
+        Input.emulate_mouse_from_touch = false
+        display = Display.new()
+        add_child(display)
+        display.attach(session)
+        if OS.has_feature("android"):
+            var bridge := AndroidBridge.new()
+            add_child(bridge)
+            bridge.attach(display)
+    remap = Remap.new()
+    add_child(remap)
+    session.hud.bindings = remap.bindings
+    var real := DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script") and OS.get_cmdline_user_args().has("--test-settings")==false
+    if real:
+        remap.configure()
+        session.sound.configure(session)
+    remap.changed.connect(session.hud.queue_redraw)
+    remap.closed.connect(session.hud.queue_redraw)
+    session.remap_requested.connect(open_remap)
+    if display:
+        display.overlay = remap
+        display.layout_changed.connect(func(_layout: String,_token: int) -> void:
+            if remap.visible:
+                remap.open(display.primary.region))
+
+
+func open_remap() -> void:
+    for child: Node in session.get_children():
+        if child.has_method("navigate"):
+            child.release()
+    if display:
+        display.interrupt()
+        remap.open(display.primary.region)
+    else:
+        remap.open()
+
+
+func _notification(what: int) -> void:
+    if what==NOTIFICATION_APPLICATION_PAUSED and remap:
+        remap.interrupt()
 
 
 class SmokeBook extends "res://memory/chronicle.gd":
@@ -25,6 +76,7 @@ func _ready() -> void:
     var font := SystemFont.new()
     font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Noto Sans CJK SC"])
     if "--smoke" not in OS.get_cmdline_user_args():
+        install_controls.call_deferred()
         return
     var save := ConfigFile.new()
     save.set_value("test", "title", TITLE)
@@ -109,6 +161,15 @@ func _ready() -> void:
     ok = ok and session.duel.backdrop == Art.World.backdrop(9,"B")
     session.begin_chapter(10)
     ok = ok and session.army[0].id == 41 and session.army[0].temporary
+    session.begin_chapter(11)
+    ok = ok and session.duel.backdrop == Art.World.backdrop(11)
+    session.begin_chapter(16)
+    ok = ok and session.campaign.chapter == 16
+    session.campaign.flags.route = "S"
+    session.begin_chapter(18)
+    ok = ok and session.duel.backdrop == Art.World.backdrop(18,"S") and session.army[0].has("tower_zone")
+    session.begin_chapter(19)
+    ok = ok and session.campaign.book.last_error==""
     for entry: String in DirAccess.get_files_at(book.folder):
         DirAccess.remove_absolute(book.folder.path_join(entry))
     DirAccess.remove_absolute(book.folder)
@@ -116,6 +177,7 @@ func _ready() -> void:
         push_error("Campaign start, rescue, rewind, recruitment or save failed")
         get_tree().quit(1)
         return
+    print("COA_FINALE_OK")
     print("COA_MARCH_OK")
     print("COA_FRONTIER_OK")
     print("COA_CAMPAIGN_OK")

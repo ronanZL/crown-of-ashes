@@ -61,6 +61,7 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     at_camp = false
     flags.erase("pair_forests")
     flags.erase("spell_field")
+    flags.erase("site_rewards")
     chapter = index
     if chapter >= 11 and chapter <= 19:
         flags.roland_promise = Quests.completed(company.camp,2)
@@ -107,6 +108,8 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
                     zones[Vector2i(x,y)] = floori(y/6.0)
             flags.spell_field = {"zones":zones}
         bind_army(army)
+        if contemporary():
+            Quests.Battle.phase(army,0,2)
     if chapter not in Frontier.SPECIAL and mission.is_empty():
         Politics.Rules.prepare(chapter,army,flags)
     book.reset()
@@ -131,7 +134,9 @@ func bind_army(army: Array) -> void:
             if u.id in [2,3] and u.get("personal",{}).get("awakened",false):
                 u.arts.awakened = true
     Bonds.prepare(company.camp,deployed,mission.get("cleared",chapter))
-    Bonds.begin(company.camp,mission.get("token","chapter-%d" % chapter))
+    var token: String = mission.get("token","chapter-%d" % chapter)
+    Quests.Battle.begin(army,token)
+    Bonds.begin(company.camp,token)
     Bonds.bind(company.camp,army)
 
 
@@ -186,6 +191,7 @@ func mission_exit(army: Array, state: int, won: bool) -> Dictionary:
         flags.erase("optional_run")
         flags.erase("spell_field")
         flags.erase("pair_forests")
+        flags.erase("site_rewards")
         var camp := company.camp
         var ledger := Ledger.new()
         ledger.start(mission.cleared,company.members,camp,flags,make_unit)
@@ -317,6 +323,14 @@ func markers() -> Dictionary:
     if flags.get("lia_recruited",false):
         labels.erase(Maps.HUT)
     return labels
+
+
+func grant_objective(u: Dictionary, points: int) -> String:
+    var rate := roundi(mission.get("rate",100)*company.camp.get("xp_percent",100)/100.0)
+    var result := Growth.objective(u,points,average,seed_value,rate)
+    if result.gain==0:
+        return ""
+    return "　%s 经验 +%d" % [u.name,result.gain] + ("　升至 Lv.%d"%u.level if result.levels else "")
 
 
 func grant(a: Dictionary, d: Dictionary, events: Array) -> void:

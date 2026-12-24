@@ -17,7 +17,7 @@ class Sign {
         try (var zip = new ZipFile(apk)) {
             var data = zip.getInputStream(zip.getEntry("AndroidManifest.xml")).readAllBytes();
             var xml = new AndroidBinXmlParser(ByteBuffer.wrap(data));
-            boolean packageOk = false, landscape = false;
+            boolean packageOk = false, orientationOk = false;
             while (xml.next() != AndroidBinXmlParser.EVENT_END_DOCUMENT) {
                 if (xml.getEventType() != AndroidBinXmlParser.EVENT_START_ELEMENT) continue;
                 for (int i = 0; i < xml.getAttributeCount(); i++) {
@@ -30,14 +30,14 @@ class Sign {
                     if ("activity".equals(xml.getName()) && "screenOrientation".equals(key)) {
                         int value = xml.getAttributeIntValue(i);
                         System.out.println("orientation=" + value);
-                        landscape |= value == 0;
+                        orientationOk |= value == 0 || value == 4 || value == 10 || value == 13;
                     }
                     if ("uses-sdk".equals(xml.getName())) {
                         System.out.println(key + "=" + xml.getAttributeIntValue(i));
                     }
                 }
             }
-            if (!packageOk || !landscape) throw new IllegalStateException("Unexpected Android manifest");
+            if (!packageOk || !orientationOk) throw new IllegalStateException("Unexpected Android manifest");
         }
     }
 

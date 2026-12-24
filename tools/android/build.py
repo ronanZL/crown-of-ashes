@@ -97,9 +97,9 @@ def export(work, bridge=False):
 config/name="Crown of Ashes M11 Debug"
 config/icon="res://icon.svg"
 [display]
-window/handheld/orientation=0
+window/handheld/orientation=6
 [input_devices]
-pointing/emulate_mouse_from_touch=true
+pointing/emulate_mouse_from_touch=false
 pointing/emulate_touch_from_mouse=false
 """)
         if bridge:

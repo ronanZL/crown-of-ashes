@@ -1,0 +1,129 @@
+extends Node
+
+const OPTIONS := "user://preferences-v1.cfg"
+const TRACKS := {
+    "embers":preload("res://assets/sound/embers.wav"),
+    "march":preload("res://assets/sound/march.wav"),
+    "river":preload("res://assets/sound/river.wav"),
+    "sword":preload("res://assets/sound/sword.wav"),
+    "axe":preload("res://assets/sound/axe.wav"),
+    "fist":preload("res://assets/sound/fist.wav"),
+    "bow":preload("res://assets/sound/bow.wav"),
+    "blast":preload("res://assets/sound/blast.wav"),
+    "button":preload("res://assets/sound/button.wav"),
+    "glint":preload("res://assets/sound/glint.wav")
+}
+const LABEL := {"master":"总音量","music":"音乐","ambient":"环境","effects":"音效"}
+var levels := {"master":80,"music":60,"ambient":40,"effects":80}
+var path := ""
+var active := false
+var players := {}
+var index := 0
+var track := ""
+var session: Node
+
+
+func configure(game: Node, file: String = OPTIONS) -> void:
+    session = game
+    path = file
+    var config := ConfigFile.new()
+    if file!="" and config.load(file)==OK:
+        for key: String in levels:
+            var volume: Variant = config.get_value("volume",key,levels[key])
+            if volume is int:
+                levels[key] = clampi(volume,0,100)
+        for key: String in ["fast","cinematic","threat"]:
+            var value: Variant = config.get_value("play",key,game.get(key))
+            if value is bool:
+                game.set(key,value)
+        game.duel.reduced = config.get_value("play","reduced",false)==true
+    for channel: String in ["music","ambient","ui","fx0","fx1","fx2","fx3"]:
+        var player := AudioStreamPlayer.new()
+        add_child(player)
+        players[channel] = player
+    active = true
+    apply()
+    game.refresh()
+
+
+func save() -> void:
+    if path=="":
+        return
+    var config := ConfigFile.new()
+    for key: String in levels:
+        config.set_value("volume",key,levels[key])
+    for key: String in ["fast","cinematic","threat"]:
+        config.set_value("play",key,session.get(key))
+    config.set_value("play","reduced",session.duel.reduced)
+    if config.save(path)!=OK:
+        push_warning("设置未能写入磁盘。")
+
+
+func apply() -> void:
+    for channel: String in players:
+        var bus := channel if channel in ["ambient","music"] else "effects"
+        var volume: float = levels.master*levels[bus]/10000.0
+        players[channel].volume_db = linear_to_db(volume) if volume>0 else -100.0
+        if volume==0:
+            players[channel].stop()
+    if active:
+        scene(session.mode,session.campaign.at_camp)
+
+
+func cycle(key: String) -> void:
+    if key in levels:
+        levels[key] = (levels[key]+20)%120
+        apply()
+        save()
+
+
+func loop(channel: String, name: String) -> void:
+    var player: AudioStreamPlayer = players[channel]
+    if levels.master==0 or levels[channel]==0:
+        return
+    if player.playing and player.stream==TRACKS[name]:
+        return
+    var stream: AudioStreamWAV = TRACKS[name]
+    stream.loop_end = roundi(stream.get_length()*stream.mix_rate)
+    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    player.stream = stream
+    player.play()
+
+
+func scene(mode: String, camp: bool) -> void:
+    if not active:
+        return
+    if mode not in ["slots","choice","busy"]:
+        track = "embers" if camp or mode in ["menu","ending","victory","defeat","dialogue"] else "march"
+    loop("music",track if track!="" else "embers")
+    if track=="march":
+        loop("ambient","river")
+    else:
+        players.ambient.stop()
+
+
+func cue(kind: String, critical := false) -> void:
+    if not active or levels.master==0 or levels.effects==0:
+        return
+    var name: String = {"lance":"sword","magic":"blast","dragon":"blast"}.get(kind,kind)
+    if not TRACKS.has(name):
+        return
+    index = (index+1)%4
+    var player: AudioStreamPlayer = players["ui" if kind=="button" else "fx%d"%index]
+    player.stream = TRACKS[name]
+    player.pitch_scale = (0.8 if kind=="lance" else 1.0)*(0.89 if critical else 1.0)
+    player.play()
+    if critical and name!="blast":
+        cue("blast")
+
+
+func silence_hits() -> void:
+    for channel: String in players:
+        if channel.begins_with("fx"):
+            players[channel].stop()
+
+
+func _notification(what: int) -> void:
+    if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]:
+        for player: AudioStreamPlayer in players.values():
+            player.stream_paused = what == NOTIFICATION_APPLICATION_PAUSED

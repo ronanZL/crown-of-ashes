@@ -173,6 +173,9 @@ static func _map(session: Object,action: Dictionary,field: Dictionary) -> String
             if not result.ok:
                 return result.message
             session.campaign.report = result.message
+            if session.campaign is Object and session.campaign.has_method("grant_objective"):
+                var healed: int = result.get("heal",0)
+                session.campaign.report += session.campaign.grant_objective(u,clampi(healed,10,20) if healed>0 else 15)
             session.message = result.message
             session.update_terrain()
             session.refresh()

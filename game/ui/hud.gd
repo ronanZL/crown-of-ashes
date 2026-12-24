@@ -35,6 +35,8 @@ var vista: Texture2D
 var view: Dictionary
 var buttons: Dictionary = {}
 var active: Array[String] = []
+var bindings := preload("res://remap/bindings.gd").new()
+var audio_page := false
 var settings := false
 var gallery := false
 var mode := ""
@@ -104,7 +106,10 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
     b.show()
 
 func choose(key: String) -> void:
-    if key in ["settings","gallery","back"]:
+    if key=="audio" or (key=="back" and audio_page):
+        audio_page = not audio_page
+        refresh(view)
+    elif key in ["settings","gallery","back"]:
         settings = key == "settings"
         gallery = key == "gallery"
         refresh(view)
@@ -120,6 +125,7 @@ func refresh(data: Dictionary) -> void:
     mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
     if mode != "menu":
         settings = false
+        audio_page = false
         gallery = false
     var speed := "动画   快速" if view.fast else "动画   普通"
     var threat := "威胁范围   开" if view.threat else "威胁范围   关"
@@ -134,12 +140,21 @@ func refresh(data: Dictionary) -> void:
             for i in 5:
                 button("demo_" + kinds[i],names[i],152,308+i*46,300,40)
             button("back","返　回",152,538,300,42,true)
+        elif audio_page:
+            var labels := {"master":"总音量","music":"音乐","ambient":"环境","effects":"音效"}
+            var i := 0
+            for key: String in labels:
+                button("volume_"+key,"%s    %d%%    ›" % [labels[key],view.get("levels",{}).get(key,0)],152,310+i*53,300,44)
+                i += 1
+            button("back","返回设置",152,528,300,46,true)
         elif settings:
-            button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,310,300,46)
-            button("speed",speed,152,364,300,46)
-            button("threat",threat,152,418,300,46)
-            button("reduced","减少镜头晃动   " + ("开" if view.get("reduced",false) else "关"),152,472,300,46)
-            button("back","返　回",152,526,300,46,true)
+            button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,304,300,36)
+            button("speed",speed,152,344,300,36)
+            button("threat",threat,152,384,300,36)
+            button("reduced","减弱晃动与闪光   " + ("开" if view.get("reduced",false) else "关"),152,424,300,36)
+            button("audio","声音设置",152,464,300,36)
+            button("remap","键盘与手柄",152,504,300,36)
+            button("back","返　回",152,544,300,36,true)
         else:
             button("campaign","开启战役",152,307,300,49,true)
             button("load","读取存档",152,364,300,40)
@@ -284,7 +299,7 @@ func menu() -> void:
     box(432,279,50,1,GOLD)
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
-    label("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜",152,620,300,19,IVORY,CENTER,true)
+    label("点按增大音量，满格后静音" if audio_page else ("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜"),152,620,300,19,IVORY,CENTER,true)
     label("固定演示  ·  不影响实战" if gallery else "序章 至 终章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:
@@ -428,7 +443,7 @@ func draw_page() -> void:
         return
     if mode=="menu":
         menu()
-        label("方向键 / 十字键    选择        Enter / A    确认        Esc / B    返回",654,661,560,17,IVORY,RIGHT)
+        label("选择    %s / %s 确认    %s / %s 返回" % [bindings.hint("accept",false),bindings.hint("accept",true),bindings.hint("back",false),bindings.hint("back",true)],654,661,560,17,IVORY,RIGHT)
         return
     if mode != "slots":
         frame(Rect2(23,27,828,666),GOLD)
@@ -535,9 +550,10 @@ func draw_page() -> void:
     box(882,391,352,1,EDGE)
     var hint: String = HINT[mode]
     if controls != "" and mode != "busy":
-        hint = "A 确认    B 返回    Start 侧栏    X 待机" if controls == "pad" else "Enter 确认    Esc 返回    Tab 侧栏    X 待机"
-        if mode == "preview":
-            hint = "A 确认    B 返回" if controls == "pad" else "Enter 确认    Esc 返回"
+        var pad := controls=="pad"
+        hint = "%s 确认  %s 返回" % [bindings.hint("accept",pad),bindings.hint("back",pad)]
+        if mode!="preview":
+            hint += "  %s 侧栏  %s 待机" % [bindings.hint("panel",pad),bindings.hint("wait",pad)]
     if mode == "idle" and chapter >= 0 and view.report != "":
         hint = view.report
     if mode == "preview" and chapter >= 2:

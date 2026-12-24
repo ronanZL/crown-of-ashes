@@ -87,7 +87,19 @@ static func award(u: Dictionary, foe: Dictionary, damage: int, killed: bool,
             "elite": points += 30
             _: points += 20
     var percent: int = _percent(foe.get("level", 1) - u.level, average - u.level)
-    var remaining: int = (MAX_LEVEL - u.level) * 100 - u.xp
+    return _credit(u,points,percent,seed_value,xp_rate)
+
+
+static func objective(u: Dictionary, points: int, average: int, seed_value: int, xp_rate: int) -> Dictionary:
+    if not _player(u) or u.hp<=0 or points<=0:
+        return {"gain":0,"levels":0,"changes":{}}
+    _defaults(u)
+    return _credit(u,points,_percent(0,average-u.level),seed_value,xp_rate)
+
+
+static func _credit(u: Dictionary, points: int, percent: int, seed_value: int, xp_rate: int) -> Dictionary:
+    var result := {"gain":0,"levels":0,"changes":{}}
+    var remaining: int = maxi(0,(MAX_LEVEL - u.level) * 100 - u.xp)
     result.gain = mini(remaining, floori(points * percent * xp_rate / 10000.0))
     u.xp += result.gain
     while u.xp >= 100:

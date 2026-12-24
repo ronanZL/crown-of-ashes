@@ -1,6 +1,8 @@
 extends Node2D
 
 signal finished
+signal impact(kind: String, critical: bool)
+signal interrupted
 
 const Portraits = preload("res://assets/portraits/atlas.gd")
 const Ford = preload("res://battle/duel/ford.gd")
@@ -90,6 +92,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
 
 func skip() -> void:
     if visible:
+        interrupted.emit()
         field.transform = original
         if sidebar:
             sidebar.modulate.a = 1.0
@@ -99,7 +102,15 @@ func skip() -> void:
 
 
 func _process(delta: float) -> void:
+    var before := elapsed
     elapsed += delta * speed
+    for i in beats.size():
+        var beat := beats[i]
+        var hit: Dictionary = records[i]
+        if hit.hit and hit.crit and before<=beat.start and elapsed>beat.start:
+            impact.emit("glint",false)
+        if hit.hit and before<beat.contact and elapsed>=beat.contact:
+            impact.emit(beat.kind,hit.crit)
     if elapsed >= ending + EXIT:
         skip()
     else:

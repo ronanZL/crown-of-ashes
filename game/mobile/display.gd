@@ -6,6 +6,7 @@ signal layout_changed(layout_name: String, token: int)
 const MOVE_THRESHOLD := 12.0
 const HOLD_MS := 480
 
+var overlay: Control
 var game: Node
 var scene := SubViewport.new()
 var output := SubViewport.new()
@@ -205,7 +206,9 @@ func _notification(what: int) -> void:
         NOTIFICATION_APPLICATION_RESUMED:
             _resumed = true
         NOTIFICATION_WM_GO_BACK_REQUEST:
-            if game and _focused and _resumed:
+            if overlay and overlay.visible:
+                overlay.call("back")
+            elif game and _focused and _resumed:
                 _back()
 
 
@@ -277,6 +280,8 @@ func _input(event: InputEvent) -> void:
 
 
 func secondary_touch(event: InputEvent, token: int) -> void:
+    if overlay and overlay.visible:
+        return
     if layout == "external" and token == generation:
         touch(event,true)
 

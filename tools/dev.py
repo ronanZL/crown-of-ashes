@@ -86,6 +86,7 @@ def main():
             ("spell_field","spells/field.gd","failures 0"),
             ("epilogue","epilogue/matrix.gd","failures 0"),
             ("ending_view","epilogue/view.gd","failures 0"),
+            ("hero_battle","hero_battle/test_hero_battle.gd","0 failures"),
             ("politics","politics/test_politics.gd","politics PASS"),
             ("spell_commands","spells/commands.gd","failures 0"),
             ("bridge","android_bridge/check.gd","ANDROID_BRIDGE_OK"),

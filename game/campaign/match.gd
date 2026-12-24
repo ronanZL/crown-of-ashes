@@ -1,5 +1,7 @@
 extends Node
 
+signal remap_requested
+var sound := preload("res://audio/mixer.gd").new()
 signal decided(answer: String)
 const Ending = preload("res://epilogue/panel.gd")
 var ending := Ending.new()
@@ -76,7 +78,10 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     hud = interface.new()
     add_child(hud)
     hud.connect("action", request)
+    add_child(sound)
     add_child(duel)
+    duel.impact.connect(sound.cue)
+    duel.interrupted.connect(sound.silence_hits)
     duel.sidebar = hud
     hub.hide()
     add_child(hub)
@@ -106,6 +111,7 @@ func outside_hud() -> bool:
 
 
 func refresh() -> void:
+    sound.scene(mode,campaign.at_camp)
     ending.visible = mode=="ending"
     careers.visible = mode=="careers"
     personal.visible = mode=="personal"
@@ -116,9 +122,10 @@ func refresh() -> void:
         board.hide()
         return
     var view := {
+        "levels":sound.levels,
         "brief":campaign.data.get("brief",""), "location":campaign.data.get("location",""),
         "prompt":prompt, "choices":choices, "skill_page":skill_page, "skill_unit":skill_unit,
-        "assist":assist, "art_name":Arts.Catalog.entry(art_id)[0] if art_id != "" else "普通攻击",
+        "assist":assist, "art_name":Arts.art_name(selected,art_id),
         "mode": mode, "units": army, "rows": rows, "team": team, "turn": turn,
         "confirmation": confirmation,
         "chapter":campaign.chapter, "title":campaign.data.get("title","白榆河渡口"),
@@ -590,7 +597,7 @@ func select(u: Dictionary) -> void:
     origin = u.pos
     moves = board_script.reachable(u, army, rows)
     update_range()
-    message = "%s  ·  右键 / Esc / B 取消选择" % u.name
+    message = "%s  ·  右键或返回键取消选择" % u.name
     refresh()
 
 
@@ -662,7 +669,7 @@ func press(cell: Vector2i) -> void:
             mode = "preview"
             target = unit
             path = []
-            message = "右键 / Esc / B 返回上一步。"
+            message = "右键或返回键回到上一步。"
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
@@ -675,7 +682,7 @@ func press(cell: Vector2i) -> void:
         mode = "moved"
         hover_cell = NONE
         update_range()
-        message = "右键 / Esc / B 可撤销移动。"
+        message = "右键或返回键可撤销移动。"
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:
             message = "只有艾德里安能带队撤离，请为他留出南门。"
     elif not unit.is_empty() and unit.team == 1:
@@ -687,6 +694,7 @@ func press(cell: Vector2i) -> void:
 
 
 func request(key: String) -> void:
+    sound.cue("button")
     if not confirmation.is_empty():
         var pending := confirmation
         confirmation = ""
@@ -724,7 +732,13 @@ func action(key: String) -> void:
     if key.begins_with("demo_") and mode == "menu":
         showcase(key.trim_prefix("demo_"))
         return
-    if key == "reduced":
+    if key=="remap" and mode=="menu":
+        remap_requested.emit()
+        return
+    if key.begins_with("volume_") and mode=="menu":
+        sound.cycle(key.trim_prefix("volume_"))
+        sound.cue("button")
+    elif key == "reduced":
         duel.reduced = not duel.reduced
     elif key == "speed":
         fast = not fast
@@ -831,7 +845,7 @@ func action(key: String) -> void:
         return
     elif key == "wait" and mode in ["selected", "moved"]:
         record_action()
-        await finish_unit()
+        await finish_unit(true)
         return
     elif key == "attack" and mode == "preview":
         record_action()
@@ -842,6 +856,8 @@ func action(key: String) -> void:
         await fight(selected, target)
         await finish_unit()
         return
+    if key in ["reduced","fast","speed","threat","cinematic"]:
+        sound.save()
     refresh()
 
 
@@ -933,6 +949,8 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
             continue
         refresh()
         var seconds := 0.28 if fast else 0.72
+        if event.hit and not instant:
+            sound.cue(source.kind,event.crit)
         board.call("play_strike", event, 0.0 if instant else seconds)
         await delay(seconds)
     if campaign.chapter >= 2:
@@ -999,6 +1017,7 @@ func field_kit() -> void:
         campaign.report = Kit.apply(selected,item,campaign.flags)
         if item.has("target") and campaign.contemporary():
             Run.Bonds.award(campaign.company.camp,selected.id,item.target.id,"heal",str(turn),item.heal)
+            campaign.report += campaign.grant_objective(selected,clampi(item.heal,10,20))
         if not item.get("weapon",false):
             await finish_unit()
             return
@@ -1028,6 +1047,9 @@ func operation(phase: String) -> Dictionary:
 func ended(phase: String = "action") -> bool:
     if campaign.chapter >= 0:
         var outcome: Dictionary
+        var site := ""
+        if phase=="action" and campaign.contemporary() and team==0 and not selected.is_empty():
+            site = campaign.markers().get(selected.pos,"")
         if campaign.chapter >= 2:
             outcome = await operation(phase)
         else:
@@ -1039,6 +1061,11 @@ func ended(phase: String = "action") -> bool:
             Run.Bonds.bind(campaign.company.camp,army)
         if not outcome.message.is_empty():
             campaign.report = outcome.message
+        if site!="" and outcome.result!="defeat" and (outcome.result=="victory" or campaign.markers().get(selected.pos,"")!=site):
+            var claimed: Dictionary = campaign.flags.get_or_add("site_rewards",{})
+            if not claimed.has(selected.pos):
+                claimed[selected.pos] = selected.id
+                campaign.report += campaign.grant_objective(selected,20)
         if outcome.result.is_empty():
             return false
         clear_selection()
@@ -1062,7 +1089,19 @@ func ended(phase: String = "action") -> bool:
     return true
 
 
-func finish_unit() -> void:
+func phase_start(side: int, round_number: int) -> void:
+    Run.Magic.reset_phase(army,side,round_number)
+    if campaign.contemporary():
+        var forest := []
+        for u: Dictionary in army:
+            if u.hp>0 and rows[u.pos.y][u.pos.x]=="f":
+                forest.append(u.id)
+        Run.Quests.Battle.phase(army,side,round_number*2+side,forest)
+
+
+func finish_unit(waited := false) -> void:
+    if campaign.contemporary():
+        Run.Quests.Battle.end_action(selected,waited,moved)
     selected.acted = true
     if campaign.chapter >= 2:
         selected.battle.moved = moved
@@ -1080,7 +1119,7 @@ func enemy_phase() -> void:
     mode = "busy"
     message = "敌军阶段"
     if campaign.chapter >= 2:
-        Run.Magic.reset_phase(army,1,turn)
+        phase_start(1,turn)
     for u: Dictionary in army:
         if u.team == 1:
             u.acted = false
@@ -1121,7 +1160,7 @@ func enemy_phase() -> void:
         clear_selection()
         if await ended("round"):
             return
-        Run.Magic.reset_phase(army,0,turn+1)
+        phase_start(0,turn+1)
     team = 0
     turn += 1
     for u: Dictionary in army:

@@ -35,7 +35,7 @@ func click(key: String) -> void:
         e.position = b.get_rect().get_center()
         e.pressed = down
         root.push_input(e,true)
-    if key in ["back","settings","gallery"]:
+    if key in ["back","settings","gallery","audio"]:
         check(sent.size()==n,key)
     else:
         check(sent.size()==n+1 and sent.back()==key,key)
@@ -92,7 +92,11 @@ func run() -> void:
     data.fast = true
     click("threat")
     data.threat = true
-    await capture("menu",["cinematic","speed","threat","reduced","back"],"settings")
+    await capture("menu",["cinematic","speed","threat","reduced","audio","remap","back"],"settings")
+    click("audio")
+    await capture("menu",["volume_master","volume_music","volume_ambient","volume_effects","back"],"audio")
+    click("volume_master")
+    click("back")
     click("back")
     click("quit")
     click("start")
