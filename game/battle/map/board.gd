@@ -10,6 +10,7 @@ signal cell_pressed(cell: Vector2i)
 signal cell_hovered(cell: Vector2i)
 
 const TILE := 32
+const EFFECT_TIME := 0.32
 const READY_RATE := {"bow":0.95, "axe":1.05, "lance":1.2, "sword":1.4, "fist":1.7}
 const OUT := Vector2i(-1, -1)
 const INK := Color("#101b2b")
@@ -46,6 +47,13 @@ var _terrain_key: Array = []
 var _selected := -1
 var _selected_at := 0.0
 var _elapsed := 0.0
+var _focus := OUT
+var _focus_at := 0.0
+var _preview: Array = []
+var _shown := 0
+var _effect := ""
+var _effect_cell := OUT
+var _effect_age := 0.0
 var _last_step := 0
 var _tracks: Array[Dictionary] = []
 var _view: Dictionary = {}
@@ -140,10 +148,19 @@ func _ready() -> void:
 
 
 func _tick() -> void:
-    if _view.is_empty() or not is_visible_in_tree() or _view.get("reduced",false):
+    if _view.is_empty() or not is_visible_in_tree():
+        return
+    if not _effect.is_empty():
+        _effect_age += _beat.wait_time
+        if _effect_age >= EFFECT_TIME:
+            _effect = ""
+        queue_redraw()
+    if _view.get("reduced",false):
         return
     _elapsed += _beat.wait_time
-    if _elapsed - _selected_at >= 0.1199:
+    if _shown < _preview.size():
+        _shown += 1
+    if _shown == _preview.size() and _elapsed - maxf(_selected_at,_focus_at) >= 0.1199:
         _beat.wait_time = 1.0/15.0
     if scenery:
         _floor.queue_redraw()
@@ -153,6 +170,27 @@ func _tick() -> void:
 
 func _exit_tree() -> void:
     get_window().mouse_exited.disconnect(_leave)
+
+
+func feedback(cell: Vector2i, kind: String) -> void:
+    if kind not in ["accept","cancel","blocked"] or not _inside(cell,_view.get("rows",[])):
+        return
+    _effect = kind
+    _effect_cell = cell
+    _effect_age = 0.0
+    queue_redraw()
+
+
+func _preview_route(path: Array, reduced: bool) -> void:
+    # 鼠标沿路线滑动时，已经显示的公共前缀不再重播。
+    if path != _preview:
+        var shared := 0
+        while shared < mini(_shown,path.size()) and path[shared] == _preview[shared]:
+            shared += 1
+        _preview = path.duplicate()
+        _shown = mini(path.size(),maxi(2,shared))
+    if reduced:
+        _shown = path.size()
 
 
 func refresh(view: Dictionary) -> void:
@@ -165,19 +203,32 @@ func refresh(view: Dictionary) -> void:
             _terrain_key = key
             _field.queue_redraw()
             _tracks.clear()
-        var areas := [view.moves,view.attacks,view.danger,view.get("extra_reach",[]),view.get("healing_cells",[]),Overlay.action_color(view)]
+        var areas := [view.moves,view.attacks,view.get("heat",view.get("danger",[])),
+            view.get("pinned_moves",[]),view.get("extra_reach",[]),
+            view.get("healing_cells",[]),Overlay.action_color(view)]
         if areas != _range_key:
             _range_key = areas.duplicate(true)
             _ranges.queue_redraw()
         var id: int = view.selected.get("id",-1)
-        if id != _selected:
+        var changed := id != _selected
+        if changed:
             _selected = id
             _selected_at = _elapsed
-            if id >= 0 and _beat.is_inside_tree() and not view.get("reduced",false):
+        var moved: bool = view.hover_cell != _focus
+        if moved:
+            _focus = view.hover_cell
+            _focus_at = _elapsed
+        _preview_route(view.path,view.get("reduced",false))
+        if not view.get("reduced",false) and (changed or moved or _shown < _preview.size()):
+            if _beat.is_inside_tree() and _beat.wait_time > 0.04:
                 _beat.start(0.04)
         if view.get("reduced",false) or view.get("mode","") == "selected":
             _tracks.clear()
     else:
+        _effect = ""
+        _focus = OUT
+        _preview_route([],true)
+        _tracks.clear()
         _terrain_key.clear()
         _field.queue_redraw()
         _selected = -1
@@ -290,6 +341,16 @@ func _draw_tracks() -> void:
             draw_set_transform(p,0,Vector2(1,0.45))
             draw_arc(Vector2.ZERO,4+12*t,0,TAU,20,Color(BLUE,1-t),2)
             draw_set_transform(Vector2.ZERO)
+        elif track.tile in ["b","="]:
+            var wood: bool = track.tile == "b"
+            var tint := Color("#ffc678") if wood else Color("#edddc4")
+            for side: int in [-1,1]:
+                var chip := p + Vector2(side*(3+6*t),-sin(t*PI)*5)
+                if wood:
+                    draw_line(chip,chip+Vector2(side*3,-2),Color(tint,1-t),1.5)
+                else:
+                    draw_circle(chip,1.5+t*2,Color(tint,0.75*(1-t)))
+            draw_line(p-track.dir*3,p+track.dir*2,Color(INK,0.65*(1-t)),3)
         else:
             var dir: Vector2 = track.dir
             var tint := Color("#add86d") if track.tile == "f" else Color("#ffdda0")
@@ -297,7 +358,11 @@ func _draw_tracks() -> void:
                 var offset := dir.orthogonal()*side
                 var sole := p + offset*3 + dir*side*2
                 draw_line(sole,sole-dir*4,Color(INK,0.7*(1-t)),2)
-                draw_circle(sole+offset*t*7-Vector2(0,sin(t*PI)*4),1.6-t,Color(tint,1-t))
+                var mote := sole+offset*t*7-Vector2(0,sin(t*PI)*4)
+                if track.tile == "f":
+                    draw_line(mote,mote+offset.rotated(t*PI)*4,Color(tint,1-t),2)
+                else:
+                    draw_circle(mote,1.6-t,Color(tint,1-t))
 
 
 func _center(cell: Vector2i) -> Vector2:
@@ -393,9 +458,11 @@ func _rest(unit: Dictionary) -> void:
 func _draw() -> void:
     if _view.is_empty():
         return
-    Overlay.route(self,_view.path)
+    var reduced: bool = _view.get("reduced",false)
+    var clock := 0.0 if reduced else _elapsed
+    Overlay.route(self,_preview,_shown,_view)
     _draw_tracks()
-    Overlay.cursor(self,_view,0.0 if _view.get("reduced",false) else _elapsed)
+    Overlay.cursor(self,_view,clock,1.0 if reduced else _elapsed-_focus_at)
     var source: Dictionary = {}
     var target: Dictionary = {}
     var walking: Dictionary = {}
@@ -436,6 +503,8 @@ func _draw() -> void:
         var layer := _view.duplicate()
         layer.walker_cell = walker_cell
         scenery.foreground(self,layer,_elapsed)
+    if not _effect.is_empty():
+        Overlay.response(self,_center(_effect_cell),_effect,0.0 if reduced else _effect_age/EFFECT_TIME)
 
 
 func _highlights(canvas: Node2D) -> void:
@@ -450,13 +519,20 @@ func _unit(unit: Dictionary, point: Vector2, pose: String, phase: float, facing:
         draw_circle(Vector2.ZERO,11 if unit.get("mounted",false) else 8,Color("#09142285"))
         draw_set_transform(Vector2.ZERO)
     if actors:
-        actors.draw(self,_art,unit,point,pose,phase,facing,_view)
+        var stance := point
+        if pose == "ready":
+            var reach := 1.5 if unit.get("kind","") in ["lance","fist"] else 0.8
+            stance += Vector2(facing)*reach*(0.5-0.5*cos(TAU*phase))
+        actors.draw(self,_art,unit,stance,pose,phase,facing,_view)
     elif _art:
         _art.draw_unit(self,unit,point,pose,phase)
     else:
         draw_circle(point,10,INK)
         draw_circle(point,8,color)
         draw_circle(point+Vector2(facing)*3,3,Color.WHITE)
+    if pose in ["ready","start"] and unit.id == _selected and _view.get("mode","") != "busy":
+        var pulse := 0.0 if _view.get("reduced",false) else sin(_elapsed*6)
+        Overlay.halo_front(self,_center(unit.pos),pulse)
     if unit.hp < unit.max_hp or _view.get("show_bars",false):
         var bar := point.round()+Vector2(-10,13)
         draw_rect(Rect2(bar,Vector2(20,3)),INK)
@@ -467,6 +543,8 @@ func _unit(unit: Dictionary, point: Vector2, pose: String, phase: float, facing:
         var p := point + Vector2(11, -11)
         draw_circle(p, 5, INK)
         draw_polyline(PackedVector2Array([p + Vector2(-3, 0), p + Vector2(-1, 2), p + Vector2(3, -2)]), color, 2)
+    if unit.team != 0 and unit.hp > 0 and unit.id in _view.get("pins",[]):
+        Overlay.lock_badge(self,point+Vector2(-10,-10))
 
 
 func _duel(source: Dictionary, target: Dictionary) -> void:
