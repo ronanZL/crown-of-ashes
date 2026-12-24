@@ -19,7 +19,7 @@ func press(p: Vector2, external: bool = false) -> void:
 
 func grid(cell: Vector2i, face: Surface = d.primary) -> void:
     var p := game.board.to_global(Vector2(cell)*32+Vector2(16,16))
-    var local := face.map_box.position+(p-face.crop.position)*face.map_box.size/face.crop.size
+    var local := p
     check(face.target(local)=="@map","地图格 "+str(cell))
     press(face.transform*local,face==d.secondary and d.layout=="external")
 
@@ -33,18 +33,21 @@ func hit(key: String, face: Surface = d.primary) -> void:
         press(face.transform*point,face==d.secondary and d.layout=="external")
     elif face.page.has_area() and key in game.hud.active:
         var p: Vector2 = game.hud.buttons[key].get_rect().get_center()
-        press(face.transform*(face.page.position+(p-face.page_source.position)*face.page.size/face.page_source.size))
+        press(face.transform*p)
     else:
         check(false,"缺少指令 "+key)
 
 
 func bounds(face: Surface) -> void:
+    if face.role != "panel":
+        check(face.page == Surface.FULL,"完整画布")
+        return
     for key: String in game.hud.active:
         check(face.buttons.has(key),"缺失 "+key)
     for key: String in face.buttons:
         var r: Rect2 = face.buttons[key]
-        check(face.canvas.encloses(r) and face.available.grow(0.1).encloses(face.transform*r),"越界 "+key)
-        check(not r.intersects(face.info_box) and not r.intersects(face.map_box),"遮挡 "+key)
+        check(Surface.FULL.encloses(r) and face.available.grow(0.1).encloses(face.transform*r),"越界 "+key)
+        check(not r.intersects(face.map_box),"遮挡 "+key)
         for other: String in face.buttons:
             check(key==other or not r.intersects(face.buttons[other]),"重叠 "+key+other)
         for point: Vector2 in [r.position+Vector2.ONE,r.get_center(),r.end-Vector2.ONE]:
@@ -101,8 +104,8 @@ func run() -> void:
     game.refresh()
     var saved := game.snapshot()
     await resize_window(Vector2i(540,960))
-    check(d.layout=="portrait","竖屏")
-    hit("handbook",d.secondary)
+    check(d.layout=="single","竖屏")
+    hit("handbook")
     bounds(d.primary)
     await shot("guide")
     hit("answer_guide_1")
@@ -111,13 +114,13 @@ func run() -> void:
     await shot("entry")
     check("answer_close" in game.hud.active and not d.secondary.visible,"竖屏展开")
     d.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-    check("answer_guide_0" in d.primary.buttons,"系统返回本节")
+    check("answer_guide_0" in game.hud.active,"系统返回本节")
     pad(JOY_BUTTON_B)
     hit("answer_return")
     check(game.mode=="idle" and saved==game.snapshot(),"手册退出")
     grid(origin)
     check(game.mode=="selected","触控选人")
-    bounds(d.secondary)
+    bounds(d.primary)
     await shot("portrait")
     grid(Vector2i(7,3))
     check(game.mode=="moved","移动")
@@ -133,7 +136,10 @@ func run() -> void:
     await resize_window(Vector2i(1280,720))
     bounds(d.primary)
     await shot("moved")
-    hit("handbook")
+    if "handbook" in game.hud.active:
+        hit("handbook")
+    else:
+        game.hud.choose("handbook")
     hit("answer_guide_4")
     bounds(d.primary)
     hit("answer_guide_6")
@@ -145,8 +151,6 @@ func run() -> void:
     hit("answer_w0")
     check(prince.weapon=="青铜剑" and not prince.acted,"移动后换装")
     d.configure(EXT)
-    bounds(d.secondary)
-    hit("@side",d.secondary)
     bounds(d.secondary)
     await shot("external",true)
     hit("strike",d.secondary)

@@ -5,7 +5,7 @@ const Start = preload("res://scenes/start.tscn")
 const Surface = preload("res://mobile/surface.gd")
 const FOLD := {"safe":Rect2(12,8,1256,704),"hinge":Rect2(0,348,1280,24)}
 const EXT := {"external":Vector2i(1280,720)}
-var d := Display.new()
+var d: Display
 var game: Node
 var errors := 0
 
@@ -52,7 +52,7 @@ func pad(code: JoyButton, down: bool) -> void:
 
 func cell(x: int, y: int, face: Surface = d.primary) -> Vector2:
     var pos: Vector2 = game.board.to_global(Vector2(x,y)*32+Vector2(16,16))
-    return face.transform*(face.map_box.position+(pos-face.crop.position)*face.map_box.size/face.crop.size)
+    return face.transform*pos
 
 
 func button(face: Surface, key: String) -> Vector2:
@@ -82,12 +82,21 @@ func run() -> void:
     var start := Start.instantiate()
     root.add_child(start)
     game = start.session
-    start.add_child(d)
-    d.attach(game)
+    await process_frame
+    d = start.display
+    if d == null:
+        d = Display.new()
+        start.add_child(d)
+        d.attach(game)
+    d.configure(EXT)
+    check(d.layout == "single" and d.primary.page == Surface.FULL,"default off")
+    d.configure()
+    d.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
     game.instant = true
     game.rng.seed = 301
     await process_frame
-    tap(Vector2(300,430))
+    d.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+    tap(d.primary.transform*game.hud.buttons.start.get_global_rect().get_center())
     check(game.mode == "idle","start")
     if game.mode != "idle":
         quit(1)
@@ -130,13 +139,21 @@ func run() -> void:
     drag(pos+Vector2(120,0),1)
     d.touch(finger(pos,false))
     d.touch(finger(pos,false,1))
-    check(d.zoom > 1 and game.mode == "idle","pinch")
+    check(game.zoom > 0 and game.mode == "idle","pinch")
+    var before_pan: Vector2 = game.board.position
+    d.touch(finger(Vector2(450,350),true))
+    drag(Vector2(398,300))
+    d.touch(finger(Vector2(398,300),false))
+    check(game.board.position != before_pan and game.mode == "idle","pan")
     tap(button(d.primary,"@reset"))
-    tap(button(d.primary,"@details"))
-    tap(cell(3,3))
+    check(game.zoom == 0,"reset")
+    d.touch(finger(cell(3,3),true))
+    d._started -= 500
+    d.touch(finger(cell(3,3),false))
     check(game.hover_cell == Vector2i(3,3) and game.mode == "idle","inspect")
     tap(cell(3,3))
     check(game.mode == "selected","select")
+    d.set_layout(false)
     d.configure(FOLD)
     check(d.primary.region.end.y <= 348 and d.secondary.region.position.y >= 372,"hinge")
     tap(Vector2(640,360))
@@ -147,7 +164,7 @@ func run() -> void:
     d.configure(EXT)
     check(game.mode == "moved" and d.secondary_texture()!=null,"external")
     check(game.confirmation == "end_turn","pending")
-    tap(Vector2(540,430))
+    tap(d.primary.transform*game.hud.buttons.dismiss.get_global_rect().get_center())
     check(game.confirmation == "" and game.mode == "moved","dismiss")
     tap(cell(6,3))
     check(game.mode == "preview","preview")
@@ -164,10 +181,10 @@ func run() -> void:
     d.set_layout(false,true)
     check(d.primary.buttons.has("attack") and d.secondary.map_box.has_area(),"swap")
     d.set_layout(true)
-    check(d.primary.buttons.has("attack") and d.primary.region.end.y <= 348,"manual single")
+    check(d.primary.page == Surface.FULL and not d.secondary.visible,"manual single")
     d.configure({"external":Vector2i(1280,720),"primary_touch":false})
     d.set_layout(false)
-    check(d.secondary.buttons.has("attack") and d.secondary.map_box.has_area(),"one touch")
+    check(d.secondary.page == Surface.FULL and d.secondary.map_box.has_area(),"one touch")
     d.configure(EXT)
     game.instant = false
     game.rng.seed = 301
@@ -198,14 +215,14 @@ func run() -> void:
     game.mode = "defeat"
     game.refresh()
     d.configure(EXT)
-    var retry: Vector2 = d.secondary.transform*(d.secondary.page.position+(Vector2(555,460)-d.secondary.page_source.position)*d.secondary.page.size/d.secondary.page_source.size)
+    var retry := button(d.secondary,"retry")
     tap(retry,true)
     check(game.mode == "idle" and game.turn == 1,"retry")
     d.configure()
     root.size = Vector2i(440,720)
     await process_frame
     await process_frame
-    check(d.layout == "portrait" and d.secondary.visible,"portrait split")
+    check(d.layout == "single" and not d.secondary.visible,"portrait single")
     tap(cell(3,3))
     check(game.mode == "selected","portrait")
     root.size = Vector2i(1280,720)

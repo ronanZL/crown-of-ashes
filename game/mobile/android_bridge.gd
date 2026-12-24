@@ -7,6 +7,8 @@ const POINTER_BASE := 65536
 
 var _display: Display
 var _native: Object
+var _api: Object
+var _activity: Object
 var _base: Dictionary
 var _session := 0
 var _enabled := false
@@ -27,12 +29,10 @@ func attach(display: Display, options: Dictionary = {}) -> bool:
     var api: Object = JavaClassWrapper.wrap("org.crownofashes.mobile.SecondScreen")
     if activity == null or api == null:
         return false
-    _native = api.open(activity)
-    if _native == null:
-        return false
+    _api = api
+    _activity = activity
     _display = display
     _base = options.duplicate()
-    _enabled = true
     RenderingServer.frame_post_draw.connect(_present)
     return true
 
@@ -57,7 +57,7 @@ func _dispatch(packet: PackedInt32Array) -> void:
     if packet.is_empty() or (packet.size()-1)%5 != 0:
         return
     _connect_screen(packet[0])
-    if not _session:
+    if not _session or not _display.allow_touch:
         return
     for offset in range(1,packet.size(),5):
         var token := packet[offset]
@@ -96,9 +96,11 @@ func _dispatch(packet: PackedInt32Array) -> void:
 
 
 func _process(_delta: float) -> void:
+    var enabled := not _paused and is_instance_valid(_display) and not _display.force_single and not _display.stack
+    if enabled and _native == null and _api != null:
+        _native = _api.open(_activity)
     if _native == null:
         return
-    var enabled := not _paused and is_instance_valid(_display) and not _display.force_single
     if enabled != _enabled:
         _enabled = enabled
         _native.active(enabled)

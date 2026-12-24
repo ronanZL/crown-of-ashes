@@ -16,12 +16,11 @@ var nav: Node
 var generation := 0
 var layout := "single"
 var swapped := false
-var force_single := false
+var force_single := true
 var stack := false
-var buttons_left := false
-var details := false
-var zoom := 1.0
-var center := Surface.FIELD.get_center()
+var allow_touch := true
+var detail := 1
+var _span := 0.0
 var bindings: Dictionary = {}
 var _options: Dictionary = {}
 var _contacts: Dictionary = {}
@@ -35,8 +34,6 @@ var _stamp := ""
 var _focused := true
 var _resumed := true
 var _last_back := -1000
-var _last_cursor := Vector2i(-1,-1)
-var _portrait := Rect2()
 
 
 func _viewport(view: SubViewport, pixels: Vector2i) -> void:
@@ -76,11 +73,25 @@ func configure(options: Dictionary = {}) -> void:
     _layout()
 
 
-func set_layout(single: bool, swap: bool = false, stacked: bool = false) -> void:
-    force_single = single
-    stack = stacked
+func preferences(dual: bool, swap: bool, touch_enabled: bool, simulation: bool, level: int) -> void:
+    var changed := [not force_single,swapped,allow_touch,stack] != [dual,swap,touch_enabled,simulation]
+    force_single = not dual
     swapped = swap
-    _layout()
+    allow_touch = touch_enabled
+    stack = simulation
+    detail = clampi(level,0,2)
+    if changed:
+        _layout()
+
+
+func set_layout(single: bool, swap: bool = false, stacked: bool = false) -> void:
+    preferences(not single,swap,allow_touch,stacked,detail)
+
+
+func _touchable(face: Surface) -> bool:
+    if face == secondary:
+        return allow_touch and _options.get("secondary_touch",true)
+    return _options.get("primary_touch",true)
 
 
 func _layout() -> void:
@@ -96,12 +107,13 @@ func _layout() -> void:
     if not safe.has_area():
         safe = bounds
     var hinge: Rect2 = _options.get("hinge",Rect2())
-    if stack and not hinge.has_area():
+    if stack:
         hinge = Rect2(safe.position.x,safe.get_center().y-10,safe.size.x,20)
     var pixels: Vector2i = _options.get("external",Vector2i.ZERO)
     var other := Rect2()
     layout = "single"
-    if hinge.intersects(safe):
+    var external := not stack and not force_single and pixels.x >= 2 and pixels.y >= 2
+    if (stack or not force_single) and not external and hinge.intersects(safe):
         var horizontal := hinge.size.x >= hinge.size.y
         var axis := 1 if horizontal else 0
         other = safe
@@ -109,72 +121,48 @@ func _layout() -> void:
         safe.size[axis] = maxf(0,hinge.position[axis]-safe.position[axis])
         other.position[axis] = hinge.end[axis]
         other.size[axis] = maxf(0,end[axis]-other.position[axis])
-        if horizontal and safe.has_area() and other.has_area() and not force_single:
+        if horizontal and safe.has_area() and other.has_area():
             layout = "fold"
-        elif horizontal and force_single and other.has_area() and not _options.get("primary_touch",true):
-            safe = other
         elif other.get_area() > safe.get_area() and _options.get("secondary_touch",true):
             safe = other
-    if not force_single and pixels.x >= 2 and pixels.y >= 2:
+    if external:
         layout = "external"
         output.size = pixels
         var full := Rect2(Vector2.ZERO,Vector2(pixels))
         other = full.intersection(_options.get("external_safe",full))
         if not other.has_area():
             layout = "single"
-    elif not force_single and not hinge.has_area() and safe.size.y > safe.size.x:
-        layout = "portrait"
-        _portrait = safe
-        safe.size.y *= 0.5
-        other = Rect2(safe.position+Vector2(0,safe.size.y),safe.size)
     output.render_target_update_mode = SubViewport.UPDATE_ALWAYS if layout == "external" else SubViewport.UPDATE_DISABLED
     var host: Node = output if layout == "external" else self
     if secondary.get_parent() != host:
         secondary.reparent(host,false)
-    var first := "panel" if swapped else "map"
-    var second := "map" if swapped else "panel"
-    if layout == "single":
-        first = "all"
-        other = Rect2()
-    primary.place(safe,first)
-    secondary.place(other,second)
-    primary.show_transport = false
-    secondary.show_transport = false
+    var both := layout != "single" and _touchable(primary) and _touchable(secondary)
+    var reverse := swapped if both else not _touchable(primary)
+    primary.place(safe,("panel" if reverse else "map") if both else "all")
+    var lower := "map" if swapped and allow_touch else "panel"
+    if not _touchable(primary):
+        lower = "all"
+    secondary.place(other if layout != "single" else Rect2(),lower)
+    if "dual_active" in game.hud and game.hud.dual_active != both:
+        game.hud.dual_active = both
+        game.refresh()
     _compose()
     layout_changed.emit(layout,generation)
 
 
 func _state() -> String:
     return str([game.mode,game.confirmation,game.turn,game.team,game.duel.visible,
-        game.hud.settings,game.hud.gallery,game.hud.active,game.campaign.serial])
+        game.hud.settings,game.hud.gallery,game.hud.active,game.campaign.serial,game.hub.page,game.hub.first_row])
 
 
 func _compose() -> void:
     var state := _state()
     if state != _stamp:
         _contacts.clear()
-        details = false
         _stamp = state
-    # 连续竖屏的手册整页展开，铰链和独立屏仍分别命中。
-    if layout == "portrait":
-        var expanded := Surface.field_choice(game)
-        if expanded == secondary.visible:
-            secondary.visible = not expanded
-            primary.place(_portrait if expanded else Rect2(_portrait.position,secondary.available.size),primary.role)
-    if nav and nav.active and nav.cursor != _last_cursor:
-        _last_cursor = nav.cursor
-        if zoom > 1 and _last_cursor.x >= 0:
-            center = game.board.to_global(Vector2(_last_cursor)*32+Vector2(16,16))
-    if layout in ["fold","external"]:
-        var roles := ["panel","map"] if swapped else ["map","panel"]
-        for i in 2:
-            var face := primary if i == 0 else secondary
-            var only_touch: bool = not _options.get("secondary_touch" if i == 0 else "primary_touch",true)
-            face.role = "all" if only_touch and not game.duel.visible else roles[i]
-            face.show_transport = only_touch
-    primary.compose(zoom,center,details,buttons_left)
+    primary.compose()
     if secondary.visible:
-        secondary.compose(zoom,center,details,buttons_left)
+        secondary.compose()
 
 
 func _process(_delta: float) -> void:
@@ -183,7 +171,7 @@ func _process(_delta: float) -> void:
     _compose()
     if _contacts.size() == 1 and not _dragged and _gesture == "@map" and Time.get_ticks_msec()-_started >= HOLD_MS:
         _dragged = true
-        _inspect(_face.original(_origin))
+        _inspect(_origin)
 
 
 func _connection(_id: int, _connected: bool) -> void:
@@ -264,6 +252,13 @@ func _input(event: InputEvent) -> void:
             touch(drag)
         elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
             _back()
+        elif primary.page.has_point(primary.local_point(event.position)):
+            var mouse := event.duplicate() as InputEventMouse
+            mouse.position = primary.local_point(event.position)
+            mouse.global_position = mouse.position
+            if mouse is InputEventMouseMotion:
+                mouse.relative /= primary.scale
+            scene.push_input(mouse,true)
         return
     if event is InputEventJoypadButton or event is InputEventKey:
         var code: int = event.button_index if event is InputEventJoypadButton else event.keycode
@@ -295,7 +290,7 @@ func _input(event: InputEvent) -> void:
 func secondary_touch(event: InputEvent, token: int) -> void:
     if overlay and overlay.visible:
         return
-    if layout == "external" and token == generation:
+    if layout == "external" and token == generation and _touchable(secondary):
         touch(event,true)
 
 
@@ -307,11 +302,11 @@ func touch(event: InputEvent, external: bool = false) -> void:
     var id: int = event.index
     if event is InputEventScreenTouch and event.pressed:
         var face := primary
-        if external or (secondary.visible and layout in ["fold","portrait"] and secondary.region.has_point(pos)):
+        if external or (secondary.visible and layout == "fold" and secondary.region.has_point(pos)):
             face = secondary
         if not face.region.has_point(pos):
             return
-        if layout in ["fold","external"] and not _options.get("primary_touch" if face == primary else "secondary_touch",true):
+        if layout != "single" and not _touchable(face):
             return
         if not _contacts.is_empty() and face != _face:
             return
@@ -337,6 +332,7 @@ func touch(event: InputEvent, external: bool = false) -> void:
             _dragged = true
             if _contacts.size() >= 2 or _gesture != "@map" or face.target(point) != "@map":
                 return
+            _span = point.distance_to(_contacts.values()[0])
         _contacts[id] = point
         return
     if not _contacts.has(id) or external != (_face == secondary and layout == "external"):
@@ -348,31 +344,37 @@ func touch(event: InputEvent, external: bool = false) -> void:
     var old: Vector2 = _contacts[id]
     _contacts[id] = p
     if event is InputEventScreenDrag:
-        if p.distance_to(_origin) > MOVE_THRESHOLD:
+        if p.distance_to(_origin) > _threshold():
             _dragged = true
         if _gesture == "@map" and _dragged and _face.map_box.has_point(p):
             if _contacts.size() == 2:
                 var ids := _contacts.keys()
                 var other: Vector2 = _contacts[ids[1] if ids[0] == id else ids[0]]
-                var anchor := _face.original(other)
-                zoom = clampf(zoom*p.distance_to(other)/maxf(1,old.distance_to(other)),1,3)
-                center = anchor-(other-_face.map_box.get_center())/_face.map_box.size*Surface.FIELD.size/zoom
-            else:
-                center = _face.crop.get_center()-(p-old)*_face.crop.size/_face.map_box.size
+                var span := p.distance_to(other)
+                if absf(span-_span) >= maxf(18,_span*0.23):
+                    game.zoom_map(1 if span > _span else -1,other)
+                    _span = span
+            elif game.zoom > 0:
+                game.pan_to(game.board.position+p-old)
+                game.refresh()
             _compose()
         return
     _contacts.erase(id)
-    if _dragged or p.distance_to(_origin) > MOVE_THRESHOLD or _face.target(p) != _gesture:
+    if _dragged or p.distance_to(_origin) > _threshold() or _face.target(p) != _gesture:
         return
     if _gesture == "@map" and Time.get_ticks_msec()-_started >= HOLD_MS:
-        _inspect(_face.original(p))
+        _inspect(p)
     else:
         _activate(_gesture,p)
     _compose()
 
 
+func _threshold() -> float:
+    # 小窗口和上下分区中，允许指尖在抬起前轻微偏移。
+    return clampf(MOVE_THRESHOLD/_face.scale.x,MOVE_THRESHOLD,26.0)
+
+
 func _inspect(pos: Vector2) -> void:
-    details = false
     var local: Vector2 = game.board.to_local(pos)
     var cell := Vector2i((local/32.0).floor())
     if cell.x >= 0 and cell.y >= 0 and cell.y < game.rows.size() and cell.x < game.rows[0].length():
@@ -385,39 +387,26 @@ func _activate(key: String, p: Vector2) -> void:
         "@up": _key(KEY_UP)
         "@down": _key(KEY_DOWN)
         "@accept": _key(KEY_ENTER)
-        "@next": _key(KEY_SPACE)
-        "@reset":
-            zoom = 1
-            center = Surface.FIELD.get_center()
-        "@side": buttons_left = not buttons_left
-        "@details": details = not details
+        "@reset": game.zoom_map(-game.zoom,Surface.FULL.get_center())
         "@speed": game.duel.speed = 1.65 if game.duel.speed < 1.5 else 1.0
         "@skip": game.duel.skip()
         "@map","@page":
-            var pos := _face.original(p)
-            if key == "@map" and details:
-                _inspect(pos)
-                return
-            if key == "@page" and game.hud.visible:
-                # 主菜单与存档页沿用 HUD 的位置，窄行间隙归最近的按钮。
-                var nearest := ""
-                var distance := INF
-                for action: String in game.hud.active:
-                    var rect: Rect2 = game.hud.buttons[action].get_rect()
-                    var dy := absf(pos.y-rect.get_center().y)
-                    if rect.grow_individual(0,4,0,4).has_point(pos) and dy < distance:
-                        nearest = action
-                        distance = dy
-                if nearest != "":
-                    game.hud.choose(nearest)
-                return
+            var move := InputEventMouseMotion.new()
+            move.position = p
+            move.global_position = p
+            scene.push_input(move,true)
             for down: bool in [true,false]:
                 var mouse := InputEventMouseButton.new()
-                mouse.position = pos
-                mouse.global_position = pos
+                mouse.position = p
+                mouse.global_position = p
                 mouse.button_index = MOUSE_BUTTON_LEFT
                 mouse.pressed = down
                 scene.push_input(mouse,true)
         _:
-            if key in game.hud.active or (key == "handbook" and "strike" in game.hud.active):
+            if key.begins_with("@row") and game.mode == "camp":
+                var index := key.trim_prefix("@row").to_int()
+                if index < game.hub.rows.size():
+                    game.hub.selected = index
+                    _key(KEY_ENTER)
+            elif key in game.hud.active:
                 game.hud.choose(key)
