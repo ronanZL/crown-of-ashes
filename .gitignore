@@ -1,0 +1,8 @@
+/builds/
+**/.godot/
+**/__pycache__/
+*.pyc
+*.blend[0-9]
+*.tmp
+/game/export_credentials.cfg
+/game/.import/

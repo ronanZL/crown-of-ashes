@@ -1,0 +1,62 @@
+"""Launch and verify the Crown of Ashes Windows toolchain."""
+import argparse
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from setup import EXE
+
+ROOT = Path(__file__).resolve().parents[1]
+GAME = ROOT / "game"
+BUILD = ROOT / "builds/windows/CrownOfAshes.exe"
+ENGINE = EXE["godot"]
+LOGS = ROOT / "builds/logs"
+
+
+def run(label, command, marker=None):
+    LOGS.mkdir(parents=True, exist_ok=True)
+    log = LOGS / (label + ".txt")
+    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=180,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    log.write_bytes(result.stdout)
+    output = result.stdout.decode("utf8", errors="replace")
+    if result.returncode or "ERROR:" in output or (marker and marker not in output):
+        raise SystemExit(f"FAILED: {log}\n{output[-1500:]}")
+    print("PASS", label, next((line for line in output.splitlines() if marker and marker in line), ""))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["run", "editor", "build", "test", "blender", "krita", "sprite"])
+    action = parser.parse_args().action
+    if action in ["blender", "krita", "sprite"]:
+        subprocess.Popen([EXE[action]], cwd=ROOT)
+        return
+    cmd = [ENGINE, "--path", GAME]
+    if action in ("run", "editor"):
+        subprocess.Popen(cmd + (["--editor"] if action == "editor" else []), cwd=ROOT)
+        return
+    BUILD.parent.mkdir(parents=True, exist_ok=True)
+    if action == "test":
+        run("blender", [EXE["blender"], "-b", "--factory-startup", "--python-exit-code",
+                        "1", "-P", ROOT / "tests/blender_smoke.py"], "COA_BLENDER_OK")
+        run("libresprite", [EXE["sprite"], "--version"], "LibreSprite 1.3")
+        with TemporaryDirectory(dir=ROOT / "builds") as work:
+            png = Path(work) / "krita-test.png"
+            run("krita", [EXE["krita"], "--export", f"--export-filename={png}",
+                          ROOT / "builds/blender-test.png"])
+            if not png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                raise SystemExit("Krita export failed")
+    run("import", cmd + ["--headless", "--import"])
+    smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]
+    run("headless", cmd + ["--headless", *smoke], "COA_SMOKE_OK")
+    old_time = BUILD.stat().st_mtime_ns if BUILD.exists() else 0
+    run("export", cmd + ["--headless", "--export-release", "Windows Desktop", BUILD.as_posix()])
+    if not BUILD.is_file() or not BUILD.with_suffix(".pck").is_file() or BUILD.stat().st_mtime_ns == old_time:
+        raise SystemExit("No new executable produced")
+    run("windows", [BUILD, *smoke], "COA_SMOKE_OK Windows")
+    print(BUILD)
+
+
+if __name__ == "__main__":
+    main()
