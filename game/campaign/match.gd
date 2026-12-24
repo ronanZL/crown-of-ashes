@@ -9,6 +9,7 @@ const Visitors = preload("res://campaign/visitors.gd")
 const SupportPanel = preload("res://skills/support_panel.gd")
 const PersonalPanel = preload("res://personal/panel.gd")
 const CareerPanel = preload("res://camp/career_panel.gd")
+const MapCommands = preload("res://personal/map_commands.gd")
 const SpellCommands = preload("res://spells/commands.gd")
 const PairCommand = preload("res://campaign/pair_command.gd")
 const Kit = preload("res://campaign/field_kit.gd")
@@ -492,7 +493,7 @@ func show_ending() -> void:
     mode = "ending"
     refresh()
     ending.open(campaign.company.members,camp,flags)
-    if camp.clear_id not in camp.legacy.get("claims",[]):
+    if camp.legacy!=ending.legacy:
         var state := snapshot()
         state.legacy = ending.legacy
         if book.save_slot("archive",state) != OK:
@@ -854,6 +855,8 @@ func action(key: String) -> void:
         moves = []
         attacks = []
         await fight(selected, target)
+        if campaign.contemporary():
+            await MapCommands.after_attack(self)
         await finish_unit()
         return
     if key in ["reduced","fast","speed","threat","cinematic"]:
@@ -982,6 +985,9 @@ func ask(title: String, body: String, options: Array) -> String:
 func field_kit() -> void:
     var prior := mode
     var options := Kit.options(selected,army,campaign.chapter,campaign.flags)
+    var star := MapCommands.entry(self)
+    if not star.is_empty():
+        options.insert(options.size()-1,star)
     if not Run.Magic.actions(selected).is_empty():
         options.insert(0,{"id":"magic","text":"法术与杖","impact":"切换法术、支援或改变地形"})
     if campaign.contemporary() and not PairCommand.Duos.options(selected,army,campaign.company.camp).is_empty():
@@ -1000,6 +1006,9 @@ func field_kit() -> void:
             break
         page = (page+1)%ceili(options.size()/7.0)
     mode = prior
+    if answer=="personal":
+        await MapCommands.choose(self)
+        return
     if answer=="magic":
         await SpellCommands.choose(self)
         return
@@ -1097,6 +1106,7 @@ func phase_start(side: int, round_number: int) -> void:
             if u.hp>0 and rows[u.pos.y][u.pos.x]=="f":
                 forest.append(u.id)
         Run.Quests.Battle.phase(army,side,round_number*2+side,forest)
+        MapCommands.sync_terrain(self)
 
 
 func finish_unit(waited := false) -> void:

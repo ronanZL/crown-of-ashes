@@ -100,6 +100,8 @@ static func reason(a: Dictionary,b: Dictionary,d: Dictionary,rows: Array,army: A
         if u.is_empty() or not army.has(u) or not Arts.Combat._on_board(u.pos,rows):
             return "单位不在战场"
     var view := Bonds.info(camp,a.id,b.id)
+    if a.has("tower_zone") and (a.tower_zone!=b.get("tower_zone",-1) or floori(d.pos.y/6.0)!=a.tower_zone):
+        return "七塔分区无法跨区支援"
     var blocked := _reason(a,b,view)
     if blocked != "":
         return blocked

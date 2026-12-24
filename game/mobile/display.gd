@@ -186,7 +186,7 @@ func interrupt() -> void:
     if nav:
         nav.release()
     game.hub.release()
-    if game.mode in ["personal","careers"]:
+    if game.mode in ["personal","careers","bonds","ending"]:
         for axis: JoyAxis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
             var neutral := InputEventJoypadMotion.new()
             neutral.axis = axis

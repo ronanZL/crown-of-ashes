@@ -86,6 +86,8 @@ def main():
             ("spell_field","spells/field.gd","failures 0"),
             ("epilogue","epilogue/matrix.gd","failures 0"),
             ("ending_view","epilogue/view.gd","failures 0"),
+            ("map_commands","hero_battle/test_map_commands.gd","0 failures"),
+            ("release_controls","integration/release_controls.gd","RELEASE_CONTROLS_OK"),
             ("hero_battle","hero_battle/test_hero_battle.gd","0 failures"),
             ("full_run","integration/full_run.gd","FULL_RUN_OK"),
             ("field_commands","integration/field_commands.gd","FIELD_COMMANDS_OK"),

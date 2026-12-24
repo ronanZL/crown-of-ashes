@@ -62,6 +62,7 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     flags.erase("pair_forests")
     flags.erase("spell_field")
     flags.erase("site_rewards")
+    flags.erase("personal_forest")
     chapter = index
     if chapter >= 11 and chapter <= 19:
         flags.roland_promise = Quests.completed(company.camp,2)
@@ -192,6 +193,7 @@ func mission_exit(army: Array, state: int, won: bool) -> Dictionary:
         flags.erase("spell_field")
         flags.erase("pair_forests")
         flags.erase("site_rewards")
+        flags.erase("personal_forest")
         var camp := company.camp
         var ledger := Ledger.new()
         ledger.start(mission.cleared,company.members,camp,flags,make_unit)

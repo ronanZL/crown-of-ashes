@@ -68,7 +68,7 @@ func compose(zoom: float, center: Vector2, inspect: bool, mirrored: bool) -> voi
             elif game.mode in ["victory","defeat"]:
                 page_source = Rect2(362,132,556,448)
         page = fit(page_source.size,FULL)
-        if game.mode in ["camp","careers","personal"]:
+        if game.mode in ["camp","careers","personal","bonds","ending"]:
             page = fit(FULL.size,Rect2(0,0,1280,648))
             var labels := ["返回","上一项","下一项","确认"]
             for i in 4:
