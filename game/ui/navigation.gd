@@ -6,7 +6,7 @@ const KEYS := {
     KEY_UP: "up", KEY_W: "up", KEY_DOWN: "down", KEY_S: "down",
     KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
     KEY_ENTER: "accept", KEY_KP_ENTER: "accept", KEY_ESCAPE: "back",
-    KEY_SPACE: "next", KEY_TAB: "panel", KEY_X: "wait", KEY_T: "threat", KEY_E: "end_turn"
+    KEY_Q: "prev", KEY_SPACE: "next", KEY_TAB: "panel", KEY_X: "wait", KEY_T: "threat", KEY_E: "end_turn"
 }
 const PAD := {
     JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down",
