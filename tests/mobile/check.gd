@@ -165,7 +165,7 @@ func run() -> void:
     d.configure(EXT)
     check(game.mode == "moved" and d.secondary_texture()!=null,"external")
     check(game.confirmation == "end_turn","pending")
-    tap(d.primary.transform*game.hud.buttons.dismiss.get_global_rect().get_center())
+    d._key(KEY_ESCAPE)
     check(game.confirmation == "" and game.mode == "moved","dismiss")
     tap(cell(6,3))
     check(game.mode == "preview","preview")

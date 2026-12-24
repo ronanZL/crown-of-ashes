@@ -160,20 +160,14 @@ func operate(op: String) -> void:
             else:
                 menu = -1
         elif op in ["up","prev","down","next"]:
-            menu = posmod(menu+(-1 if op in ["up","prev"] else 1),2 if confirm else 4)
+            menu = posmod(menu+(-1 if op in ["up","prev"] else 1),1 if confirm else 3)
         elif op=="ok":
             if confirm:
-                if menu==0:
-                    confirm = false
-                    menu = 2
-                else:
-                    var payload := Cycle.prepare(legacy,choices)
-                    if not payload.is_empty():
-                        hide()
-                        new_cycle.emit(payload)
-                        return
-            elif menu==3:
-                menu = -1
+                var payload := Cycle.prepare(legacy,choices)
+                if not payload.is_empty():
+                    hide()
+                    new_cycle.emit(payload)
+                    return
             elif menu==2:
                 confirm = true
                 menu = 0
@@ -221,7 +215,7 @@ func mouse(event: InputEventMouse) -> void:
         operate("up" if event.button_index==MOUSE_BUTTON_WHEEL_UP else "down")
     elif event.button_index==MOUSE_BUTTON_LEFT:
         if menu>=0:
-            for i in (2 if confirm else 4):
+            for i in (1 if confirm else 3):
                 if option(i).has_point(p):
                     menu = i
                     operate("ok")
@@ -368,7 +362,7 @@ func draw_menu() -> void:
     label("剩余 %d 积分" % [legacy.points-Cycle.cost(choices)],718,191,20,SEA,220,RIGHT)
     label("保留已开放的剧情、音乐、支援对话、世界资料和后日谈。",342,238,20,PALE,596)
     label("军团、等级、财物、战损和剧情决定从头开始。",342,272,20,MUTED,596)
-    var captions := ["返回调整","确认开始"] if confirm else ["","","继续","取消"]
+    var captions := ["确认开始"] if confirm else ["","","继续"]
     if not confirm:
         for i in 2:
             var key: String = Cycle.OPTIONS.keys()[i]

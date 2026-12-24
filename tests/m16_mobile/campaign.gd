@@ -53,9 +53,9 @@ func run() -> void:
     d.set_layout(false)
     await process_frame
     check(d.layout=="external","接入外屏")
-    tap(button(d.secondary,"inspect"),true)
+    check(not d.secondary.buttons.has("inspect") and not d.secondary.buttons.has("cancel"),"预测无冗余按钮")
     await process_frame
-    check(game.forecast_detail and game.hud.view.forecast_detail,"触摸下屏展开")
+    check(game.forecast_detail and game.hud.view.forecast_detail,"下屏直接展示完整预测")
     await capture("external-m16-detail")
     tap(button(d.secondary,"attack"),true)
     await process_frame

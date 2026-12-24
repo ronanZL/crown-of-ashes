@@ -9,8 +9,12 @@ const FULL := Rect2(0,0,1280,720)
 const OUT := Vector2i(-1,-1)
 const INK := Color("0c192af5")
 const GOLD := Color("efc677")
+const WEAPON_WIDTH := 374
+const WEAPON_GAP := 12
 var tray := false
 var menu := Rect2()
+var weapon_box := Rect2()
+var command_step := 44
 var cards := {}
 var pins: Array[Vector2] = []
 var radius := 25.0
@@ -34,10 +38,13 @@ func command_menu(h, entries: Array, anchor: Vector2) -> void:
     var touch: bool = h.controls=="touch" or v.get("mobile",false)
     var w := 202 if touch else 168
     var step := mini(58 if touch else 44, floori(540.0/entries.size()))
+    command_step = step
     var height := entries.size()*step+12
     var size := Vector2(w,height)
     var gap := radius+16
-    var limits := Rect2(Vector2(22,96),Vector2(1236,548)-size)
+    var limits := Rect2(Vector2(22,68),Vector2(1236,576)-size)
+    if entries.any(func(row): return row.id in ["strike","weapons"]):
+        limits.size.x -= WEAPON_WIDTH+WEAPON_GAP
     # 只按棋盘内容选址。鼠标移向按钮时，不因悬停格变化挪动菜单。
     var weights := {}
     for p: Vector2i in v.moves:
@@ -59,7 +66,7 @@ func command_menu(h, entries: Array, anchor: Vector2) -> void:
         obstacles.append(Vector3(center.x,center.y,weights[p]))
     var best := INF
     var right := anchor.x+gap
-    var left := anchor.x-gap-w
+    var left := minf(anchor.x-gap-w,limits.end.x)
     var middle := anchor-size*0.5
     # 优先贴身两侧；沿格边搜索空隙，拥挤时才退到外围。
     var stride := maxf(32,v.tile_size)
@@ -96,9 +103,45 @@ func command_menu(h, entries: Array, anchor: Vector2) -> void:
             if score<best:
                 best = score
                 menu = rect
+    if v.get("weapon_order","")!="":
+        return
     for i in entries.size():
         var row: Dictionary = entries[i]
         h.button(row.id,row.text,int(menu.position.x)+7,int(menu.position.y)+7+step*i,w-14,step-3,row.id=="strike")
+
+
+# 武器表和原指令并排显示，只有右侧武器行接受输入。
+func prepare_weapons(h) -> void:
+    var v: Dictionary = h.view
+    if not menu.has_area():
+        command_menu(h,v.commands,point(v,v.selected.pos))
+    var height: int = v.choices.size()*52+56
+    var y := clampi(int(menu.position.y),22,650-height)
+    weapon_box = Rect2(menu.end.x+WEAPON_GAP,y,WEAPON_WIDTH,height)
+    for i in v.choices.size():
+        var item: Dictionary = v.choices[i]
+        h.button("answer_"+item.id,item.text,int(weapon_box.position.x)+12,y+10+i*52,350,44)
+    if h.focused not in h.active:
+        h.focus_action(h.active.front())
+
+
+func draw_weapons(h) -> void:
+    var v: Dictionary = h.view
+    for rect: Rect2 in [menu,weapon_box]:
+        h.draw_rect(rect.grow(4),Color("060c16bf"))
+        h.draw_rect(rect,INK)
+        h.draw_rect(rect,GOLD,false,2)
+    for i in v.commands.size():
+        var entry: Dictionary = v.commands[i]
+        var y: int = int(menu.position.y)+7+i*command_step
+        var active: bool = entry.id==v.weapon_order
+        h.box(int(menu.position.x)+7,y,int(menu.size.x)-14,command_step-3,Color("544332") if active else Color("192940"))
+        h.label(entry.text,int(menu.position.x),y+floori(command_step*0.5)+5,int(menu.size.x),17,GOLD if active else h.MUTED,h.CENTER,active)
+    var index: int = maxi(0,h.active.find(h.focused))
+    var x := int(weapon_box.position.x)
+    var bottom := int(weapon_box.end.y)
+    h.box(x+10,bottom-43,354,1,h.EDGE)
+    h.label(v.choices[index].impact,x+8,bottom-16,358,16,h.IVORY,h.CENTER)
 
 
 func _pointer(h: Variant, anchor: Vector2) -> void:
@@ -196,18 +239,16 @@ func prepare(h) -> void:
         if key!=preview_key:
             preview_key = key.duplicate(true)
             since = 0
-        var spots := [Vector2(14,144),Vector2(736,144),Vector2(375,198),Vector2(375,64)]
-        var pos := place("forecast",Vector2(530,414 if v.compare or v.can_assist else 368),spots).position
-        var x := int(pos.x)
-        var y := int(pos.y)+322
-        h.button("cancel","取消",x+10,y,156,40)
-        h.button("attack","确认攻击",x+176,y,224,40,true)
-        h.button("inspect","收起" if v.get("forecast_detail",false) else "详情",x+410,y,110,40)
-        if v.compare:
-            h.button("weapon_prev","‹ 上一把",x+10,y+46,152,38)
-            h.button("weapon_next","下一把 ›",x+368,y+46,152,38)
+        var spots := [Vector2(14,136),Vector2(736,136),Vector2(375,192),Vector2(375,64)]
+        var rect := place("forecast",Vector2(530,436 if v.compare else 378),spots)
+        var x := int(rect.position.x)
+        var y := int(rect.position.y)
+        h.button("attack","确认攻击",x+308,int(rect.end.y)-53,210,42,true)
         if v.can_assist:
-            h.button("assist","协攻  "+("开" if v.assist else "关"),x+174,y+46,182,38)
+            h.button("assist","协攻  "+("开" if v.assist else "关"),x+12,int(rect.end.y)-53,164,42)
+        if v.compare:
+            h.button("weapon_prev","‹ 上一把  "+v.get("weapon_prev",""),x+12,y+10,166,42)
+            h.button("weapon_next","下一把  "+v.get("weapon_next","")+" ›",x+352,y+10,166,42)
         tips_center = Vector2(640,686)
         return
     var story: bool = v.get("chapter",-1)>=0
@@ -235,10 +276,8 @@ func prepare(h) -> void:
             h.button("panel","战场菜单",1102,650,162,50)
             if story:
                 h.button("handbook","战场手册",1102,597,162,46)
-    else:
-        var entries: Array = v.commands.duplicate()
-        entries.append({"id":"cancel","text":"撤销移动" if mode=="moved" else "取消"})
-        command_menu(h,entries,point(v,v.selected.pos))
+    elif not v.get("aiming",false):
+        command_menu(h,v.commands,point(v,v.selected.pos))
     var shown: Dictionary = v.hover if not v.hover.is_empty() else v.selected
     if not shown.is_empty():
         place("unit",Vector2(300,104),[Vector2(14,14),Vector2(966,14),Vector2(14,532),Vector2(490,14)])
@@ -281,8 +320,13 @@ func draw(h) -> void:
         if kind=="forecast":
             h.draw_rect(box,INK)
             h.draw_rect(box,GOLD,false,2)
+            if v.compare:
+                h.label(v.selected.weapon,int(box.position.x)+182,int(box.position.y)+38,166,21,GOLD,h.CENTER,true)
+                box.position.y += 58
+            if not v.can_assist:
+                h.label("本次攻击将结束行动",int(box.position.x)+18,int(cards.forecast.end.y)-25,266,16,h.MUTED)
             box.size.y = 316
-            card_view.forecast_detail = v.get("forecast_detail",false)
+            card_view.forecast_detail = true
             card_view.loss_progress = smoothstep(0.0,0.16,since)
             Forecast.draw(h,box,card_view)
             continue
@@ -300,7 +344,9 @@ func draw(h) -> void:
     var message := ""
     if mode!="preview":
         message = Orders.path_info(v)
-        if v.get("picking",false):
+        if v.get("aiming",false):
+            message = "%s   ›   %s    ·    选择攻击目标" % [v.selected.weapon,v.hover.get("name","")]
+        elif v.get("picking",false):
             message = "选一格作为途经点，再选落点"
         elif mode=="idle" and v.hover.get("team",-1)==1:
             message = "再次选择可解除锁定" if v.hover.id in v.get("pins",[]) else "选择敌军可锁定其移动与攻击范围"
@@ -310,13 +356,13 @@ func draw(h) -> void:
             message = (message+"　" if message!="" else "")+v.risk.text
         elif mode=="selected" and v.get("waypoint",OUT)!=OUT and message=="":
             message = "已设途经点，选择落点或取消"
-        if v.get("risk",{}).get("lethal",false) and not v.get("picking",false):
+        if v.get("risk",{}).get("lethal",false) and not v.get("picking",false) and not v.get("aiming",false):
             message = "危险  "+message
         if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2 and (v.report=="" or v.report=="已保存章前进度"):
             message = "战技已开放　装备主动战技后，射程内有目标时可选用"
         if message=="" and mode=="idle" and v.report!="":
             message = v.report
-        if message=="" and mode in ["moved","selected"] and (v.get("special",false) or v.pending_weapon>=0):
+        if message=="" and mode in ["moved","selected"] and v.get("special",false):
             message = v.art_name+"  ·  "+v.selected.weapon+"　选择目标"
         if message=="" and v.get("teaching",true):
             message = Guide.tip(v)
@@ -334,11 +380,12 @@ func draw(h) -> void:
     var pad: bool = h.controls!="keys"
     var pairs := [["accept","确定"]]
     if mode!="idle" or tray:
-        pairs.append(["back","取消"])
+        pairs.append(["back","返回"])
     if mode=="preview":
-        pairs.append(["inspect" if pad else "wait","收起" if v.get("forecast_detail",false) else "详情"])
         if v.compare:
             pairs.append_array([["prev","上一把"],["next","下一把"]])
+    elif v.get("aiming",false):
+        pairs.append_array([["prev","上个目标"],["next","下个目标"]])
     elif not tray:
         if pad and ("inspect" in h.active or (mode=="idle" and not v.hover.is_empty())):
             pairs.append(["inspect","详情"])

@@ -80,9 +80,18 @@ func chain(start: Vector2, end: Vector2, leg: bool, far: bool) -> void:
     piece(6 if leg else 7,end,toe,GRIP,1,far)
 
 
+# 每个步幅的前半程脚掌相对地面静止，后半程抬脚迈到下一个支点。
+static func footstep(phase: float, span: float) -> Vector2:
+    var p := fposmod(phase,1.0)
+    if p<0.5:
+        return Vector2(span*(1.0-4.0*p),-8)
+    var swing := (p-0.5)*2.0
+    return Vector2(span*(4.0*smoothstep(0,1,swing)-1.0-2.0*swing),-8-11*sin(PI*swing))
+
+
 func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: String,
         progress: float, alpha: float, stride := -1.0, target_y := 425.0, reduced := false,
-        hp := -1, ready := 0.0, severity := 0.0, ground := INF) -> void:
+        hp := -1, ready := 0.0, severity := 0.0, ground := INF, travel := 0.0) -> void:
     canvas = node
     var beast := mount_id(u)
     var riding := beast >= 0
@@ -91,19 +100,21 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     var style := Stance.new(u)
     var tired := 1.0 if hp > 0 and hp*4 <= int(u.get("max_hp",0)) else 0.0
     var direction := 1 if u.team == 0 else -1
-    var f := frame(action,progress)
-    var t := f/float(FRAMES[action]-1)
+    # 关节连续采样，打击定帧由 Rhythm.phase 统一控制。坐骑图集仍按整帧取样。
+    var t := clampf(progress,0.0,1.0)
     var crit := action == "critical"
     var attacking := action == "attack" or crit
-    # 将第 11 / 21 格固定在命中点，定帧期间各关节与衣角都静止。
     if attacking:
-        var stop := frame(action,I/RECOVER)
-        t = I * f / stop if f <= stop else lerpf(I,RECOVER,float(f-stop)/(FRAMES[action]-1-stop))
+        t *= RECOVER
     var running := action in ["dash","return"] or stride >= 0
-    var cycle := frame("dash",stride) if stride >= 0 else f%8
-    if action == "return": cycle = 7-cycle
-    var wave := sin(cycle*TAU/8)
-    var breathe := cos(cycle*TAU/8)
+    var gait_phase := stride if stride>=0 else t
+    if action=="return":
+        gait_phase = 1.0-t
+    var pace := gait_phase*2.0 if running else gait_phase
+    var cycle := posmod(floori(pace*8),8)
+    var wave := sin(pace*TAU)
+    var breathe := cos(pace*TAU)
+    var run_weight := smoothstep(0,0.12,gait_phase)*(1.0-smoothstep(0.82,1,gait_phase)) if running else 0.0
     var fall := smoothstep(0.10,1,t) if action == "defeat" else 0.0
     var flinch := sin(PI*(0.15+0.85*t)) if action == "hurt" else 0.0
     var evade := sin(PI*t) if action == "dodge" else 0.0
@@ -132,7 +143,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         "bow": weight = 0.45
         "magic","staff": weight = 0.25
         "dragon": weight = 0.72
-    var hip := Vector2(0,-34 + breathe*1.3)
+    var hip := Vector2(0,-34 + breathe*0.52)
     var back := Vector2(-13,-8)
     var front := Vector2(13,-8)
     front.x += style.spread
@@ -141,30 +152,27 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         var gait := cycle + (8 if running else 0)
         canvas.draw_set_transform_matrix(base * Transform2D(-fall*0.37,Vector2(0,fall*11)))
         canvas.draw_texture_rect_region(Mounts,Rect2(-72,-110,160,120),Rect2(gait*160,beast*120,160,120),tint)
-        hip = Vector2(-3-wave*1.5,-59 + wave*(3 if running else 1.5)+breathe)
+        hip = Vector2(-3-wave*1.5,-59 + wave*(1.5 if running else 0.6)+breathe*0.5)
         hip += Vector2(4*swing-3*load,3*block-3*flourish)
         back = hip+Vector2(5,25)
         front = hip+Vector2(2,24)
-    elif running:
-        var plant := 1.0
-        if action == "return":
-            plant = smoothstep(0.0,0.24,t)*(1.0-smoothstep(0.68,1.0,t))
-        elif stride >= 0:
-            plant = smoothstep(0,0.15,stride)*(1.0-smoothstep(0.76,1,stride))
-        front = front.lerp(Vector2(19*wave,-8-12*maxf(0,breathe)),plant)
-        back = back.lerp(Vector2(-19*wave,-8-12*maxf(0,-breathe)),plant)
-        hip.y += (4*absf(wave)-2)*plant
     else:
+        # 始终至少一脚着地，跨步末端逐渐转为出手姿态。
         hip += Vector2(weight*(9*swing-5*load),weight*(5*load+4*swing)+7*block+6*evade)
         front.x += 6*swing*weight
         front.y -= 4*load*weight
         back.y -= 4*swing*weight
         hip.x += 5*finish*weight
         back.x -= 5*load
+        if running:
+            var span := clampf(travel/(8.0*size),14,22)
+            front = front.lerp(footstep(pace,span),run_weight)
+            back = back.lerp(footstep(pace+0.5,span),run_weight)
+            hip.y += (2*absf(wave)-1)*run_weight
     hip += style.hips*stance + Vector2(-4*ready,5*ready+3*tired*stance+4*breath)
     hip += Vector2(-6,5)*severity*flinch
     hip += Vector2(-6*flinch-9*fall,4*flinch+(36 if riding else 22)*fall)
-    var lean := 0.09 + (-0.15 if action == "return" else (0.27 if running else 0.0)) + weight*(0.31*swing - 0.19*load)
+    var lean := 0.09 + (-0.15 if action == "return" else 0.27)*run_weight + weight*(0.31*swing - 0.19*load)
     lean += -0.52*flinch-0.56*evade+0.16*block-1.32*fall
     lean += style.lean*stance+0.19*ready+0.22*tired*stance+0.13*breath-0.32*severity*flinch
     if riding: lean += 0.08*breathe*(1.0-swing)
@@ -225,11 +233,11 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     if kind in ["sword","lance","axe","fist"] and swing > 0:
         var reach: float = {"sword":62,"lance":79,"axe":43,"fist":12}[kind]
         var drop := 15.0 if kind == "axe" else 0.0
-        var aim_y := (target_y-565.0)/size-wrist.y-drop
+        var aim_y := (target_y-foot.y)/size-wrist.y-drop
         angle += clampf(aim_y/reach,-0.36,0.36)*swing
     if running and not attacking:
-        wrist += Vector2(7*wave,-3*breathe)
-        other.x -= 6*wave
+        wrist += Vector2(7*wave,-3*breathe)*run_weight
+        other.x -= 6*wave*run_weight
     angle += 0.05*wave*(1.0-swing)+0.67*flinch-0.64*block+1.42*fall
     wrist += Vector2(-4*flinch,-13*block)
     other += Vector2(-5*flinch,-12*block)
@@ -259,7 +267,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     var drag := (0.32*finish-0.21*load-0.43*flinch+0.29*evade) if not reduced else 0.0
     if action == "return": drag -= 0.76*sin(PI*t)
     var flutter := drag+style.cloak*stance+0.09*breathe+0.22*flourish
-    piece(10,neck,flutter+0.13*wave+(0.58 if running else 0.0)+0.44*swing-0.20*fall,Vector2(53,9))
+    piece(10,neck,flutter+0.13*wave+0.58*run_weight+0.44*swing-0.20*fall,Vector2(53,9))
     if kind == "bow":
         piece(11,shoulder+Vector2(-6,1),lean-0.52,Vector2(14,22))
     if not riding: chain(hip,back,true,true)

@@ -26,7 +26,7 @@ func run() -> void:
     button("weapons")
     button("answer_w2")
     check(not prince.acted and prince.item_key=="bronze_sword","switch weapon")
-    button("cancel")
+    pad(JOY_BUTTON_B)
     button("undo")
     check(game.snapshot()==start,"restore equipment")
     tap(Vector2i(9,7))

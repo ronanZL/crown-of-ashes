@@ -27,9 +27,8 @@ func run() -> void:
     tap(Vector2i(7,6))
     await hold(42)
     check(game.mode=="moved","落脚")
-    button("weapons")
+    check(game.hud.active==["wait"],"空地仅待机")
     await hold(36)
-    button("answer_return")
     await hold(12)
     button("wait")
     for i in 1200:

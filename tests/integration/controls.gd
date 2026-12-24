@@ -113,6 +113,20 @@ func run() -> void:
     while game.duel.visible and game.duel.elapsed < game.duel.beats[0].release:
         await process_frame
     pad(JOY_BUTTON_B)
+    pad(JOY_BUTTON_A)
+    pad(JOY_BUTTON_RIGHT_SHOULDER)
+    await create_timer(0.22).timeout
+    check(game.duel.visible and not game.duel.boost,"点按 A、B 或肩键不跳过")
+    var hold := InputEventJoypadButton.new()
+    hold.button_index = JOY_BUTTON_A
+    hold.pressed = true
+    root.push_input(hold,true)
+    await create_timer(0.23).timeout
+    check(game.duel.visible and game.duel.boost,"长按 A 加速")
+    hold.pressed = false
+    root.push_input(hold,true)
+    check(game.duel.visible and not game.duel.boost,"松开恢复")
+    pad(JOY_BUTTON_START)
     check(game.mode == "idle" and not game.duel.visible and game.hidden_ids.is_empty(), "skip")
     check(game.army == expected and game.rng.state == reference.state, "exactly one exchange")
     game.instant = true
@@ -121,7 +135,7 @@ func run() -> void:
     pad(JOY_BUTTON_START)
     check(hud.focused == "end_turn", "side panel")
     pad(JOY_BUTTON_A)
-    check(game.confirmation == "end_turn" and hud.focused == "dismiss", "safe modal focus")
+    check(game.confirmation == "end_turn" and hud.active == ["confirm"], "single confirmation with B to go back")
     pad(JOY_BUTTON_B)
     key(KEY_TAB)
     key(KEY_TAB)

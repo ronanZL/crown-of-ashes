@@ -71,7 +71,7 @@ func run() -> void:
     button("menu")
     tap(Vector2i(3, 3))
     check(game.mode == "idle" and game.confirmation == "menu", "modal blocks board")
-    button("dismiss")
+    game.request("dismiss")
     button("threat")
     check(game.threat and game.danger.size() > 0, "threat")
     button("threat")
@@ -87,8 +87,8 @@ func run() -> void:
     tap(Vector2i(6, 3))
     check(game.mode == "preview", "first attack ready")
     await capture("preview")
-    button("cancel")
-    button("cancel")
+    game.request("cancel")
+    game.request("cancel")
     check(game.mode=="busy","undo animates")
     while game.mode=="busy":
         await process_frame

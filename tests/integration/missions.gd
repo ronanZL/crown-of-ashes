@@ -110,8 +110,8 @@ func recruit() -> void:
     camp("missions")
     button("answer_map107")
     check(game.choices.size() == 1 and game.choices[0].impact == "已完成","已完成任务不可重领")
-    button("answer_return")
-    button("answer_return")
+    pad(JOY_BUTTON_B)
+    pad(JOY_BUTTON_B)
 
 
 func fight(snow: bool) -> void:

@@ -109,7 +109,7 @@ func run() -> void:
     pad(JOY_BUTTON_B)
     test(not panel.confirm and panel.menu==2,"cancel")
     key(KEY_ENTER)
-    click(panel.option(1).get_center())
+    click(panel.option(0).get_center())
     test(not panel.visible and cycles.size()==1 and cycles[0].legacy.points==0 and cycles[0].bonuses.xp_percent==125,"emit once")
     key(KEY_ESCAPE)
     pad(JOY_BUTTON_B)

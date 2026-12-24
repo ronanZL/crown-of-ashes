@@ -45,7 +45,7 @@ var plan := Plan.new()
 var tactical := false
 var auto_next := false
 var previous_preview := {}
-var forecast_detail := false
+var forecast_detail := true
 var journal := preload("res://intel/journal.gd").new()
 var pins: Array = []
 var overlay := {}
@@ -87,6 +87,10 @@ var art_id := ""
 var assist := true
 var moved := 0
 var pending_weapon := -1
+var weapon_order := ""
+var weapon_slots: Array[int] = []
+var aiming := false
+var aim_targets: Array[Vector2i] = []
 var extra_reach: Array = []
 var show_bars := false
 var teaching := true
@@ -197,7 +201,7 @@ func refresh() -> void:
         "levels":sound.levels, "show_bars":show_bars, "teaching":teaching,
         "special":art_id!="", "extra_reach":extra_reach, "skills":skill_hint,
         "bounds":BOUNDS, "board_pos":board.global_position, "tile_size":board.scale.x*32.0,
-        "pending_weapon":pending_weapon, "mobile":OS.has_feature("android") or "--mobile" in OS.get_cmdline_user_args(),
+        "weapon_order":weapon_order, "aiming":aiming, "pending_weapon":pending_weapon, "mobile":OS.has_feature("android") or "--mobile" in OS.get_cmdline_user_args(),
         "brief":campaign.data.get("brief",""), "location":campaign.data.get("location",""),
         "prompt":prompt, "choices":choices, "skill_page":skill_page, "skill_unit":skill_unit,
         "assist":assist, "art_name":Arts.art_name(selected,art_id),
@@ -213,11 +217,18 @@ func refresh() -> void:
         "danger": danger if threat and team == 0 and mode != "busy" else [],
         "message": message, "path": path, "fast": fast, "threat": threat,
     }
+    if mode=="choice" and prompt!="":
+        view.can_back = weapon_order!="" or choices.any(func(item): return item.id=="return")
+        if choices.size()>1:
+            view.choices = choices.filter(func(item): return item.id!="return" or item.text not in ["取消","返回","返回战场"])
     if tactical and mode=="idle" and view.hover.get("team",-1)==1 and not view.hover.get("hidden",false):
         var foe: Dictionary = view.hover
         var goal: Vector2i = campaign.operations().enemy_goal(campaign.chapter,foe,campaign.flags,turn) if campaign.chapter>=2 else NONE
         view.intent = "奉命前往任务点" if goal!=NONE or (campaign.chapter==1 and foe.id==101) else AI.intent(foe)
     update_intel(view)
+    if mode=="preview" and can_compare:
+        view.weapon_prev = Orders.compare(selected,Orders.neighbor(self,-1)).weapon
+        view.weapon_next = Orders.compare(selected,Orders.neighbor(self,1)).weapon
     if pending_weapon>=0:
         view.selected = Orders.compare(selected,pending_weapon)
     if mode in ["selected","moved"] and campaign.chapter>=0:
@@ -272,10 +283,13 @@ func respond(cell: Vector2i, kind: String) -> void:
 
 
 func clear_selection() -> void:
-    forecast_detail = false
     plan = Plan.new()
     previous_preview = {}
     order_list = []
+    aiming = false
+    aim_targets.clear()
+    weapon_slots.clear()
+    can_compare = false
     pending_weapon = -1
     extra_reach = []
     skill_hint = ""
@@ -803,6 +817,8 @@ func ready_for_input(hint: String) -> void:
 func hover(cell: Vector2i) -> void:
     if not confirmation.is_empty() or mode not in ["idle", "selected", "moved"] or cell == hover_cell:
         return
+    if aiming and cell not in aim_targets:
+        return
     if cell!=NONE and Time.get_ticks_msec()-last_tick>85 and not instant:
         sound.cue("cursor")
         last_tick = Time.get_ticks_msec()
@@ -824,7 +840,7 @@ func select(u: Dictionary) -> void:
     origin = u.pos
     moves = board_script.reachable(u, army, rows)
     update_range()
-    message = "%s  ·  选择「取消」可重新选人" % u.name
+    message = "%s  ·  返回可重新选人" % u.name
     refresh()
 
 
@@ -895,6 +911,22 @@ func predict(unit: Dictionary, slot: int, technique: String = art_id) -> Diction
     return Run.Magic.preview(actor,copy[army.find(unit)],rows,copy,technique,assist,campaign.flags.get("spell_field",{}))
 
 
+func aim_at(cell: Vector2i) -> void:
+    aim_targets.clear()
+    for enemy: Dictionary in army:
+        if enemy.team==1 and enemy.hp>0 and enemy.pos in attacks and not predict(enemy,pending_weapon).is_empty():
+            aim_targets.append(enemy.pos)
+    if aim_targets.is_empty():
+        aiming = false
+        pending_weapon = -1
+        update_range()
+        return
+    aim_targets.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return a.x<b.x or (a.x==b.x and a.y<b.y))
+    hover_cell = cell if cell in aim_targets else aim_targets.front()
+    path = []
+    focus_cell(hover_cell)
+
+
 func forecast(unit: Dictionary) -> void:
     preview = predict(unit,pending_weapon)
     if preview.is_empty():
@@ -927,6 +959,8 @@ func press(cell: Vector2i) -> void:
         respond(cell,"accept")
         refresh()
         return
+    if aiming and cell not in aim_targets:
+        return
     if not unit.is_empty() and unit.team == 0 and not unit.acted and mode != "moved":
         select(unit)
         respond(cell,"accept")
@@ -936,12 +970,16 @@ func press(cell: Vector2i) -> void:
         forecast(unit)
         if not preview.is_empty():
             previous = mode
-            can_compare = campaign.chapter>=0 and art_id=="" and Orders.can_cycle(self,unit)
+            weapon_slots.clear()
+            if campaign.chapter>=0 and art_id=="":
+                weapon_slots = Orders.alternatives(self,unit)
+            can_compare = weapon_slots.size()>1
             can_assist = preview.has("assist")
             mode = "preview"
             target = unit
+            hover_cell = cell
             path = []
-            message = "选择「取消」可回到上一步。"
+            message = "确认后发动攻击。"
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
@@ -1022,6 +1060,11 @@ func action(key: String) -> void:
     if duel.visible:
         return
     if mode == "choice":
+        if weapon_order!="" and key in ["cancel","answer_return"]:
+            choices = []
+            mode = "busy"
+            decided.emit("return")
+            return
         if key == "cancel" and prompt != "":
             key = "answer_return"
         for item: Dictionary in choices:
@@ -1084,8 +1127,6 @@ func action(key: String) -> void:
     elif key=="journal" and mode in ["idle","defeat"]:
         await journal.review(self)
         return
-    elif key=="inspect" and mode=="preview":
-        forecast_detail = not forecast_detail
     elif key=="handbook" and mode in ["idle","selected","moved"]:
         await Handbook.open(self)
         return
@@ -1105,6 +1146,8 @@ func action(key: String) -> void:
         await inspect_unit(at(hover_cell))
         return
     elif key in ["weapons","strike","inspect","bag","heal","magic","duo","personal","art"] and mode in ["selected","moved"]:
+        if aiming:
+            return
         if pending_weapon>=0 and key!="inspect":
             pending_weapon = -1
             update_range()
@@ -1198,10 +1241,16 @@ func action(key: String) -> void:
         return
     elif key == "cancel":
         respond(hover_cell if hover_cell!=NONE else selected.get("pos",NONE),"cancel")
+        if aiming and mode in ["selected","moved"]:
+            aiming = false
+            pending_weapon = -1
+            update_range()
+            await Orders.choose(self,true)
+            return
         if mode=="selected" and (plan.picking or plan.anchor!=NONE):
             action("route")
             return
-        if pending_weapon>=0:
+        if pending_weapon>=0 and not aiming:
             pending_weapon = -1
             update_range()
             if mode!="preview":
@@ -1210,11 +1259,14 @@ func action(key: String) -> void:
                 return
         match mode:
             "preview":
-                forecast_detail = false
                 target = {}
                 preview = {}
+                weapon_slots.clear()
+                can_compare = false
                 mode = previous
                 update_range()
+                if aiming:
+                    aim_at(hover_cell)
                 message = "选择目标或待机。"
             "moved":
                 if not instant and plan.walked.size()>1:
@@ -1243,6 +1295,7 @@ func action(key: String) -> void:
         await finish_unit(true)
         return
     elif key == "attack" and mode == "preview":
+        aiming = false
         record_action()
         if pending_weapon>=0:
             Run.Gear.switch_weapon(selected,pending_weapon)

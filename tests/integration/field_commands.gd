@@ -85,7 +85,7 @@ func prepare_heal() -> Dictionary:
 func test_cancel() -> void:
     var before := prepare_heal()
     for i in 3:
-        button("answer_return")
+        pad(JOY_BUTTON_B)
     check(game.mode == "selected" and not game.campaign.book.can_undo(), "取消施放")
     compare_state(before, "取消祈愈")
 
@@ -142,7 +142,7 @@ func test_duo() -> void:
     button("answer_next")
     check(game.prompt.contains("全中无暴击预测") and game.message.contains(b.name), "伙伴联击预测")
     for i in 3:
-        button("answer_return")
+        pad(JOY_BUTTON_B)
     check(game.mode == "moved" and not game.campaign.book.can_undo(), "取消联击恢复预移动")
     compare_state(before, "取消联击")
     button("duo")
@@ -193,9 +193,9 @@ func test_camp() -> void:
     check(game.mode == "choice" and game.prompt == "军团听证", "听证入口")
     button("answer_reprisal")
     check(game.prompt == "确认命令", "不可逆命令确认")
-    button("answer_return")
+    pad(JOY_BUTTON_B)
     check(game.prompt == "军团听证", "撤回命令")
-    button("answer_return")
+    pad(JOY_BUTTON_B)
     check(game.mode == "camp" and game.hub.page == "home" and not game.hud.visible, "听证返回")
     compare_state(before, "撤回听证")
     open_skills(7)
@@ -204,7 +204,7 @@ func test_camp() -> void:
     var mage := game.skill_unit
     button("study")
     button("answer_arc")
-    button("answer_return")
+    pad(JOY_BUTTON_B)
     check(ledger.gold == 900 and ledger.inventory.reason_text == 1 and "arc" not in mage.get("spells",[]), "取消学习")
     button("answer_arc")
     button("answer_gold")
@@ -213,7 +213,7 @@ func test_camp() -> void:
     button("study")
     button("answer_arc")
     check(game.message.contains("已经习得") and ledger.gold == 450 and ledger.inventory.reason_text == 1, "禁止重复学习")
-    button("answer_return")
+    pad(JOY_BUTTON_B)
     var equipped: Array = mage.arts.equipped.duplicate()
     button("presets")
     button("answer_save2")

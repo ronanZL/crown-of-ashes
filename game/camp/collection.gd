@@ -131,7 +131,7 @@ func _slot(i: int) -> Rect2:
 
 
 func _click(pos: Vector2) -> void:
-    if BACK.has_point(pos):
+    if not confirming and BACK.has_point(pos):
         _operate("back")
     elif BUY.has_point(pos):
         _operate("accept")
@@ -339,4 +339,5 @@ func _draw() -> void:
             ["up","上一项"],["down","下一项"]])
     Prompts.footer(self,font,pairs,Vector2(551,661),1034.0)
     _text(note if note!="" else "购入后送至军团仓库。售出物品仍保留收藏记录。",34,702,1010,17,SEA)
-    _button(BACK,"取消购买" if confirming else "返回")
+    if not confirming:
+        _button(BACK,"返回")

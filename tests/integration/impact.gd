@@ -69,7 +69,7 @@ func run() -> void:
         await capture(kind + "-after",regular.release + 0.13)
         await capture(kind + "-cue",critical.start + 0.45)
         await capture(kind + "-critical",critical.contact + 0.04)
-        key(KEY_ESCAPE)
+        key(KEY_TAB)
         check(not duel.visible and game.mode == "menu" and game.rng.state == rng and game.army.is_empty(),"isolated")
         key(KEY_DOWN)
     key(KEY_ESCAPE)
@@ -90,7 +90,7 @@ func run() -> void:
     await capture("transition",0.36)
     check(game.board.transform != initial, "board camera follows")
     await capture("real-cue",duel.ENTER + 0.40)
-    key(KEY_ESCAPE)
+    key(KEY_TAB)
     check(game.board.transform == initial and game.hidden_ids.is_empty() and game.hud.modulate.a == 1.0,"skip restores camera")
     check(game.army[3].hp == 0 and game.army[2].acted,"skip during cue applies once")
     # 跳过协攻时只能扣一次血，反击仍指向主攻人，不能误伤援手。
@@ -110,13 +110,13 @@ func run() -> void:
     duel.set_process(false)
     check(duel.beats[1].kind == helper.kind and duel.actors[helper.id].name == "罗兰","援手身份及武器")
     await capture("assist",duel.beats[1].contact)
-    key(KEY_ESCAPE)
+    key(KEY_TAB)
     check(leader.hp == 14 and helper.hp == helper.max_hp and foe.hp == 7,"协攻、反击各一次")
     helper.kind = "magic"
     game.present_exchange(helper,foe,[{"source":2,"target":101,"hit":true,"damage":3,"crit":false}])
     duel.set_process(false)
     await capture("spell",duel.beats[0].contact*0.86 + duel.ENTER*0.14)
-    key(KEY_ESCAPE)
+    key(KEY_TAB)
     check(foe.hp == 4 and not duel.visible,"法术结算")
     if not failed:
         print("IMPACT_OK")

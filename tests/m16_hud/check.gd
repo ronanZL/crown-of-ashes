@@ -33,19 +33,20 @@ func layout(h: Variant) -> void:
     h.controls = "keys"
     h.refresh(v)
     var field = h.floating
-    var small: Vector2 = h.buttons.cancel.size
+    var small: Vector2 = h.buttons.wait.size
     var previous: Rect2 = field.menu
     for p: Vector2i in [v.target.pos,Vector2i(10,7),v.selected.pos]:
         check(not previous.grow(24).has_point(field.point(v,p)),"遮挡目标或地标")
     h.controls = "touch"
     h.refresh(v)
-    check(h.buttons.cancel.size.x>small.x and h.buttons.cancel.size.y>small.y,"触控放大")
+    check(h.buttons.wait.size.x>small.x and h.buttons.wait.size.y>small.y,"触控放大")
     for cell: Vector2i in [Vector2i(0,0),Vector2i(25,0),Vector2i(25,14),Vector2i(0,14)]:
         v.selected.pos = cell
         h.refresh(v)
         check(Rect2(0,0,1280,720).encloses(field.menu.grow(16)),"屏幕边界")
         check(field.menu!=previous and not field.menu.grow(24).has_point(field.point(v,cell)),"跟随角色")
         previous = field.menu
+        check(field.menu.end.x+field.WEAPON_GAP+field.WEAPON_WIDTH<1280,"右侧预留武器列表空间")
         for key: String in h.active:
             check(previous.encloses(h.buttons[key].get_rect()),"命中区 "+key)
 
@@ -77,7 +78,7 @@ func forecast(h: Variant) -> void:
     v.preview.defender.count = 0
     v.preview.defender.remaining_hp = 0
     v.forecast_detail = true
-    probe.inspect(v,["6 + 9","+10","无法反击","预计击杀","详解"])
+    probe.inspect(v,["6 + 9","+10","无法反击","预计击杀","预测"])
     check(probe.failures==0,"预测文字、边界及只读")
 
 
@@ -109,9 +110,9 @@ func run() -> void:
     h.controls = "keys"
     var area: Rect2 = h.floating.cards.forecast
     var attack: Rect2 = h.buttons.attack.get_rect()
-    check(attack==Rect2(area.position+Vector2(176,322),Vector2(224,40)),"确认命中区")
-    var expand: Rect2 = h.buttons.inspect.get_rect()
-    check(not attack.intersects(expand) and area.encloses(expand),"详情独立命中区")
+    check(area.encloses(attack) and attack.position.x>area.get_center().x,"确认靠右")
+    check("inspect" not in h.active and "cancel" not in h.active,"预测无冗余按钮")
+    check(h.buttons.weapon_prev.get_rect().end.y<area.position.y+60 and h.buttons.weapon_next.text.contains("青铜剑"),"预测顶栏换装")
     h.floating.since = 1
     button("weapon_next")
     check(h.floating.since==0 and not game.previous_preview.is_empty(),"换装刷新")
@@ -125,6 +126,6 @@ func run() -> void:
     h.refresh(detail)
     check(h.floating.since==elapsed and h.buttons.attack.get_rect()==attack,"展开不重播或移位")
     await shot("detail")
-    button("cancel")
+    pad(JOY_BUTTON_B)
     check(game.mode=="moved","取消返回")
     finish_suite("M16_HUD_OK")

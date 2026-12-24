@@ -206,21 +206,21 @@ func forecast() -> void:
     check(game.pending_weapon == 0, "副屏换装")
     await capture("lower",true)
     var token := display.generation
-    var cancel_box: Rect2 = display.secondary.buttons.get("cancel",Rect2())
-    check(cancel_box.has_area(), "副屏取消区域")
-    var cancel := display.secondary.transform * cancel_box.get_center()
+    var attack_box: Rect2 = display.secondary.buttons.get("attack",Rect2())
+    check(attack_box.has_area(), "副屏攻击区域")
+    var old_attack := display.secondary.transform * attack_box.get_center()
     display.configure()
     check(display.layout == "single" and display.secondary_texture() == null, "拔出副屏")
     display.configure(EXT)
-    tap(cancel,token)
+    tap(old_attack,token)
     check(game.mode == "preview" and game.pending_weapon == 0, "丢弃过期副屏事件")
-    button("cancel")
+    press(JOY_BUTTON_B)
     check(game.mode == "moved" and game.pending_weapon == -1 and game.preview.is_empty(), "取消预测")
     check(game.army == snapshot and game.rng.state == state, "预测未改变战局")
 
 
 func dossier() -> void:
-    button("inspect")
+    press(JOY_BUTTON_X)
     check(game.mode == "status", "移动后档案")
     if game.mode != "status":
         return
@@ -244,7 +244,7 @@ func dossier() -> void:
     check(game.mode == "moved" and game.selected.pos == LAND, "档案返回")
     var back := game.plan.walked.duplicate()
     back.reverse()
-    button("cancel")
+    press(JOY_BUTTON_B)
     check(game.board.get("_path") == back, "原路撤回")
     await movement()
 

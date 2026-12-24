@@ -120,7 +120,7 @@ func _input(event: InputEvent) -> void:
                 MOUSE_BUTTON_WHEEL_DOWN: _select(selected+1)
                 MOUSE_BUTTON_WHEEL_UP: _select(selected-1)
                 MOUSE_BUTTON_LEFT:
-                    if BACK.has_point(pos):
+                    if not confirming and BACK.has_point(pos):
                         _back()
                     elif ACTION.has_point(pos):
                         _accept()
@@ -209,8 +209,9 @@ func _draw() -> void:
     _text("军团整备    /    职业与成长",242,48,360,21,Hub.PALE)
     _text("%s　Lv.%d　　第 %d 章出征前" % [unit.get("name",""),unit.get("level",1),chapter],
         610,48,632,21,Hub.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-    _box(BACK,Hub.INK,Hub.BORDER)
-    _text("取消确认" if confirming else "返回营地",1070,681,172,19,Hub.PALE,HORIZONTAL_ALIGNMENT_CENTER)
+    if not confirming:
+        _box(BACK,Hub.INK,Hub.BORDER)
+        _text("返回营地",1070,681,172,19,Hub.PALE,HORIZONTAL_ALIGNMENT_CENTER)
     var pairs := [["back","取消" if confirming else "返回"]]
     if not rows.is_empty():
         if rows[selected].reason == "":

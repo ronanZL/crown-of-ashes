@@ -111,18 +111,18 @@ func run() -> void:
     click("menu")
     data.selected = units[0]
     data.hover_cell = Vector2i(0,0)
-    await capture("selected",["wait","cancel"])
+    await capture("selected",["wait"])
     click("wait")
     data.hover = units[8]
-    await capture("moved",["wait","cancel"])
-    click("cancel")
+    await capture("moved",["wait"])
+    check("cancel" not in hud.active,"返回只用快捷键")
     data.target = units[8]
     data.preview = {
         "attacker":{"damage":12,"hit":100,"crit":12,"count":2,"follow_damage":10,"remaining_hp":20},
         "defender":{"damage":0,"hit":0,"crit":0,"count":0,"follow_damage":0,"remaining_hp":6}
     }
     data.message = "艾德里安准备攻击渡口守将。"
-    await capture("preview",["attack","cancel","inspect"])
+    await capture("preview",["attack"])
     click("attack")
     data.team = 1
     data.message = "渡口守将发动攻击，艾德里安闪避。"

@@ -56,14 +56,19 @@ static func choose(game, attack: bool) -> void:
             continue
         if attack and not has_target(game,i):
             continue
-        var line := "威力 %d　命中 %d　射程 %d–%d　耐久 %d" % [w.mt,w.hit,w.min_range,w.max_range,w.get("durability",0)]
-        if w.get("durability",0)==0:
-            line = "耐久 0　仍可普攻，无法消耗耐久发动战技"
-        list.append({"id":"w%d"%i, "text":("◆ " if i<0 else "◇ ")+w.weapon,
-            "reason":reason,"impact":line if reason.is_empty() else reason})
-    list.append({"id":"return","text":"返回","impact":"保持原装备"})
-    var key: String = await game.ask(u.name + ("   /   选择攻击武器" if attack else "   /   更换武器"),
-        "选定武器后，点击射程内的敌人。确认攻击才换装。" if attack else "换装不消耗行动。可在战斗预测中比较其他武器。",list)
+        var reach := str(w.min_range) if w.min_range==w.max_range else "%d–%d" % [w.min_range,w.max_range]
+        var uses := "∞" if w.get("infinite",false) else str(w.get("durability",0))
+        var line := "威力 %d   命中 %d   射程 %s   耐久 %s" % [w.mt,w.hit,reach,uses]
+        list.append({"id":"w%d"%i,"text":w.weapon,"impact":line})
+    if list.is_empty():
+        game.message = "没有可以攻击的目标。"
+        game.refresh()
+        return
+    # 当前装备在首位。只有正式换装或提交攻击才交换背包槽位。
+    game.weapon_order = "strike" if attack else "weapons"
+    var key: String = await game.ask("选择攻击武器" if attack else "更换武器",
+        "选择目标，确认攻击时换装。" if attack else "换装不消耗行动。",list)
+    game.weapon_order = ""
     game.mode = prior
     if key!="return":
         var i := key.substr(1).to_int()
@@ -71,10 +76,12 @@ static func choose(game, attack: bool) -> void:
         if reason!="":
             game.message = reason
         elif attack:
+            game.aiming = true
             game.pending_weapon = i
             game.art_id = ""
             game.update_range()
-            game.message = "选定%s，点敌军预览，返回取消。" % compare(u,i).weapon
+            game.aim_at(game.NONE)
+            game.message = "选择攻击目标。"
         elif i>=0:
             game.record_action()
             Gear.switch_weapon(u,i)
@@ -94,42 +101,34 @@ static func has_target(game, i: int) -> bool:
     return false
 
 
-static func can_cycle(game, target: Dictionary) -> bool:
+# 展示名称和实际切换共享同一组可攻击该目标的槽位。
+static func alternatives(game, target: Dictionary) -> Array[int]:
+    var valid: Array[int] = []
     for i in slots(game.selected):
-        if i==game.pending_weapon or usable(game.selected,i)!="":
-            continue
-        var w := compare(game.selected,i)
-        var delta: Vector2i = w.pos-target.pos
-        var distance := absi(delta.x)+absi(delta.y)
-        if distance>=w.min_range and distance<=w.max_range and not game.predict(target,i).is_empty():
-            return true
-    return false
+        if i==game.pending_weapon:
+            valid.append(i)
+        elif usable(game.selected,i)=="" and target.pos in game.AI.range_cells(compare(game.selected,i),game.rows) and not game.predict(target,i).is_empty():
+            valid.append(i)
+    return valid
+
+
+static func neighbor(game, step: int) -> int:
+    var valid: Array[int] = game.weapon_slots
+    return valid[posmod(valid.find(game.pending_weapon)+step,valid.size())]
 
 
 static func cycle(game, step: int) -> void:
-    var u: Dictionary = game.selected
-    var indices := slots(u)
-    var current: int = game.pending_weapon
-    for offset in range(1,indices.size()):
-        var i: int = indices[posmod(indices.find(current)+step*offset,indices.size())]
-        if usable(u,i)!="":
-            continue
-        var w := compare(u,i)
-        var delta: Vector2i = w.pos-game.target.pos
-        var distance := absi(delta.x)+absi(delta.y)
-        if distance<w.min_range or distance>w.max_range:
-            continue
-        var result: Dictionary = game.predict(game.target,i)
-        if not result.is_empty():
-            game.pending_weapon = i
-            game.previous_preview = game.preview
-            game.preview = result
-            game.can_assist = result.has("assist") or not game.assist
-            game.message = "确认攻击时装备%s，取消则保持原装备。" % w.weapon
-            game.sound.cue("equip")
-            game.refresh()
-            return
-    game.message = "没有其他可攻击该目标的随身武器。"
+    if game.weapon_slots.size()<2:
+        return
+    var i := neighbor(game,step)
+    var result: Dictionary = game.predict(game.target,i)
+    if result.is_empty():
+        return
+    game.pending_weapon = i
+    game.previous_preview = game.preview
+    game.preview = result
+    game.can_assist = result.has("assist") or not game.assist
+    game.sound.cue("equip")
     game.refresh()
 
 

@@ -202,6 +202,34 @@ static func cursor(canvas: Node2D, view: Dictionary, elapsed: float, age: float 
         canvas.draw_rect(Rect2(p+Vector2(-1,2),Vector2(2,1)),GOLD)
 
 
+# 最后绘制，避免坐骑、血条和前景遮挡当前攻击对象。
+static func attack_target(canvas: Node2D, view: Dictionary, elapsed: float) -> void:
+    var cell: Vector2i = view.target.get("pos",OUT)
+    if view.get("mode","") in ["selected","moved"] and view.get("hover",{}).get("team",-1)==1 and view.hover_cell in view.attacks:
+        cell = view.hover_cell
+    elif view.get("mode","")!="preview":
+        return
+    if cell==OUT:
+        return
+    var center := Vector2(cell)*32+Vector2(16,16)
+    var ivory := Color("fffbd6")
+    for corner: Vector2 in CORNERS:
+        var p := center+corner-Vector2(16,16)
+        var toward := (center-p).sign()
+        var points := PackedVector2Array([p+Vector2(toward.x*10,0),p,p+Vector2(0,toward.y*10)])
+        canvas.draw_polyline(points,INK,5.0)
+        canvas.draw_polyline(points,Color("ff513b"),3.0)
+        canvas.draw_polyline(points,ivory,1.4)
+    var tip := center-Vector2(0,18+sin(elapsed*6)*1.5)
+    if view.get("board_pos",Vector2.ZERO).y+cell.y*view.get("tile_size",32)<30:
+        tip = center+Vector2(0,18)
+    var dir := signf(tip.y-center.y)
+    for i in 3:
+        var w := 9.0-i*2
+        var v := tip+Vector2(0,dir*i*1.5)
+        canvas.draw_colored_polygon(PackedVector2Array([v,v+Vector2(-w,dir*w),v+Vector2(w,dir*w)]),[INK,ivory,Color("ff3828")][i])
+
+
 static func lock_badge(canvas: Node2D, p: Vector2) -> void:
     canvas.draw_circle(p,6,INK)
     canvas.draw_arc(p+Vector2(0,-1),2.5,PI,TAU,10,VIOLET,1.5)

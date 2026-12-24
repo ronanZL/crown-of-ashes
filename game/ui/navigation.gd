@@ -31,6 +31,8 @@ var last_mode := ""
 var stick := Vector2.ZERO
 var active := false
 var state := ""
+var boost_held := -1.0
+const HOLD_SECONDS := 0.18
 
 
 func _ready() -> void:
@@ -49,6 +51,7 @@ func connection_changed(_device: int, _connected: bool) -> void:
 
 
 func release() -> void:
+    boost_held = -1.0
     if game:
         game.rushing = false
         game.duel.boost = false
@@ -62,9 +65,18 @@ func _process(delta: float) -> void:
     if game.rushing and game.team==1:
         held = ""
         return
-    if game.outside_hud() or game.duel.visible:
-        if not game.duel.visible or not hud.gallery:
+    if game.duel.visible:
+        held = ""
+        pan = Vector2.ZERO
+        if not hud.gallery:
             state = ""
+        if boost_held>=0:
+            boost_held += delta
+            game.duel.boost = boost_held>=HOLD_SECONDS
+        return
+    boost_held = -1.0
+    if game.outside_hud():
+        state = ""
         release()
         return
     if pan.length()>0.25 and can_move_camera() and game.zoom>0:
@@ -100,7 +112,8 @@ func _input(event: InputEvent) -> void:
         hud.controls = "touch"
     if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y,JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
         if not can_move_camera():
-            release()
+            pan = Vector2.ZERO
+            triggers = [false,false]
             return
         if event.axis in [JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y]:
             pan[0 if event.axis==JOY_AXIS_RIGHT_X else 1] = event.axis_value
@@ -130,7 +143,8 @@ func _input(event: InputEvent) -> void:
             active = false
             state = ""
             panel = false
-            hud.focus_action("")
+            if game.weapon_order=="":
+                hud.focus_action("")
             hud.queue_redraw()
         return
     var op := ""
@@ -159,13 +173,19 @@ func _input(event: InputEvent) -> void:
     if op == "":
         return
     get_viewport().set_input_as_handled()
+    if game.duel.visible:
+        if op=="accept":
+            boost_held = 0.0 if event.is_pressed() else -1.0
+            game.duel.boost = game.rushing
+        elif op=="panel" and event.is_pressed():
+            boost_held = -1.0
+            game.duel.skip()
+        return
     if not event is InputEventJoypadMotion and not event.pressed:
         if op == held:
             held = ""
         return
-    if game.mode == "busy" or game.duel.visible:
-        if game.duel.visible and op in ["accept", "back", "next"]:
-            game.duel.skip()
+    if game.mode == "busy":
         return
     if not active:
         cursor = game.hover_cell
@@ -177,6 +197,8 @@ func _input(event: InputEvent) -> void:
     repeats = 0
     delay = 0.32
     navigate(op)
+    if op=="accept" and game.duel.visible:
+        boost_held = 0.0
 
 
 func next_unit(step: int) -> void:
@@ -200,7 +222,7 @@ func sync() -> void:
             hud.focus_action("advance")
         return
     state = page
-    var entered_move := game.mode=="moved" and last_mode in ["busy","selected"]
+    var from_choice := last_mode=="choice"
     last_mode = game.mode
     panel = false
     var choice := ""
@@ -222,11 +244,14 @@ func sync() -> void:
             next_unit(1)
         elif game.mode in ["selected", "moved"]:
             cursor = game.selected.pos
-            if entered_move and game.campaign.chapter>=0:
+            if game.aiming:
+                cursor = game.hover_cell
+            elif game.mode=="moved" and game.campaign.chapter>=0:
                 panel = true
                 choice = "strike" if "strike" in hud.active else "wait"
-                if "heal" in hud.active and choice=="wait":
-                    choice = "heal"
+            elif from_choice and "strike" in hud.active:
+                panel = true
+                choice = "strike"
         game.hover(cursor)
     hud.focus_action(choice)
 
@@ -248,6 +273,20 @@ func point_target() -> void:
 func navigate(op: String) -> void:
     sync()
     if game.mode == "busy":
+        return
+    if game.aiming and game.mode in ["selected","moved"]:
+        if op=="back":
+            game.request("cancel")
+        elif op=="accept":
+            game.press(cursor)
+        elif op in DIR or op in ["prev","next"]:
+            var targets: Array[Vector2i] = game.aim_targets
+            if not targets.is_empty():
+                var step := -1 if op in ["up","left","prev"] else 1
+                cursor = targets[posmod(targets.find(cursor)+step,targets.size())]
+                game.focus_cell(cursor)
+                game.hover(cursor)
+        sync()
         return
     if game.overview:
         if op in ["back","accept","overview","panel"]:
@@ -272,9 +311,6 @@ func navigate(op: String) -> void:
             hud.choose("panel")
             panel = false
             return
-    if (op=="inspect" or (op=="wait" and hud.controls=="keys")) and game.mode=="preview" and game.confirmation=="":
-        game.action("inspect")
-        return
     if op in ["prev","next"] and game.mode=="skills":
         hud.choose("earlier" if op=="prev" else "later")
         return
@@ -295,7 +331,7 @@ func navigate(op: String) -> void:
                 hud.focus_action("skip_lines")
         elif hud.settings or hud.gallery:
             hud.choose("back")
-        elif panel:
+        elif panel and game.mode!="moved":
             panel = false
             hud.focus_action("")
         elif game.mode in ["selected","moved","preview"]:
@@ -305,6 +341,9 @@ func navigate(op: String) -> void:
         hud.focus_action(hud.active.front() if panel else "")
     elif game.mode=="preview" and game.confirmation=="" and op in ["left","right","prev","next"] and "weapon_next" in hud.active:
         game.request("weapon_prev" if op in ["left","prev"] else "weapon_next")
+    elif game.mode=="preview" and op in ["up","down"]:
+        if "assist" in hud.active:
+            hud.focus_action("attack" if hud.focused=="assist" else "assist")
     elif hud.focused != "":
         if op in DIR:
             var step := -1 if op in ["up","left"] else 1
@@ -315,7 +354,7 @@ func navigate(op: String) -> void:
             hud.focus_action(hud.active[index])
         elif op == "accept":
             var key := hud.focused
-            var aim := key=="art" or (key.begins_with("answer_w") and game.prompt.contains("选择攻击武器"))
+            var aim := key=="art"
             hud.choose(key)
             if aim and game.mode in ["selected","moved"]:
                 sync()

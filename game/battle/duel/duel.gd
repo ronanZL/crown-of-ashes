@@ -14,10 +14,12 @@ const Puppet = preload("res://battle/duel/puppet.gd")
 const ENTER := 0.78
 const EXIT := 0.60
 const IMPACT := Rhythm.IMPACT
+const ACTOR_SCALE := 0.83
+const FLOOR_Y := 565.0
 const INK := Color("101629")
 const GOLD := Color("ffd686")
 const CREAM := Color("fff3d9")
-const SKIP := Rect2(1000, 668, 280, 52)
+const SKIP := Rect2(1084, 668, 174, 52)
 
 var foreground := preload("res://battle/duel/foreground.gd").new()
 var puppet := Puppet.new()
@@ -117,6 +119,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
 
 func skip() -> void:
     if visible:
+        boost = false
         exchange.clear()
         interrupted.emit()
         field.transform = original
@@ -220,7 +223,7 @@ func gauges(index: int, t: float, alpha: float) -> void:
         draw_rect(Rect2(x, 72, 496.0 * shown / u.max_hp, 13), Color(color, alpha))
     caption("演 武 场   /   试 映" if demo else location, 147, 704, 18, Color(GOLD, alpha))
     if sidebar and sidebar.get("bindings") and sidebar.get("controls")!="touch":
-        preload("res://ui/prompts.gd").strip(self,font,sidebar.get("bindings"),sidebar.get("controls")!="keys",[["back","跳过"]],Vector2(1160,696),26,224,false)
+        preload("res://ui/prompts.gd").strip(self,font,sidebar.get("bindings"),sidebar.get("controls")!="keys",[["accept","加速中" if boost else "长按加速"],["panel","跳过"]],Vector2(1080,696),26,390,false)
     else:
         caption("跳过  ››",1140,704,20,Color(CREAM,alpha))
 
@@ -385,7 +388,7 @@ func _draw() -> void:
     var kick := beat.impulse(t) if landed else 0.0
     if severe and not event.crit and not reduced: kick *= 1.32
     var heavy := beat.kind == "axe"
-    var hit_pos := Vector2(640 + d * 315, 404 if Puppet.mount_id(victim) >= 0 else 425)
+    var hit_pos := Vector2(640 + d * 315, FLOOR_Y-(161 if Puppet.mount_id(victim)>=0 else 140)*ACTOR_SCALE)
     var shake := Vector2.ZERO
     if landed and not reduced:
         var age := elapsed - beat.contact
@@ -410,13 +413,11 @@ func _draw() -> void:
     for i in [1 - attacker, attacker]:
         var side := -1.0 if i == 0 else 1.0
         var actor := striker if i == attacker else victim
-        var home := Vector2(640 + side * 315,565)
+        var home := Vector2(640 + side * 315,FLOOR_Y)
         var cell := field.to_global(Vector2(units[i].pos)*32 + Vector2(16,16))
         var closeup := smoothstep(0.10,0.92,zoom)
-        var arc := sin(PI*closeup) if not reduced else 0.0
         var pos := (cell+Vector2(0,11*field.global_scale.x)).lerp(home,closeup) + shake
-        pos.y -= (62+side*32)*arc
-        var size := lerpf(map_scale*0.10 if reduced else field.global_scale.x*0.10,1.0,closeup)
+        var size := lerpf(map_scale*0.10 if reduced else field.global_scale.x*0.10,ACTOR_SCALE,closeup)
         var opacity := smoothstep(0.24,0.32,zoom)
         var alive := hp_before(index,units[i]) > 0
         var defeated: bool = i != attacker and knocked_down and actor.id == units[i].id
@@ -432,7 +433,7 @@ func _draw() -> void:
         if opacity <= 0:
             continue
         var pose := "idle"
-        var phase := fmod(elapsed*1.15,1.0)
+        var phase := fmod(elapsed*0.68,1.0)
         var stride := -1.0
         if (i == attacker and support) or (i != attacker and victim.id != units[i].id):
             var step := smoothstep(0.0,0.18,t)*(1.0-smoothstep(0.80,0.98,t))
@@ -441,30 +442,27 @@ func _draw() -> void:
                     "idle",phase,opacity)
             pos.x += side*550*(1.0-step)
         var ground := pos.y
+        var travel := 0.0
         if i == attacker:
             var load := smoothstep(0.03,0.20,t) - smoothstep(0.22,0.36,t)
             var launch := 0.23 if heavy else (0.12 if beat.kind == "fist" else 0.15)
             var advance := smoothstep(launch,IMPACT,t)
             var return_step := smoothstep(0.69,0.97,t)
             var dash := advance-return_step
-            var distance := beat.distance
+            var distance := beat.distance if ranged else beat.distance*ACTOR_SCALE
             if not ranged and Puppet.mount_id(striker) >= 0:
                 distance *= 0.78
-            pos.x += d * ((630-distance)*dash - (44 if heavy else 23)*load)
-            if heavy and not reduced:
-                pos.y -= 48 * (smoothstep(0.25,0.39,t) - smoothstep(0.39,IMPACT,t))
-            if not reduced and event.crit and not ranged:
-                pos.y -= (24 if heavy else 45)*sin(PI*smoothstep(0.20,IMPACT,t))
+            # 脚底与影子共用地线，蓄力交给躯干，冲刺和回步按位移推进步态。
+            travel = 630-distance
+            pos.x += d * (travel*dash - (8 if heavy else 4)*load)
             if t > 0 and t < Puppet.RECOVER:
                 pose = "critical" if event.crit else "attack"
                 phase = t/Puppet.RECOVER
-                if not ranged and t >= launch and t < 0.41:
-                    stride = inverse_lerp(launch,0.41,t)
-            if not ranged and t >= Puppet.RECOVER and t < 0.98:
+                if not ranged and launch<=t and t<IMPACT:
+                    stride = advance
+            if not ranged and Puppet.RECOVER<=t and t<0.98:
                 pose = "return"
-                phase = inverse_lerp(0.70,0.98,t)
-                if not reduced:
-                    pos.y -= 21*sin(PI*return_step)
+                phase = return_step
             if not ranged and not reduced and dash > 0.02 and dash < 0.98:
                 for j in 5:
                     var dust := fmod(t*7+j*0.2,1.0)
@@ -472,7 +470,7 @@ func _draw() -> void:
                     draw_rect(Rect2(pos+trail,Vector2(17,7)),Color(GOLD,0.48*(1.0-dust)))
         elif event.hit:
             var guarding: bool = event.damage == 0 or event.has("guard_id") or event.has("covered") or event.has("save_id")
-            recoil = Vector2(d*kick*beat.recoil*(0.35 if guarding else 1.0),kick*(12 if heavy else -7))
+            recoil = Vector2(d*kick*beat.recoil*(0.35 if guarding else 1.0),0.0)
             pos += recoil
             if knocked_down:
                 pose = "defeat"
@@ -491,7 +489,7 @@ func _draw() -> void:
             pose = "dodge"
             phase = inverse_lerp(0.31,0.84,t)
             var dodge := smoothstep(0.31,IMPACT,t)-smoothstep(0.60,0.84,t)
-            pos += Vector2(d*106,-32)*dodge
+            pos.x += d*66*dodge
         var hp := hp_before(index,actor)
         var ready := 0.0
         if i != attacker:
@@ -501,7 +499,7 @@ func _draw() -> void:
         elif index > 0 and records[index-1].target == actor.id:
             ready = 1.0-smoothstep(0,0.18,t)
         puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
-            hp,ready,1.0 if severe else 0.0,ground)
+            hp,ready,1.0 if severe else 0.0,ground,travel)
         if i == attacker:
             missile = puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)

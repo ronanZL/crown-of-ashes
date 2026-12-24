@@ -26,7 +26,7 @@ static func draw(h: Variant, rect: Rect2, view: Dictionary) -> void:
     card.frame(530,316,Cards.GOLD)
     var detail: bool = view.get("forecast_detail",true)
     card.box(225,8,80,198,Cards.INK)
-    card.line("详解" if detail else "预测",225,30,80,19,Cards.GOLD,MID,true)
+    card.line("预测",225,30,80,19,Cards.GOLD,MID,true)
     card.origin.x += 25
     card.blades()
     card.origin.x -= 25
@@ -115,7 +115,9 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
     if spell != "" and Spells.TABLE.has(spell):
         weapon = Spells.TABLE[spell][0]+" · "+weapon
     var offset := 0
-    if ICONS.has(u.kind):
+    if left and v.get("compare",false) and spell=="":
+        weapon = u.get("role","我方")
+    elif ICONS.has(u.kind):
         var glyph: Array = ICONS[u.kind]
         for row in glyph.size():
             for col in 9:

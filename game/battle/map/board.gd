@@ -597,6 +597,7 @@ func _draw() -> void:
         layer.walker_cell = walker_cell
         scenery.foreground(self,layer,_elapsed)
     Overlay.badges(self,_view)
+    Overlay.attack_target(self,_view,clock)
     if not _effect.is_empty():
         Overlay.response(self,_center(_effect_cell),_effect,0.0 if reduced else _effect_age/EFFECT_TIME)
 

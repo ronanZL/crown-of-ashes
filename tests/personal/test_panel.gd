@@ -95,7 +95,7 @@ func _run() -> void:
     check(panel.buttons[panel.selected].id == "finish1", "摇杆单步")
     _pad(JOY_BUTTON_A)
     await _capture("confirm")
-    check(panel.buttons[panel.selected].id == "cancel", "互斥默认取消")
+    check(panel.buttons.size()==1 and panel.buttons[0].id=="confirm" and not Q.completed(camp,3), "互斥选择等待二次确认")
     _pad(JOY_BUTTON_B)
     check(not Q.completed(camp, 3), "手柄取消")
     _click("finish0")

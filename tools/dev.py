@@ -124,6 +124,7 @@ def suites():
 
 def extended_suites():
     return [
+        ("battle_input","integration/battle_input.gd","BATTLE_INPUT_OK"),
         ("play16","integration/m16_play.gd","M16_PLAY_OK"),
         ("screen16","m16_mobile/campaign.gd","M16_CAMPAIGN_SCREEN_OK","--mobile","--test-settings"),
         ("platform15","m15_platform/check.gd","M15_PLATFORM_OK","--mobile","--test-settings"),

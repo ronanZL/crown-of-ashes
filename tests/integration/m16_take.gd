@@ -38,8 +38,7 @@ func run() -> void:
     tap(foe.pos)
     check(game.mode=="preview","交锋预测")
     await hold(38)
-    pad(JOY_BUTTON_X)
-    check(game.forecast_detail,"详解")
+    check("inspect" not in game.hud.active,"直接显示预测")
     await hold(46)
     pad(JOY_BUTTON_RIGHT_SHOULDER)
     await hold(46)
@@ -52,7 +51,7 @@ func run() -> void:
     await hold(30)
     button("journal")
     await hold(56)
-    button("answer_return")
+    pad(JOY_BUTTON_B)
     await hold(28)
     game.sound.active = false
     for player: AudioStreamPlayer in game.sound.players.values():

@@ -247,6 +247,8 @@ func _box(index: int) -> Rect2:
 func _tap(point: Vector2) -> void:
     var local := _transform().affine_inverse() * point
     for index in EXIT + 1:
+        if _mode!="" and (index!=RESET or _mode=="capture"):
+            continue
         if _box(index).has_point(local) and (index < bindings.values(controller).size() or index >= SWITCH or (controller and index == PRESET)):
             _choose(index)
             return
@@ -269,13 +271,13 @@ func _draw() -> void:
     var hint := "%s 改键　%s 切换设备　%s 返回" % [
         bindings.hint("accept", controller), bindings.hint("panel", controller), bindings.hint("back", controller)]
     if _mode == "capture":
-        hint = "等待输入　·　点按取消可退出"
+        hint = "等待输入　·　按原键退出"
     elif _mode != "":
         hint = "%s 确认　%s 取消" % [bindings.hint("accept", controller), bindings.hint("back", controller)]
     _text(Vector2(330, 51), hint, PAPER, 772, HORIZONTAL_ALIGNMENT_RIGHT)
     var tip := _notice
     if _mode == "capture" and tip == "":
-        tip = "请按新的%s按键，按原键或点「取消」退出" % ("手柄" if controller else "键盘")
+        tip = "请按新的%s按键，按原键或鼠标右键退出" % ("手柄" if controller else "键盘")
     elif _mode == "reset":
         tip = "还原键盘与手柄默认按键，并切换到 Xbox 预设？"
     elif tip == "":
@@ -284,7 +286,7 @@ func _draw() -> void:
     _text(Vector2(28, 521), tip, BLUE if _mode == "" else GOLD, 1080)
     var footer := ["切换到键盘" if controller else "切换到手柄", "还原默认", "返回"]
     if _mode != "":
-        footer = ["", "" if _mode == "capture" else "确认", "取消"]
+        footer = ["", "" if _mode == "capture" else "确认", ""]
     for i in EXIT + 1:
         if i >= SWITCH:
             if footer[i - SWITCH] == "":

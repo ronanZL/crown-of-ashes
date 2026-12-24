@@ -91,6 +91,11 @@ func focus_action(key: String) -> void:
     focused = key
     queue_redraw()
 
+func hover_weapon(key: String) -> void:
+    if view.get("weapon_order","")!="" and key in active:
+        focus_action(key)
+
+
 func face(speaker: String, line: String) -> Texture2D:
     var mood := "neutral"
     if "！" in line:
@@ -139,6 +144,8 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
         b.focus_mode = FOCUS_NONE
         b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
         b.pressed.connect(choose.bind(key))
+        if key.begins_with("answer_w"):
+            b.mouse_entered.connect(hover_weapon.bind(key))
         b.add_theme_font_override("font",bold if primary else regular)
         b.add_theme_color_override("font_color", NIGHT if primary else IVORY)
         b.add_theme_color_override("font_hover_color", NIGHT if primary else Color.WHITE)
@@ -194,6 +201,7 @@ func choose(key: String) -> void:
         action.emit(key)
 
 func refresh(data: Dictionary) -> void:
+    var arrived: bool = data.mode=="moved" and mode!="moved"
     if mode!=data.mode:
         opening_time = 0.0
     if mode!=data.mode or data.get("confirmation","")!="":
@@ -259,8 +267,10 @@ func refresh(data: Dictionary) -> void:
             button("gallery","演 武 场",152,502,300,40)
             button("quit","退　出",152,548,300,40)
     elif confirming:
-        button("dismiss","取消" if mode == "slots" else "继续作战",449,403,182,52)
-        button("confirm","确认",649,403,182,52,true)
+        var caption := "覆盖存档" if mode=="slots" else ("结束回合" if view.confirmation=="end_turn" else "返回主菜单")
+        button("confirm",caption,530,403,220,52,true)
+    elif mode=="choice" and view.get("weapon_order","")!="":
+        floating.prepare_weapons(self)
     elif mode == "choice":
         var count: int = view.choices.size()
         for i in count:
@@ -318,6 +328,8 @@ func refresh(data: Dictionary) -> void:
             button("journal","查看战场记录",519,588,242,46)
     else:
         floating.prepare(self)
+        if arrived and not view.get("aiming",false) and story and "wait" in active:
+            focus_action("strike" if "strike" in active else "wait")
         if floating.tray:
             mouse_filter = MOUSE_FILTER_STOP
     for key: String in buttons:
@@ -455,7 +467,7 @@ func _draw() -> void:
             var actions := [["accept","确定"]]
             if mode=="dialogue":
                 actions.append(["back","选中跳过"])
-            elif view.get("confirmation","")!="" or (mode=="menu" and (settings or gallery)) or mode in ["slots","skills"] or "answer_return" in active:
+            elif view.get("confirmation","")!="" or (mode=="menu" and (settings or gallery)) or mode in ["slots","skills"] or (mode=="choice" and view.get("can_back",false)):
                 actions.append(["back","返回"])
             Prompts.strip(self,bold,bindings,controls!="keys",actions,Vector2(1056,655) if mode=="menu" else Vector2(640,694),24,402)
     if focused in active and buttons[focused].modulate.a>0:
@@ -469,7 +481,7 @@ func _draw() -> void:
             var arrow := Vector2(border.position.x-9+dx,roundf(border.get_center().y))
             for i in 5:
                 draw_rect(Rect2(arrow-Vector2(2*i,2*i+1),Vector2(2,4*i+2)),GOLD)
-    if not view.get("reduced",false) and opening_time<0.16 and mode in ["dialogue","menu","skills","choice","slots","victory","defeat"]:
+    if not view.get("reduced",false) and view.get("weapon_order","")=="" and opening_time<0.16 and mode in ["dialogue","menu","skills","choice","slots","victory","defeat"]:
         var edge := roundi(80*(1.0-opening_time/0.16))
         box(0,0,1280,edge,NIGHT)
         box(0,720-edge,1280,edge,NIGHT)
@@ -503,6 +515,9 @@ func draw_page() -> void:
         elif view.get("chapter",-1) >= 0:
             note = "将覆盖中断存档并返回，未提交的移动会撤销。"
         label(note,380,359,520,19,IVORY,CENTER)
+        return
+    if mode=="choice" and view.get("weapon_order","")!="":
+        floating.draw_weapons(self)
         return
     if mode == "choice":
         box(0,0,1280,720,Color("040c1cb0"))

@@ -102,8 +102,7 @@ func _refresh(prefer: String = "") -> void:
         _add("dismiss", "返回任务", Rect2(440, 520, 400, 48))
     elif not _pending.is_empty():
         buttons.clear()
-        _add("cancel", "返回重选", Rect2(358, 438, 268, 50))
-        _add("confirm", "确认此选择", Rect2(654, 438, 268, 50))
+        _add("confirm", "确认此选择", Rect2(506, 438, 268, 50))
     for i in buttons.size():
         if buttons[i].reason.is_empty() and (prefer.is_empty() or prefer == buttons[i].id):
             selected = i
@@ -139,7 +138,7 @@ func _choose(index: int) -> void:
     _message = ""
     match id:
         "back": closed.emit()
-        "cancel", "dismiss": _cancel()
+        "dismiss": _cancel()
         "conditions":
             _conditions = true
             _refresh()
@@ -281,9 +280,7 @@ func _draw() -> void:
     elif not _pending.is_empty():
         _warning()
     var pairs := [["accept", "确认"], ["back", "返回" if _pending.is_empty() else "取消"]]
-    if not _pending.is_empty():
-        pairs.append_array([["left", "左选项"], ["right", "右选项"]])
-    elif not _conditions and buttons.size() > 1:
+    if not _conditions and buttons.size() > 1:
         pairs.append_array([["up", "上一项"], ["down", "下一项"]])
     Prompts.footer(self, _regular, pairs, Vector2(360, 682), 630.0)
     for i in buttons.size():

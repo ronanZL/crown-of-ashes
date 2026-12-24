@@ -229,7 +229,7 @@ static func entries(game: Node) -> Array:
     if strike:
         result.append({"id":"strike","text":"攻击" if game.art_id == "" else "普通攻击"})
     result.append_array(_skills(game,false))
-    if weapons:
+    if weapons and game.mode=="selected":
         result.append({"id":"weapons","text":"武器"})
     var bag := false
     var heal := false
@@ -242,6 +242,7 @@ static func entries(game: Node) -> Array:
         result.append({"id":"bag","text":"道具"})
     if heal:
         result.append({"id":"heal","text":"治疗"})
-    result.append({"id":"inspect","text":"详情"})
+    if game.mode=="selected":
+        result.append({"id":"inspect","text":"详情"})
     result.append({"id":"wait","text":_wait(game)})
     return result

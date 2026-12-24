@@ -253,10 +253,8 @@ func _tab(i: int) -> Rect2:
 
 func _hit(p: Vector2) -> String:
     if modal != "":
-        if Rect2(560 if pending == "" else 662,435,160,44).has_point(p):
+        if Rect2(560,435,160,44).has_point(p):
             return "ok"
-        if pending != "" and Rect2(458,435,160,44).has_point(p):
-            return "back"
         return ""
     if Rect2(1125,22,115,47).has_point(p):
         return "close"
@@ -528,10 +526,7 @@ func _draw() -> void:
         _text(276,251,"确认选择" if pending != "" else peers[index].title,23,GOLD)
         draw_line(Vector2(276,268),Vector2(1004,268),EDGE)
         draw_multiline_string(regular,Vector2(276,307),modal,HORIZONTAL_ALIGNMENT_LEFT,726,20,5,IVORY)
-        if pending != "":
-            _box(Rect2(458,435,160,44),Color("223751"),GOLD if hover == "back" else EDGE)
-            _text(458,464,"取消",18,IVORY,160,HORIZONTAL_ALIGNMENT_CENTER)
-        var x := 560 if pending == "" else 662
+        var x := 560
         _box(Rect2(x,435,160,44),IVORY if hover == "ok" else GOLD,GOLD)
         _text(x,464,"确认" if pending != "" else "继续",18,PANEL,160,HORIZONTAL_ALIGNMENT_CENTER,true)
         Prompts.footer(self,regular,[["accept","确认" if pending != "" else "继续"],

@@ -110,7 +110,7 @@ func run() -> void:
     check(not d.nav.panel and d._held.is_empty(), "fold pad release")
     panel.open(d.primary.region)
     tap(panel.RESET)
-    tap(panel.EXIT)
+    press(KEY_K)
     check(panel.visible and panel.bindings.keys[8] == KEY_F, "cancel reset")
     tap(panel.RESET)
     tap(panel.RESET)
