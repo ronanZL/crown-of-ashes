@@ -36,7 +36,7 @@ function Invoke-BenchmarkStage([string]$Label, [string[]]$Options, [string]$Mark
         Write-Output ($log -split "`n" | Select-Object -Last 24)
         throw "$Label failed"
     }
-    $log -split "`n" | Where-Object { $_ -match 'PERF|_OK|WARNING|OpenGL|Godot Engine' }
+    $log -split "`n" | Where-Object { $_ -match 'board checks|PERF|_OK|WARNING|OpenGL|Godot Engine' }
 }
 
 try {
@@ -48,13 +48,20 @@ try {
     [IO.File]::WriteAllText($config, $source.Replace('[application]', $settings))
     New-Item -ItemType Directory "$tmp\tests" | Out-Null
     Copy-Item "$repo\tests\integration" "$tmp\tests" -Recurse
+    Copy-Item "$repo\tests\map" "$tmp\tests" -Recurse
     Copy-Item $PSScriptRoot "$tmp\tests" -Recurse
     Invoke-BenchmarkStage 'import' @('--headless','--path','game','--import') 'Godot Engine'
     $fixed = @('--fixed-fps','60','--quit-after','3600')
+    $board = @('--path','game','--script','../tests/map/test_board.gd') + $fixed
+    Invoke-BenchmarkStage 'map' (@('--headless') + $board) 'board checks=\d+ failures=0'
     Invoke-BenchmarkStage 'campaign' (@('--headless','--path','game','--script','../tests/integration/campaign.gd') + $fixed) 'CAMPAIGN_OK'
     $profile = @('--path','game','--script','../tests/perf/profile.gd')
     Invoke-BenchmarkStage 'headless' (@('--headless') + $profile + $fixed) 'PERF_OK headless'
     if ($Render) {
+        $grid = @('--path','game','--script','../tests/perf/grid.gd') + $fixed
+        Invoke-BenchmarkStage 'grid' ($grid + @('--resolution','1280x720')) 'GRID_OK'
+        Invoke-BenchmarkStage 'grid1080' ($grid + @('--fullscreen','--resolution','1920x1080')) 'GRID_OK'
+        Invoke-BenchmarkStage 'pixels' ($board + @('--resolution','1280x720')) 'board checks=\d+ failures=0'
         Invoke-BenchmarkStage 'window' ($profile + @('--fullscreen','--resolution','1920x1080','--disable-vsync','--quit-after','3600')) 'PERF_OK windows'
     }
 } finally {

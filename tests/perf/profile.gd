@@ -146,5 +146,32 @@ func run() -> void:
         return
     report("frame", frames)
     print("PERF static_bytes=", OS.get_static_memory_usage(), " peak_static_bytes=", OS.get_static_memory_peak_usage())
+    if display == "windows":
+        await diagnose()
     print("PERF_OK ", display)
     quit(0)
+
+
+# 仅在正式采样结束后剖析。每帧依旧走 hover 和 refresh。
+func diagnose() -> void:
+    for part: String in ["full", "no_board", "no_hud", "full"]:
+        var samples: Array[int] = []
+        var cpu: Array[int] = []
+        var prev := Time.get_ticks_usec()
+        for i in 150:
+            var begin := Time.get_ticks_usec()
+            game.hover(Vector2i(15, 5 + i % 3))
+            var elapsed := Time.get_ticks_usec() - begin
+            if part == "no_board":
+                game.board.hide()
+            elif part == "no_hud":
+                game.hud.hide()
+            await process_frame
+            var now := Time.get_ticks_usec()
+            if i >= 30:
+                samples.append(now - prev)
+                cpu.append(elapsed)
+            prev = now
+        report(part, samples)
+        report(part + "_hover", cpu)
+        print("PERF ", part, " draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))

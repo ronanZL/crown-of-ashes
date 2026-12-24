@@ -28,6 +28,8 @@ class Layer extends Node2D:
         paint.call(self)
 
 
+var _grid := PackedVector2Array()
+var _widths := PackedInt32Array()
 var _field := Layer.new(_draw_field)
 var _spent := Layer.new(_draw_spent)
 var _view: Dictionary = {}
@@ -226,13 +228,33 @@ func _draw_field(canvas: Node2D) -> void:
         _art.draw_field(canvas, rows)
         if _art.has_method("draw_convoy"):
             _art.draw_convoy(canvas,_view)
-    for y in rows.size():
-        for x in rows[y].length():
-            var box := Rect2(x * TILE, y * TILE, TILE, TILE)
-            if not _art:
+        _draw_grid(canvas, rows)
+    else:
+        for y in rows.size():
+            for x in rows[y].length():
+                var box := Rect2(x * TILE, y * TILE, TILE, TILE)
                 canvas.draw_rect(box, LAND[rows[y][x]])
-            canvas.draw_rect(box, Color("#101b2b45"), false, -1)
+                canvas.draw_rect(box, Color("#101b2b45"), false, -1)
     _highlights(canvas)
+
+
+func _draw_grid(canvas: Node2D, rows: Array) -> void:
+    var widths := PackedInt32Array()
+    for row: String in rows:
+        widths.append(row.length())
+    if widths != _widths:
+        _widths = widths
+        _grid.clear()
+        # 每格保留四条有向边，共边按原顺序混合两次。
+        for y in widths.size():
+            for x in widths[y]:
+                var a := Vector2(x * TILE, y * TILE)
+                var b := a + Vector2(TILE, 0)
+                var c := a + Vector2(TILE, TILE)
+                var d := a + Vector2(0, TILE)
+                _grid.append_array(PackedVector2Array([a, b, b, c, c, d, d, a]))
+    if not _grid.is_empty():
+        canvas.draw_multiline(_grid, Color("#101b2b45"), -1)
 
 
 func _is_spent(unit: Dictionary) -> bool:
