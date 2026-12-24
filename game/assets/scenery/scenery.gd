@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Relief = preload("res://assets/scenery/relief.gd")
 const DETAILS: Texture2D = preload("res://assets/scenery/details.png")
 const WEATHER: Texture2D = preload("res://assets/scenery/weather.png")
 const Maps = preload("res://core/contracts/campaign_maps.gd")
@@ -15,7 +16,9 @@ const OFF := Vector2i(-9,-9)
 
 
 class Layout:
+    var relief := Relief.new()
     var rows: Array
+    var route: String
     var chapter: int
     var burning: bool
     var banners := PackedVector2Array()
@@ -76,12 +79,16 @@ static func _layout(view: Dictionary) -> Layout:
     var snow := _snow(view)
     var chapter: int = view.get("chapter", -1)
     var flags: Dictionary = view.get("flags", {})
+    var route: String = view.get("route",flags.get("route9" if chapter == 9 else "route",""))
+    if route.is_empty():
+        route = "A"
     var burning: bool = chapter == 13 and flags.get("archive_fire",0) > 0 and not flags.get("archive_safe",false)
     var palace: bool = chapter == 0 and rows == Maps.PALACE
     for entry: Layout in _cache:
-        if entry.chapter == chapter and entry.burning == burning and entry.snow == snow and entry.rows == rows:
+        if entry.chapter == chapter and entry.route == route and entry.burning == burning and entry.snow == snow and entry.rows == rows:
             return entry
     var data := Layout.new()
+    data.route = route
     data.chapter = chapter
     data.burning = burning
     if snow or chapter in [5,7,8,12,16,102,105,106,116]:
@@ -91,6 +98,7 @@ static func _layout(view: Dictionary) -> Layout:
     data.rows = rows.duplicate()
     data.snow = snow
     data.palace = palace
+    data.relief.build(rows,chapter,palace,route)
     if palace:
         data.fires = FIRES
     elif rows == Maps.VILLAGE:
@@ -111,8 +119,8 @@ static func _layout(view: Dictionary) -> Layout:
                     data.water.append(point)
                 "f":
                     data.trees.append(point + Vector2(8 + seed_id % 16, 6 + seed_id % 15))
-                    if y > 0 and (palace or (rows[y-1][x] != "f" and seed_id % 3 == 0)):
-                        var crown := 2 if palace else (4 if snow else 3 + 2 * (seed_id % 2))
+                    if y > 0 and (palace or rows[y-1][x] != "f"):
+                        var crown := 2 if palace else (4 if snow or chapter in [2,4,12] else 3 + 2 * (seed_id % 2))
                         data.edges[cell] = Rect2(crown * 32,32,32,32)
                 "#":
                     if fortified and (y == 0 or rows[y-1][x] != "#") and (x == 0 or row[x-1] != "#"):
@@ -144,6 +152,7 @@ static func floor_fx(canvas: CanvasItem, view: Dictionary, elapsed: float) -> vo
     var layout := _layout(view)
     var reduced: bool = view.get("reduced", false)
     var t := 0.0 if reduced else elapsed
+    layout.relief.floor_fx(canvas)
     if not layout.fires.is_empty():
         for i in layout.fires.size():
             var p: Vector2 = layout.fires[i]
@@ -152,6 +161,11 @@ static func floor_fx(canvas: CanvasItem, view: Dictionary, elapsed: float) -> vo
             var glow_width := minf(35, minf(p.x,layout.size.x-p.x))
             canvas.draw_texture_rect_region(DETAILS, Rect2(p.x-glow_width,p.y-41,glow_width*2,70),
                     HALO, Color(1,1,1,power))
+            # 火盆脚下的反光随火苗一起明灭。
+            var radius := minf(31.0,glow_width)
+            var patch := Rect2(p.x-radius,p.y-6,radius*2,18)
+            if patch.end.y <= layout.size.y:
+                canvas.draw_texture_rect_region(DETAILS,patch,HALO,Color(1,0.82,0.55,power))
             var width := 20 if i >= 8 else 32
             if not layout.palace:
                 width = 14 if i == 2 else 24
@@ -163,6 +177,8 @@ static func floor_fx(canvas: CanvasItem, view: Dictionary, elapsed: float) -> vo
         var frame := (wave + int(p.x/16 - p.y/32)) & 7
         canvas.draw_texture_rect_region(WEATHER, Rect2(p,Vector2(32,32)),
                 Rect2(frame*32,32,32,32),Color(1,1,1,0.69))
+        if (int(p.y/32)+int(p.x/32)*3)%5 == 1:
+            layout.relief.ripple(canvas,p,frame)
     for i in layout.banners.size():
         var frame := (int(t*7.0) + i*3) & 7
         canvas.draw_texture_rect_region(WEATHER, Rect2(layout.banners[i],Vector2(32,32)),
@@ -184,7 +200,12 @@ static func _protection(view: Dictionary) -> Dictionary:
             protect[unit.pos] = 0.27
     for cell: Vector2i in view.get("path", []):
         protect[cell] = 0.14
-    protect[view.get("walker_cell", OFF)] = 0.14
+    var walker: Vector2i = view.get("walker_cell", OFF)
+    if walker.x >= 0 and walker.y >= 0:
+        # 行人跨格时身体会同时占两格，提前让出相邻树冠。
+        for dir: Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+            protect[walker+dir] = minf(0.40,protect.get(walker+dir,1.0))
+        protect[walker] = 0.14
     for key in ["selected", "target"]:
         var actor: Dictionary = view.get(key, {})
         if actor.has("pos"):
@@ -200,6 +221,7 @@ static func foreground(canvas: CanvasItem, view: Dictionary, elapsed: float) -> 
     var reduced: bool = view.get("reduced", false)
     var t := 0.0 if reduced else elapsed
     var protect := _protection(view)
+    layout.relief.foreground(canvas,protect)
     if not layout.edges.is_empty():
         var leaf_color := _leaf_color(view.get("chapter",-1))
         for cell: Vector2i in layout.edges:
@@ -208,9 +230,19 @@ static func foreground(canvas: CanvasItem, view: Dictionary, elapsed: float) -> 
             var dst := Vector2(cell*32) - Vector2(0, 12 if tree else 16)
             if tree:
                 dst.y += roundf(sin(t*2.1 + cell.x*3 + cell.y))
-            var alpha := minf(protect.get(cell,1.0), protect.get(cell+Vector2i.UP,1.0))
+            var above: float = protect.get(cell+Vector2i.UP,1.0)
+            var alpha: float = protect.get(cell,1.0)
+            if tree:
+                above = minf(above,alpha)
             var tint := leaf_color if tree and not layout.palace and not layout.snow else Color.WHITE
-            canvas.draw_texture_rect_region(DETAILS, Rect2(dst,Vector2(32,32)), src, Color(tint,alpha))
+            var cut := cell.y*32-dst.y
+            if alpha != above:
+                canvas.draw_texture_rect_region(DETAILS, Rect2(dst,Vector2(32,cut)),
+                        Rect2(src.position,Vector2(32,cut)), Color(tint,above))
+                src.position.y += cut
+                src.size.y -= cut
+                dst.y += cut
+            canvas.draw_texture_rect_region(DETAILS, Rect2(dst,src.size), src, Color(tint,alpha))
     if reduced:
         return
     if not layout.fires.is_empty():
