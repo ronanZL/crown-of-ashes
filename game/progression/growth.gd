@@ -1,48 +1,46 @@
 extends RefCounted
 
 const MAX_LEVEL := 40
-const STATS := ["max_hp", "str", "mag", "skl", "spd", "luck", "def", "res"]
+const Roster = preload("res://progression/roster.gd")
+const STATS := Roster.STATS
 const PERSONAL := ["level", "xp", "con", "mov"] + STATS
+const PROGRESS := [
+    "arts", "skills", "presets", "skill_presets", "progress", "personal", "personal_progress",
+    "growth_points", "core_slots", "modules", "proficiency", "mastery", "support",
+    "inventory", "staff", "armor", "accessory", "mount", "equipment", "spells",
+]
+const WEAPON_PROGRESS := ["durability", "max_durability", "forge", "forge_level", "rune"]
 
-# docs/stats.md：等级、八项属性、体格、移动。仅给缺字段的角色使用。
-const BASE := {
-    1: [1, 20, 6, 2, 7, 8, 6, 5, 3, 7, 5],
-    2: [18, 35, 15, 2, 14, 12, 10, 14, 8, 13, 8],
-    3: [1, 18, 5, 1, 7, 9, 8, 5, 4, 6, 7],
-    4: [3, 25, 10, 0, 6, 7, 5, 6, 1, 12, 5],
-    5: [2, 18, 6, 0, 10, 9, 5, 3, 3, 6, 6],
-}
-# 个人 + 初职，顺序同 STATS。M2 未开放转职。
-const RATES := {
-    1: [75, 45, 20, 55, 55, 50, 35, 25],
-    2: [55, 35, 0, 40, 25, 25, 40, 20],
-    3: [70, 45, 10, 55, 60, 55, 30, 35],
-    4: [95, 65, 0, 45, 40, 35, 45, 10],
-    5: [65, 45, 0, 70, 65, 45, 25, 25],
-}
-# 暂用通用职业参考上限 HP 80、其余 40，加个人上限修正。
-const CAPS := {
-    1: [80, 41, 40, 41, 40, 42, 40, 40],
-    2: [83, 40, 40, 40, 38, 40, 42, 40],
-    3: [80, 39, 40, 40, 42, 42, 39, 40],
-    4: [85, 43, 40, 40, 38, 40, 40, 38],
-    5: [80, 40, 40, 43, 41, 40, 38, 40],
-}
+# 保留 M2 表接口。所有初始值来自同一份名册。
+static var BASE: Dictionary = {}
+static var RATES: Dictionary = {}
+static var CAPS: Dictionary = {}
+
+
+static func _static_init() -> void:
+    for id: int in Roster.Data.MEMBERS:
+        var p: Dictionary = Roster.profile(id)
+        BASE[id] = p.base
+        RATES[id] = p.rates
+        CAPS[id] = p.caps
 
 
 static func _player(u: Dictionary) -> bool:
-    return u.team == 0 and BASE.has(u.id)
+    return u.team == 0 and BASE.has(u.id) and not u.get("temporary", false)
 
 
 static func _defaults(u: Dictionary) -> void:
     if _player(u):
-        var row: Array = BASE[u.id]
-        u.get_or_add("level", row[0])
-        for i in STATS.size():
-            u.get_or_add(STATS[i], row[i + 1])
-        u.get_or_add("con", row[9])
-        u.get_or_add("mov", row[10])
-        u.get_or_add("hp", u.max_hp)
+        var template: Dictionary = Roster.make(u.id, u.get("pos", Vector2i.ZERO))
+        if u.id == 29:
+            # 旧档没有累加器时按已升等级还原余数，不重发属性。
+            var level: int = u.get("level", 1)
+            template.core_slots = _slots(level)
+            for i in STATS.size():
+                template.growth_points[i] = ((level - 1) * RATES[29][i]) % 100
+        template.hp = u.get("max_hp", template.max_hp)
+        template.durability = u.get("max_durability", template.max_durability)
+        u.merge(template)
     u.merge({"level": 1, "xp": 0, "mag": 0, "res": 0, "rank": "normal"})
 
 
@@ -109,9 +107,12 @@ static func award(u: Dictionary, foe: Dictionary, damage: int, killed: bool,
 
 
 static func _grow(u: Dictionary, seed_value: int, changes: Dictionary) -> void:
+    if u.id == 29:
+        _fixed_growth(u, changes)
+        return
     var rng := RandomNumberGenerator.new()
     rng.seed = seed_value ^ (int(u.id) * 73856093) ^ (int(u.level) * 19349663)
-    var rates: Array = RATES[u.id]
+    var rates: Array = Roster.rates_for(u.id, u.level - 1, u.role)
     var caps: Array = CAPS[u.id]
     var weights := PackedFloat32Array()
     var eligible: bool = false
@@ -132,6 +133,20 @@ static func _grow(u: Dictionary, seed_value: int, changes: Dictionary) -> void:
         _increase(u, STATS[rng.rand_weighted(weights)], 1, changes)
 
 
+static func _slots(level: int) -> int:
+    return 1 + int(level >= 5) + int(level >= 15) + int(level >= 25) + int(level >= 35)
+
+
+static func _fixed_growth(u: Dictionary, changes: Dictionary) -> void:
+    u.core_slots = _slots(u.level)
+    for i in STATS.size():
+        var key: String = STATS[i]
+        var points: int = u.growth_points[i] + RATES[29][i]
+        u.growth_points[i] = points % 100
+        if points >= 100 and u[key] < CAPS[29][i]:
+            _increase(u, key, 1, changes)
+
+
 static func _increase(u: Dictionary, key: String, amount: int, changes: Dictionary) -> void:
     u[key] += amount
     if key == "max_hp":
@@ -143,13 +158,23 @@ static func carry(previous: Array, fresh: Array) -> Array:
     var prior: Dictionary = {}
     for u: Dictionary in previous:
         if _player(u):
-            prior[u.id] = u
+            prior[u.id] = u.duplicate(true)
     var army: Array = fresh.duplicate(true)
     for u: Dictionary in army:
         if not _player(u):
             continue
         var old: Dictionary = prior.get(u.id, {})
-        for key: String in PERSONAL:
+        # 新章可能直接复制军团成员。清掉上场战斗数据，保留本章位置和禁用状态。
+        u.erase("battle")
+        u.acted = false
+        var keys: Array = PERSONAL + PROGRESS
+        if u.id == 29 and not old.is_empty():
+            _defaults(old)
+        if not old.has("weapon") or not u.has("weapon") or old.weapon == u.weapon:
+            keys += WEAPON_PROGRESS
+            if old.has("forge") or old.has("forge_level"):
+                keys += ["mt", "hit", "wt", "crit"]
+        for key: String in keys:
             if old.has(key):
                 u[key] = old[key]
         _defaults(u)
