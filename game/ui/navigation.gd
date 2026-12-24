@@ -68,8 +68,7 @@ func _process(delta: float) -> void:
         release()
         return
     if pan.length()>0.25 and can_move_camera() and game.zoom>0:
-        game.pan_to(game.board.position-pan*delta*670.0)
-        game.refresh()
+        game.board.camera_observe(pan.limit_length(),delta)
     if active:
         sync()
     if held != "":
@@ -271,7 +270,7 @@ func navigate(op: String) -> void:
             hud.choose("panel")
             panel = false
             return
-    if op=="inspect" and game.mode=="preview" and game.confirmation=="":
+    if (op=="inspect" or (op=="wait" and hud.controls=="keys")) and game.mode=="preview" and game.confirmation=="":
         game.action("inspect")
         return
     if op in ["prev","next"] and game.mode=="skills":

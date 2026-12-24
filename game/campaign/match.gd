@@ -120,6 +120,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(viewport_map)
     viewport_map.add_child(board)
     board.position = Vector2.ZERO
+    board.connect("camera_changed",sync_camera)
     board.set("actors",preload("res://assets/vanguard/actors.gd").new())
     board.set("scenery",preload("res://assets/scenery/scenery.gd").new())
     if board.has_signal("footstep"):
@@ -206,6 +207,10 @@ func refresh() -> void:
         "danger": danger if threat and team == 0 and mode != "busy" else [],
         "message": message, "path": path, "fast": fast, "threat": threat,
     }
+    if tactical and mode=="idle" and view.hover.get("team",-1)==1 and not view.hover.get("hidden",false):
+        var foe: Dictionary = view.hover
+        var goal := campaign.operations().enemy_goal(campaign.chapter,foe,campaign.flags,turn) if campaign.chapter>=2 else NONE
+        view.intent = "奉命前往任务点" if goal!=NONE or (campaign.chapter==1 and foe.id==101) else AI.intent(foe)
     update_intel(view)
     if pending_weapon>=0:
         view.selected = Orders.compare(selected,pending_weapon)
@@ -317,7 +322,7 @@ func position_board() -> void:
     overview = false
     zoom = 0
     board.scale = Vector2.ONE * pixels / 32.0
-    board.position = ((BOUNDS.size - dims*pixels)*0.5).round()
+    board.camera_pan(Vector2.ZERO,BOUNDS,dims)
     duel.location = campaign.data.get("title","白 榆 河 渡 口")
     if painter is Duel.Art:
         painter.chapter = campaign.chapter
@@ -357,12 +362,16 @@ func toggle_overview() -> void:
     refresh()
 
 
-func pan_to(offset: Vector2) -> void:
-    var limit := BOUNDS.size-Vector2(rows[0].length(),rows.size())*board.scale*32.0
-    for axis in 2:
-        offset[axis] = limit[axis]*0.5 if limit[axis]>=0 else clampf(offset[axis],limit[axis],0.0)
-    board.position = offset.round()
+func sync_camera() -> void:
     sync_horizon()
+    if hud and not hud.view.is_empty():
+        hud.view.board_pos = board.global_position
+        hud.view.tile_size = board.scale.x*32.0
+        hud.queue_redraw()
+
+
+func pan_to(offset: Vector2) -> void:
+    board.camera_pan(offset,BOUNDS,Vector2(rows[0].length(),rows.size()))
 
 
 func focus_cell(cell: Vector2i) -> void:
@@ -372,26 +381,15 @@ func focus_cell(cell: Vector2i) -> void:
 
 
 func follow_actor(cell: Vector2) -> void:
-    if zoom==0:
-        return
-    var local := board.position+(cell+Vector2(0.5,0.5))*32.0*board.scale
-    var edge := Vector2.ONE*board.scale.x*36.0
-    var before: Vector2 = board.position
-    pan_to(board.position+local.clamp(edge,BOUNDS.size-edge)-local)
-    if board.position!=before:
-        hud.view.board_pos = board.global_position
-        hud.queue_redraw()
+    if zoom>0:
+        board.camera_follow(cell,duel.reduced or instant)
 
 
 func zoom_map(step: int, anchor: Vector2) -> void:
-    var dims := Vector2(rows[0].length(),rows.size())
     if overview:
         return
-    var fit := minf(BOUNDS.size.x/dims.x,BOUNDS.size.y/dims.y)/32.0
-    var at_pixel := board.to_local(anchor)
     zoom = clampi(zoom+step,0,2)
-    board.scale = Vector2.ONE*(fit if zoom==0 else floorf(fit)+zoom)
-    pan_to(anchor-BOUNDS.position-at_pixel*board.scale)
+    board.camera_zoom(zoom,anchor,BOUNDS,Vector2(rows[0].length(),rows.size()))
     refresh()
 
 
@@ -1574,6 +1572,7 @@ func finish_unit(waited := false) -> void:
 
 
 func enemy_phase() -> void:
+    var view_before := board.position
     clear_selection()
     team = 1
     mode = "busy"
@@ -1615,6 +1614,9 @@ func enemy_phase() -> void:
                     if point in steps:
                         decision.dest = point
         message = "%s 正在行动" % u.name
+        if zoom>0:
+            focus_cell(u.pos)
+            await delay(0.09 if not fast else 0.0)
         await travel(u, decision.dest)
         if decision.has("heal"):
             var restored := AI.apply_heal(u,decision,army,rows,field)
@@ -1638,6 +1640,8 @@ func enemy_phase() -> void:
         phase_start(0,turn+1)
     team = 0
     turn += 1
+    if zoom>0:
+        pan_to(view_before)
     rushing = false
     duel.boost = false
     await direct("phase")

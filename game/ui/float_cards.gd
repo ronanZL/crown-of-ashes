@@ -184,8 +184,9 @@ class Painter:
         var move := "移动 %d" % cost if cost > 0 else "不可通行"
         if u.is_empty() and forest:
             move = "步2 / 骑3"
-        line(LAND[key], 64, 27, 53, 18, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-        line(move, 118, 27, 90, 16, PAPER if cost > 0 else RED, RIGHT)
+        var tile_name := preload("res://assets/scenery/land.gd").label(key,view.get("chapter",-1),view.get("flags",{}).get("route" if view.get("chapter",-1)>=17 else "route9",""))
+        line(tile_name, 64, 27, 72, 16, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+        line(move, 138, 27, 72, 16, PAPER if cost > 0 else RED, RIGHT)
         line("防御 +1" if forest else "防御 0", 64, 50, 68, 16, PAPER)
         line("回避 +20" if forest else "回避 0", 132, 50, 76, 16, PAPER, RIGHT)
 
