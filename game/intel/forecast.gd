@@ -168,7 +168,7 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
                     break
         break
     var effect := _effect(u,foe,p,art,v.preview,left)
-    var terrain: String = _terrain(u,v.rows) if v.get("forecast_detail",true) else u.get("role","")
+    var terrain: String = _terrain(u,v.rows,v) if v.get("forecast_detail",true) else u.get("role","")
     if effect != "":
         # 双层像素箭头标出特效。
         for j in 2:
@@ -214,13 +214,14 @@ static func _change(p: Dictionary, old: Dictionary, stat: String, left: bool, ba
     return GOOD if (delta > 0) == left else BAD
 
 
-static func _terrain(u: Dictionary, rows: Array) -> String:
+static func _terrain(u: Dictionary, rows: Array, v := {}) -> String:
     if not Arts.Combat._on_board(u.pos,rows):
         return ""
     var tile: String = rows[u.pos.y][u.pos.x]
     if tile == "f" and not u.get("flying",false):
         return "林 防+1 避+20"
-    return Cards.LAND.get(tile,"")
+    var ch: int = v.get("chapter",-1)
+    return preload("res://assets/scenery/land.gd").label(tile,ch,v.get("flags",{}).get("route" if ch>=17 else "route9",""))
 
 
 static func _effect(u: Dictionary, foe: Dictionary, p: Dictionary, art: String,

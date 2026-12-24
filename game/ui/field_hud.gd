@@ -197,7 +197,8 @@ func prepare(h) -> void:
         var x := int(pos.x)
         var y := int(pos.y)+322
         h.button("cancel","取消",x+10,y,156,40)
-        h.button("attack","确认攻击",x+176,y,344,40,true)
+        h.button("attack","确认攻击",x+176,y,224,40,true)
+        h.button("inspect","收起" if v.get("forecast_detail",false) else "详情",x+410,y,110,40)
         if v.compare:
             h.button("weapon_prev","‹ 上一把",x+10,y+46,152,38)
             h.button("weapon_next","下一把 ›",x+368,y+46,152,38)
@@ -299,6 +300,8 @@ func draw(h) -> void:
             message = "选一格作为途经点，再选落点"
         elif mode=="idle" and v.hover.get("team",-1)==1:
             message = "再次选择可解除锁定" if v.hover.id in v.get("pins",[]) else "选择敌军可锁定其移动与攻击范围"
+            if v.get("intent","")!="":
+                message = v.intent+"　·　"+("解除锁定" if v.hover.id in v.get("pins",[]) else "选择锁定")
         elif v.get("risk",{}).get("count",0)>0:
             message = (message+"　" if message!="" else "")+v.risk.text
         elif mode=="selected" and v.get("waypoint",OUT)!=OUT and message=="":

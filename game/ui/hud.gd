@@ -58,7 +58,17 @@ var dual_active := false:
 
 
 
+var pulse := 0.0
+var opening_time := 0.0
+var tick := -1
+
 func _process(delta: float) -> void:
+    if visible and not view.is_empty() and not view.get("reduced",false):
+        pulse += delta
+        opening_time += delta
+        if tick!=int(pulse*12) and (mode=="dialogue" or opening_time<0.20 or focused in active):
+            tick = int(pulse*12)
+            queue_redraw()
     if visible and not view.is_empty() and mode in ["idle","selected","moved","preview"]:
         if mode=="idle" and floating.unlock_seconds>0:
             floating.unlock_seconds -= delta
@@ -112,7 +122,11 @@ func style(bg: Color, edge: Color, pressed: bool = false) -> StyleBoxFlat:
     s.set_border_width_all(1)
     s.border_width_bottom = 1 if pressed else 3
     s.content_margin_top = 4 if pressed else 0
-    s.set_corner_radius_all(3)
+    s.set_corner_radius_all(0)
+    s.anti_aliasing = false
+    s.shadow_size = 0 if pressed else 2
+    s.shadow_color = Color("04091188")
+    s.shadow_offset = Vector2(0,2)
     return s
 
 func button(key: String, caption: String, x: int, y: int, w: int, h: int, primary: bool = false) -> void:
@@ -180,6 +194,8 @@ func choose(key: String) -> void:
         action.emit(key)
 
 func refresh(data: Dictionary) -> void:
+    if mode!=data.mode:
+        opening_time = 0.0
     if mode!=data.mode or data.get("confirmation","")!="":
         floating.tray = false
         floating.since = 0.0
@@ -436,7 +452,19 @@ func _draw() -> void:
             Prompts.strip(self,bold,bindings,controls!="keys",actions,Vector2(1056,655) if mode=="menu" else Vector2(640,694),24,402)
     if focused in active and buttons[focused].modulate.a>0:
         var b: Button = buttons[focused]
-        draw_rect(b.get_rect().grow(4),BLUE,false,3)
+        var border := b.get_rect().grow(3)
+        draw_rect(border,Color("81d8ef"),false,2)
+        for corner in [border.position,border.end,Vector2(border.position.x,border.end.y),Vector2(border.end.x,border.position.y)]:
+            draw_rect(Rect2(corner-Vector2(3,3),Vector2(6,6)),GOLD)
+        if mode in ["choice","victory","defeat","slots","dialogue","menu","skills"]:
+            var dx := 0 if view.get("reduced",false) else roundi(2*sin(pulse*6))
+            var arrow := Vector2(border.position.x-9+dx,roundf(border.get_center().y))
+            for i in 5:
+                draw_rect(Rect2(arrow-Vector2(2*i,2*i+1),Vector2(2,4*i+2)),GOLD)
+    if not view.get("reduced",false) and opening_time<0.16 and mode in ["dialogue","menu","skills","choice","slots","victory","defeat"]:
+        var edge := roundi(80*(1.0-opening_time/0.16))
+        box(0,0,1280,edge,NIGHT)
+        box(0,720-edge,1280,edge,NIGHT)
 
 func choice_step(n: int) -> int:
     return mini(76,floori(502.0/maxi(n,1)))
