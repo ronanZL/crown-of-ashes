@@ -230,7 +230,13 @@ static func settle(index: int, army: Array, members: Dictionary, camp: Dictionar
         if not members.has(id):
             continue
         var unit: Dictionary = members[id]
-        _restore(unit)
+        # 常驻名册在提交成长时已移除 battle，从战场单位读取复出扣值。
+        if not unit.has("battle") and deployed[id].get("battle",{}).has("injury_cost"):
+            unit.battle = {"injury_cost":deployed[id].battle.injury_cost}
+            _restore(unit)
+            unit.erase("battle")
+        else:
+            _restore(unit)
         if index == 16 or id in result.ready or flags.get("absent_%02d" % id,false):
             continue
         flags.erase("recovering_%02d" % id)

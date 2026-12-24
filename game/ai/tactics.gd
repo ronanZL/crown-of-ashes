@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SpellField = preload("res://spells/field.gd")
 const Movement = preload("res://core/contracts/movement.gd")
 const DIRS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
@@ -12,7 +13,8 @@ static func range_cells(u: Dictionary, rows: Array) -> Array:
             for sign_y in [-1, 1]:
                 var p: Vector2i = u.pos + Vector2i(dx, dy * sign_y)
                 if p.y >= 0 and p.y < rows.size() and p.x >= 0 and p.x < rows[p.y].length():
-                    result.append(p)
+                    if u.get("kind","") != "magic" or SpellField.sight(u.pos,p,rows):
+                        result.append(p)
                 if dy == 0:
                     break
     return result

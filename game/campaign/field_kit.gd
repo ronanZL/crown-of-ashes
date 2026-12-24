@@ -33,7 +33,12 @@ static func options(u: Dictionary, army: Array, chapter: int, flags: Dictionary)
                 "torch":
                     reason = "当前战场没有迷雾"
                 _:
-                    reason = "仅整备时使用"
+                    if Gear.Catalog.REMEDIES.has(item.supply):
+                        var delta: Array = Gear.Catalog.REMEDIES[item.supply]
+                        if (delta[0]==0 or u.hp>=u.max_hp) and (delta[1]==0 or u.durability>=u.max_durability):
+                            reason = "当前无需恢复"
+                    else:
+                        reason = "仅整备时使用"
         entries.append({"id":"bag%d" % i,"text":label,"impact":reason if reason != "" else hint,"reason":reason,"weapon":item.has("weapon")})
     if u.has("staff") or u.kind == "staff":
         var staff: Dictionary = u if u.kind == "staff" else u.staff

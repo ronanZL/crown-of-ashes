@@ -94,7 +94,7 @@ static func _search(unit: Dictionary, units: Array, rows: Array, limit: int, des
 
 
 static func reachable(unit: Dictionary, units: Array, rows: Array) -> Array:
-    return _search(unit, units, rows, unit.mov, OUT)
+    return _search(unit, units, rows, mini(unit.mov,unit.get("battle",{}).get("move_limit",unit.mov)), OUT)
 
 
 static func path_to(unit: Dictionary, dest: Vector2i, units: Array, rows: Array) -> Array:

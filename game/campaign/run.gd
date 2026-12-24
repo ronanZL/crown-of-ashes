@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Politics = preload("res://campaign/politics.gd")
+const Magic = preload("res://spells/grimoire.gd")
 const Optional = preload("res://content/optional/operations.gd")
 const Finale = preload("res://content/finale/operations.gd")
 const Council = preload("res://content/council/operations.gd")
@@ -18,6 +20,17 @@ const Memory = preload("res://memory/chronicle.gd")
 const Growth = preload("res://progression/growth.gd")
 const Company = preload("res://campaign/company.gd")
 const Frontier = preload("res://core/contracts/frontier.gd")
+
+func skill_chapter() -> int:
+    return chapter if mission.is_empty() else mini(19,mission.cleared+1)
+
+
+func prepare_arts(army: Array) -> void:
+    for u: Dictionary in army:
+        if u.team == 0:
+            u.get_or_add("arts",{}).route = flags.get("route","")
+    Magic.prepare(army,skill_chapter())
+
 
 var mission: Dictionary = {}
 var at_camp := false
@@ -46,6 +59,8 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     elif not at_camp:
         company.commit_party(chapter,previous)
     at_camp = false
+    flags.erase("pair_forests")
+    flags.erase("spell_field")
     chapter = index
     if chapter >= 11 and chapter <= 19:
         flags.roland_promise = Quests.completed(company.camp,2)
@@ -83,9 +98,17 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
         company.camp.get_or_add("inventory",{})
         Gear.loan(army,company.camp)
     if chapter >= 2:
-        Arts.prepare(army,chapter)
-        Arts.reset_phase(army,0)
+        prepare_arts(army)
+        Magic.reset_phase(army,0,1)
+        if chapter == 18 and route()=="S":
+            var zones := {}
+            for y in data.rows.size():
+                for x in data.rows[y].length():
+                    zones[Vector2i(x,y)] = floori(y/6.0)
+            flags.spell_field = {"zones":zones}
         bind_army(army)
+    if chapter not in Frontier.SPECIAL and mission.is_empty():
+        Politics.Rules.prepare(chapter,army,flags)
     book.reset()
     initial = {}
     initial = snapshot(army,1,rng.state)
@@ -161,6 +184,8 @@ func mission_exit(army: Array, state: int, won: bool) -> Dictionary:
         company.commit_party(chapter,army)
         flags.erase("optional_cleared")
         flags.erase("optional_run")
+        flags.erase("spell_field")
+        flags.erase("pair_forests")
         var camp := company.camp
         var ledger := Ledger.new()
         ledger.start(mission.cleared,company.members,camp,flags,make_unit)
@@ -188,6 +213,17 @@ func route() -> String:
     return flags.get("route","") if chapter >= 17 else flags.get("route9","")
 
 
+func deployment() -> Array:
+    var ids := []
+    var result := []
+    for unit: Dictionary in company.party():
+        var joint: bool = chapter==108 and flags.get("hearing_passed",false)
+        if Politics.Rules.can_deploy(unit.id,flags,[] if joint else ids):
+            ids.append(unit.id)
+            result.append(unit)
+    return result
+
+
 func scenario(restoring := false) -> Dictionary:
     if chapter < 2:
         return Chapters.chapter(chapter)
@@ -195,7 +231,7 @@ func scenario(restoring := false) -> Dictionary:
         var saved: Dictionary = mission.story.duplicate(true)
         saved.rows = Optional.rows(chapter,flags)
         return saved
-    return operations().chapter(chapter,company.party(),flags.duplicate(true) if restoring else flags,make_unit)
+    return operations().chapter(chapter,deployment(),flags.duplicate(true) if restoring else flags,make_unit)
 
 
 func make_unit(id: int, pos: Vector2i) -> Dictionary:
@@ -231,6 +267,8 @@ func settle(army: Array) -> void:
             stock.steel_axe = stock.get("steel_axe",0)+1
         flags.march_paid = true
     company.commit_party(chapter,army)
+    if chapter not in Frontier.SPECIAL:
+        Politics.settle(self,army)
     company.camp.seed_value = seed_value
     company.camp.deployed = []
     if chapter not in Frontier.SPECIAL:
@@ -300,7 +338,8 @@ func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
         if events[0].get("payer",-1) == ally.id:
             points += 1
         Careers.train(ally,ally.kind,points)
-    var result := Growth.award(ally,foe,damage,lethal,average,seed_value,mission.get("rate",100))
+    var rate := roundi(mission.get("rate",100)*company.camp.get("xp_percent",100)/100.0)
+    var result := Growth.award(ally,foe,damage,lethal,average,seed_value,rate)
     if result.gain > 0:
         report = "%s  经验 +%d" % [ally.name,result.gain]
         if result.levels:

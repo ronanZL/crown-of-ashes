@@ -164,6 +164,8 @@ func refresh(data: Dictionary) -> void:
             button("equip_"+opt.id,("◆  " if opt.equipped else "◇  ")+opt.name,154,150+i*51,218,43)
         button("earlier","上一页",154,605,166,46)
         button("later","下一页",334,605,166,46)
+        button("presets","战技预设",514,605,166,46)
+        button("study","选修法术",694,605,166,46)
         button("close_skills","返回整备",905,605,210,46,true)
     elif mode == "slots":
         var i := 0
@@ -171,13 +173,17 @@ func refresh(data: Dictionary) -> void:
         for slot: String in view.slots:
             button(slot,view.slots[slot],246+int(i >= half)*404,150+(i%half)*55,384,44)
             i += 1
-        button("close_slots","返回",515,611,250,47)
+        if view.get("archive",false) and not view.saving:
+            button("archive","周目记录",325,611,280,47)
+            button("close_slots","返回",675,611,280,47)
+        else:
+            button("close_slots","返回",515,611,250,47)
     elif mode == "dialogue":
         button("advance","继续   ›",954,590,190,52,true)
         button("skip_lines","跳过本段",758,590,172,52)
     elif modal:
         if mode == "victory" and story:
-            button("progress","前往第一章" if view.chapter==0 else "进入整备",449,436,182,52,true)
+            button("progress","前往第一章" if view.chapter==0 else ("查看后日谈" if view.chapter==19 else ("返回据点" if view.chapter>=100 else "进入整备")),449,436,182,52,true)
             if view.chapter > 0:
                 button("retry","重新挑战",519,505,242,44)
         else:

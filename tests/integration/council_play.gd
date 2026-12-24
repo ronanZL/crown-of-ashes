@@ -97,6 +97,12 @@ func play(ch: int) -> void:
             # 王子先由前排掩护两轮，避开封境关中央的集火。
             if ch == 12 and u.id == 1 and turn <= 2:
                 plan = {"dest":u.pos,"victim":{}}
+            # 战术选择可能让友军挡住任务格，主动给王子让路。
+            if ch==12 and u.id!=1 and plan.dest==Vector2i(9,7):
+                for p: Vector2i in game.board_script.reachable(u,game.army,game.rows):
+                    if p!=Vector2i(9,7):
+                        plan = {"dest":p,"victim":{}}
+                        break
             move(game.army.find(u),plan.dest,plan.victim.get("pos",Match.NONE))
             if game.mode == "choice":
                 var key: String = game.campaign.flags.operation_pending

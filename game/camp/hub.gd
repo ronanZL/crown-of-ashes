@@ -180,6 +180,8 @@ func refresh() -> void:
                 row("军团任务","missions","查看可承接的任务与悬赏。")
             if c.get("has_visitors",false):
                 row("营地访客","visitors","会见到访营地的人。")
+            if c.get("has_hearing",false):
+                row("军团听证","hearing","处理政治分歧、任命、失联与归队。")
             row("军团纪事", "journal", "查阅各章经历、招募与活动记录。")
             row("保存进度", "save", "打开战役存档。")
             row("返回主菜单", "menu", "离开前请先保存进度。")
@@ -378,7 +380,7 @@ func choose() -> void:
             return
         "use_supply":
             note = "已使用补给。" if Gear.use(ledger.members[unit_id],r.arg) else "当前无需补给。"
-        "save","skills","careers","bonds","missions","visitors","personal","go","quit":
+        "save","skills","careers","bonds","missions","hearing","visitors","personal","go","quit":
             if r.key == "go" and ledger.cleared >= last_playable:
                 return
             release()

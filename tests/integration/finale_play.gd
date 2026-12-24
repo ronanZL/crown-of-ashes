@@ -128,6 +128,27 @@ func play_chapter(ch: int) -> void:
         check(game.mode == "camp","返回据点 "+key)
     else:
         verify_ending()
+        button("progress")
+        check(game.mode=="ending" and game.ending.visible,"战后回顾 "+route)
+        if failed:
+            print(game.message,game.campaign.book.last_error)
+            return
+        check(game.ending.legacy.points==3,"每一战役只奖励一次")
+        game.ending.operate("back")
+        button("load")
+        button("archive")
+        check(game.mode=="ending" and game.ending.legacy.points==3,"周目重开不重复奖励")
+        if route=="S":
+            for op: String in ["cycle","ok","down","ok","down","ok","down","ok"]:
+                game.ending.operate(op)
+            check(game.mode=="dialogue" and game.campaign.chapter==0,"继承开局")
+            var archive := game.campaign.book.read_archive()
+            check(archive.legacy.points==0 and archive.company.camp.gold==2000 and archive.company.camp.xp_percent==125,"扣费与开局一起写入")
+            boot()
+            await process_frame
+            button("load")
+            button("archive")
+            check(game.campaign.chapter==0 and game.campaign.company.camp.gold==2000,"继承开局重启")
 
 
 func find_unit(id: int) -> int:

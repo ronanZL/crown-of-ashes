@@ -90,9 +90,25 @@ func summary(slot: String) -> String:
     return "%s · 第 %d 回合" % [title,state.turn]
 
 
+func archive_exists() -> bool:
+    var path := _directory().path_join("archive.sav")
+    return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
+
+
+func read_archive() -> Dictionary:
+    last_error = ""
+    var path := _directory().path_join("archive.sav")
+    var data := _read(path)
+    if data.is_empty() and last_error.is_empty():
+        data = _read(path + ".bak")
+    if data.is_empty() and archive_exists() and last_error.is_empty():
+        last_error = "无法读取周目档，已保留原件。"
+    return data.get("current",{})
+
+
 func save_slot(slot: String, snapshot: Dictionary) -> Error:
     last_error = ""
-    if slot not in SLOTS:
+    if slot not in SLOTS and slot != "archive":
         return _fail("存档槽无效。", ERR_INVALID_PARAMETER)
     var data := {"current": snapshot, "history": _history, "remaining": remaining}
     if not _valid_data(data):
