@@ -3,8 +3,10 @@ extends RefCounted
 const Catalog = preload("res://skills/catalog.gd")
 const Bonds = preload("res://skills/bonds.gd")
 const Combat = preload("res://core/combat/combat.gd")
-const KINDS := {"sword":"剑", "lance":"枪", "axe":"斧", "bow":"弓", "magic":"法术", "fist":"拳"}
-const START := {"sword":"aim", "lance":"pierce", "axe":"split", "bow":"snipe", "magic":"flare"}
+const Loadout = preload("res://skills/loadout.gd")
+const Later = preload("res://skills/later.gd")
+const KINDS = Loadout.KINDS
+const START = Loadout.START
 const LABEL := {"durability":"耐久", "spell_uses":"法术次数", "mana":"法力", "energy":"龙能"}
 
 
@@ -15,10 +17,7 @@ static func prepare(army: Array, chapter: int) -> void:
         u.battle.chapter = chapter
         if chapter < 2 or u.team != 0 or u.id < 1 or u.id > 34:
             continue
-        if not u.has("arts"):
-            u.arts = {}
-        if not u.arts.has("equipped"):
-            u.arts.equipped = [START.get(u.kind, "guard"), "wisdom" if Catalog.magic(u) else "power", "fresh"]
+        repair(u,chapter)
         if not u.battle.has("mana"):
             u.battle.mana = 8
 
@@ -33,12 +32,18 @@ static func reset_phase(army: Array, team: int) -> void:
             u.battle.moved = 0
             u.battle.erase("duo_bonus")
         else:
+            u.battle.erase("defended")
             u.battle.erase("ailments")
             u.battle.erase("move_limit")
 
 
 static func _equipped(u: Dictionary) -> Array:
-    return u.get("arts", {}).get("equipped", [])
+    var ids: Array = []
+    if u.get("arts") is Dictionary and u.arts.get("equipped") is Array:
+        for id: Variant in u.arts.equipped:
+            if id is String and id not in ids and not Catalog.entry(id).is_empty():
+                ids.append(id)
+    return ids
 
 
 static func _chapter(u: Dictionary) -> int:
@@ -48,28 +53,48 @@ static func _chapter(u: Dictionary) -> int:
 static func _pool(chapter: int) -> Array:
     if chapter < 2:
         return []
-    return Catalog.BRIDGE.keys() if chapter == 2 else Catalog.BRIDGE.keys() + Catalog.KEEP.keys()
+    var ids := Catalog.BRIDGE.keys()
+    if chapter >= 3:
+        ids.append_array(Catalog.KEEP.keys())
+    if chapter >= 5:
+        for id: String in Later.BOOK:
+            if Catalog.unlocked(id,chapter):
+                ids.append(id)
+    return ids
+
+
+static func repair(u: Dictionary,chapter: int) -> Array:
+    return Loadout.repair(u,chapter)
+
+
+static func save_preset(u: Dictionary,slot: int,chapter: int) -> String:
+    return Loadout.preset(u,slot,chapter,true)
+
+
+static func load_preset(u: Dictionary,slot: int,chapter: int) -> String:
+    return Loadout.preset(u,slot,chapter,false)
+
+
+static func presets(u: Dictionary,chapter: int) -> Array:
+    var result := []
+    var saved: Variant = u.get("arts",{}).get("presets",{}) if u.get("arts") is Dictionary else {}
+    for slot in range(1,4):
+        var ids: Variant = saved.get(str(slot)) if saved is Dictionary else null
+        var reason := "空预设" if ids == null else Loadout.validate(u,chapter,ids)
+        if u.get("battle",{}).get("locked",false):
+            reason = "战斗中无法调整"
+        result.append({"slot":slot,"saved":ids != null,"ids":ids.duplicate() if ids is Array else [],"reason":reason})
+    return result
 
 
 static func _slots(u: Dictionary, active: bool) -> int:
-    var level: int = u.get("level", 1)
-    return (1 if active else 2 + int(level >= 30)) + int(level >= 10) + int(level >= 20)
+    return Loadout.slots(u,active)
 
 
-static func _reason(u: Dictionary, item: Array, active: bool, equipped: bool) -> String:
+static func _reason(u: Dictionary, id: String, chapter: int, equipped: bool) -> String:
     if u.get("battle", {}).get("locked", false):
         return "战斗中无法调整"
-    if equipped:
-        return ""
-    if not Catalog.matches(u, item):
-        return "需要" + KINDS[item[3]]
-    var free := _slots(u, active)
-    for id: String in _equipped(u):
-        if (Catalog.entry(id).size() == 5) == active:
-            free -= 1
-    if free <= 0:
-        return "先卸下一个" + ("战技" if active else "被动")
-    return ""
+    return "" if equipped else Loadout.check_add(u,id,chapter,_equipped(u))
 
 
 static func _cost(u: Dictionary, amount: int, support: bool = false) -> Dictionary:
@@ -108,7 +133,7 @@ static func options(u: Dictionary, chapter: int) -> Array:
         if item.size() >= 4 and item[3] != "":
             desc = "【%s】%s" % [KINDS[item[3]], desc]
         result.append({"id":id, "name":item[0], "description":desc, "active":active,
-            "equipped":equipped, "reason":_reason(u, item, active, equipped)})
+            "equipped":equipped, "reason":_reason(u,id,chapter,equipped)})
     return result
 
 
@@ -118,9 +143,9 @@ static func toggle(u: Dictionary, id: String, chapter: int) -> String:
             continue
         if opt.reason != "":
             return opt.reason
-        if not u.has("arts"):
+        if not u.get("arts") is Dictionary:
             u.arts = {}
-        if not u.arts.has("equipped"):
+        if not u.arts.get("equipped") is Array:
             u.arts.equipped = []
         if opt.equipped:
             u.arts.equipped.erase(id)
@@ -134,13 +159,11 @@ static func actions(u: Dictionary) -> Array:
     var result: Array = []
     for id: String in _equipped(u):
         var item := Catalog.entry(id)
-        if item.size() != 5 or id not in _pool(_chapter(u)):
+        if item.size() != 5 or not Catalog.unlocked(id,_chapter(u)):
             continue
         var cost := _cost(u, item[4])
-        var reason := ""
-        if not Catalog.matches(u, item):
-            reason = "需要" + KINDS[item[3]]
-        elif not _enough(u, cost):
+        var reason := Loadout.eligible(u,id,_chapter(u))
+        if reason == "" and not _enough(u, cost):
             reason = LABEL[cost.key] + "不足"
         elif not Catalog.ready(u):
             reason = "无法行动"
@@ -154,6 +177,8 @@ static func range_for(u: Dictionary, art_id: String) -> Vector2i:
         return r
     for action: Dictionary in actions(u):
         if action.id == art_id and action.reason == "":
+            if art_id == "point_blank":
+                r.x = 1
             r.y += Catalog.entry(art_id)[2].get("reach", 0)
             return r
     return Vector2i.ZERO
@@ -209,9 +234,14 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
     var names: Array[String] = []
     for id: String in _equipped(u):
         var item := Catalog.entry(id)
-        if item.size() == 5 or id not in _pool(_chapter(u)) or not Catalog.matches(u, item):
+        if item.size() == 5 or Loadout.eligible(u,id,_chapter(u)) != "":
             continue
-        if Catalog.applies(id, u, foe, attack, rows, friends, threats, wounded, flank):
+        if Later.BOOK.has(id):
+            var effects := Later.passive(id,u,foe,attack,rows,allies,army,friends)
+            if not effects.is_empty():
+                _add(passive,effects)
+                names.append(item[0])
+        elif Catalog.applies(id, u, foe, attack, rows, friends, threats, wounded, flank):
             _add(passive, item[2])
             names.append(item[0])
     for key: String in ["hit","avoid","crit"]:
@@ -252,6 +282,10 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
     if not names.is_empty():
         notes.append(u.name + "·" + "、".join(names))
     for status: String in battle.get("ailments", []):
+        if (mods.has("ignore_aim") and status in ["blind","brand"]) or (mods.has("ignore_power") and status in ["weak","slow"]):
+            continue
+        if status == "mute" and not attack:
+            mods.disabled = 1
         _add(mods, Catalog.STATUS.get(status, {}))
     _add(mods,battle.get("duo_bonus",{}))
     if battle.get("immune", false):
@@ -328,9 +362,14 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         return {}
     if a.get("battle",{}).get("absent",false) or d.get("battle",{}).get("absent",false):
         return {}
+    var actor := Later.source(a,d,art_id) if Later.BOOK.has(art_id) and a.has("battle") else a
     var notes: Array[String] = []
-    var attack := _effects(a, d, true, rows, army, notes)
-    var defend := _effects(d, a, false, rows, army, notes)
+    var attack := _effects(actor, d, true, rows, army, notes)
+    var defend := _effects(d, actor, false, rows, army, notes)
+    if "chain" in a.get("battle",{}).get("ailments",[]) and art_id != "clean_cut":
+        defend.block = 1
+    if "chain" in d.get("battle",{}).get("ailments",[]):
+        attack.block = 1
     var ctx := {"attack":attack, "defend":defend, "plans":_protections(a,d,army,rows)}
     var fee := {}
     if not duo.is_empty():
@@ -352,7 +391,7 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         if range_for(a, art_id) == Vector2i.ZERO:
             return {}
         var item := Catalog.entry(art_id)
-        _add(attack, item[2])
+        _add(attack, Later.active(art_id,a,d,rows,army) if Later.BOOK.has(art_id) else item[2])
         if art_id == "charge":
             _add(attack, {"flat":clampi(a.battle.get("moved", 0), 0, 6)})
         attack.active = true
@@ -363,9 +402,23 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         _support(a, d, rows, army, ctx)
     else:
         notes.push_front("协攻关闭")
-    var result := Combat.exchange(a, d, rows, rng, events, ctx)
+    var result := Combat.exchange(actor, d, rows, rng, events, ctx)
     if result.is_empty():
         return {}
+    if maxi(_chapter(a),_chapter(d)) >= 5:
+        events[0].defended = d.id
+        for e: Dictionary in events:
+            if e.damage > 0:
+                e.mark_attacker = true
+            if e.source != a.id:
+                continue
+            if art_id == "clean_cut":
+                e.cleanse_self = true
+            if e.hit and e.target == d.id and not defend.has("immune"):
+                if art_id == "ice_lock":
+                    e.move_limit = 0
+                if art_id == "root_song" or (art_id == "dismount" and attack.get("status","") == "weak"):
+                    e.move_limit = 1
     if not fee.is_empty():
         events[0].art_fee = fee
         events[0].payer = a.id
@@ -422,6 +475,16 @@ static func commit(army: Array, events: Array) -> void:
     for e: Dictionary in events:
         if e.get("committed", false):
             continue
+        if e.has("defended") and units.has(e.defended):
+            units[e.defended].get_or_add("battle",{}).defended = true
+        if e.has("mark_attacker") and units.has(e.target):
+            units[e.target].get_or_add("battle",{}).last_attacker = e.source
+        if e.has("move_limit") and units.has(e.target):
+            var state: Dictionary = units[e.target].get_or_add("battle",{})
+            state.move_limit = mini(e.move_limit,state.get("move_limit",e.move_limit))
+        if e.has("cleanse_self") and units.has(e.source):
+            units[e.source].battle.erase("ailments")
+            units[e.source].battle.erase("move_limit")
         if e.has("art_fee") and units.has(e.payer):
             _pay(units[e.payer], e.art_fee)
         if units.has(e.source):

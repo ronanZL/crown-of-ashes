@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Later = preload("res://skills/later.gd")
+
 # 名称、完整触发说明、修正、限定武器、主动费用。无武器限制的主动技随当前攻击方式付费。
 const BRIDGE := {
     "aim": ["精准斩", "命中+25", {"hit":25}, "sword", 2],
@@ -72,13 +74,23 @@ const KEEP := {
 }
 
 const STATUS := {
+    "eclipse":{"crit":-20,"dodge":-20}, "chain":{"def":-2}, "crushed":{"def":-3,"res":-3},
+    "mute":{},
     "broken":{"def":-4}, "slow":{"speed":-4}, "blind":{"hit":-20},
     "curse":{"res":-5}, "brand":{"avoid":-15}, "weak":{"atk":-3},
 }
 
 
 static func entry(id: String) -> Array:
+    if Later.BOOK.has(id):
+        return Later.BOOK[id].slice(1)
     return BRIDGE.get(id, KEEP.get(id, []))
+
+
+static func unlocked(id: String, chapter: int) -> bool:
+    if Later.BOOK.has(id):
+        return chapter >= Later.BOOK[id][0]
+    return (chapter >= 2 and BRIDGE.has(id)) or (chapter >= 3 and KEEP.has(id))
 
 
 static func matches(u: Dictionary, item: Array) -> bool:

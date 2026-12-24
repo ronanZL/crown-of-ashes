@@ -431,13 +431,18 @@ static func bind(camp: Dictionary, army: Array) -> void:
 
 
 static func rank_of(u: Dictionary, v: Dictionary) -> int:
+    if u.id < 1 or u.id > 34 or v.id < 1 or v.id > 34:
+        return 0
     if u.team != v.team or u.id == v.id or not Catalog.ready(u) or not Catalog.ready(v):
         return 0
     var battle: Dictionary = u.get("battle",{})
     if battle.get("absent",false) or v.get("battle",{}).get("absent",false):
         return 0
     if battle.has("bonds"):
-        return battle.bonds.get(str(v.id),0)
+        if not battle.bonds is Dictionary:
+            return 0
+        var rank: Variant = battle.bonds.get(str(v.id),0)
+        return int(rank) if rank in [-3,-2,-1,1,2,3,4,5] else 0
     return 2 if u.team == 0 and key(u.id,v.id) == "2-3" and battle.get("chapter",0) >= 2 else 0
 
 
