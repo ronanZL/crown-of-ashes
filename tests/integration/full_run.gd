@@ -8,6 +8,67 @@ var trial_seed := SEED
 var flank := "A"
 
 
+# 第三章粮车全毁后必须由皇女送信。全歼后 AI 只会原地待机，改走粮仓，
+# 保留原来的回合上限、路径判定和实际送达事件。
+func move(index: int, cell: Vector2i, target := Match.NONE) -> void:
+    if failed:
+        return
+    if game.campaign.chapter==3 and game.campaign.flags.get("cart_hp",3)==0 and target==Match.NONE:
+        var u: Dictionary = game.army[index]
+        if u.id==21 and cell==u.pos and not game.army.any(func(other: Dictionary) -> bool:
+                return other.team==1 and other.hp>0):
+            cell = step(u,Border.DEPOT)
+            print("粮车损毁，皇女送信 T",game.turn," ",cell)
+    super.move(index,cell,target)
+
+
+# 浮动命令可能盖住合法落点或攻击目标。仅在格心被按钮挡住时用手柄指向同一格，
+# 避免误按“指定途经点”等命令。仍由棋盘的选择、移动和攻击预览判定合法性。
+func tap(cell: Vector2i) -> void:
+    if failed:
+        return
+    var prior := game.mode
+    var actor: int = game.selected.get("id",-1)
+    var center := game.board.to_global(Vector2(cell)*32 + Vector2(16,16))
+    var blocked := false
+    if prior in ["selected","moved"]:
+        for key: String in game.hud.active:
+            var control: Button = game.hud.buttons[key]
+            if control.is_visible_in_tree() and control.get_global_rect().has_point(center):
+                print("HUD 遮挡 ",key," 第",game.campaign.chapter,"章 T",game.turn," 手柄选格 ",cell)
+                blocked = true
+                break
+    if blocked:
+        point_with_pad(cell)
+    else:
+        super.tap(cell)
+    if prior=="idle":
+        check(game.mode=="selected" and game.selected.get("pos")==cell,"选择位置 "+str(cell))
+    elif game.mode=="preview":
+        check(game.selected.get("id")==actor and game.target.get("pos")==cell,"攻击目标 "+str(cell))
+    elif prior in ["selected","moved"]:
+        check(game.mode=="moved" and game.selected.get("id")==actor and game.selected.get("pos")==cell,
+            "移动落点 "+str(cell))
+
+
+func point_with_pad(cell: Vector2i) -> void:
+    var cursor: Vector2i = game.selected.pos
+    # 切换输入设备时导航从当前单位定位，刚移动完可能先聚焦命令面板。
+    for i in game.rows.size()+game.rows[0].length()+2:
+        if cursor==cell:
+            break
+        if cursor.x!=cell.x:
+            pad(JOY_BUTTON_DPAD_RIGHT if cursor.x<cell.x else JOY_BUTTON_DPAD_LEFT)
+        else:
+            pad(JOY_BUTTON_DPAD_DOWN if cursor.y<cell.y else JOY_BUTTON_DPAD_UP)
+        if game.hud.focused!="":
+            pad(JOY_BUTTON_B)
+        cursor = game.hover_cell
+    check(cursor==cell and game.hud.focused=="","手柄未指向 "+str(cell))
+    if not failed:
+        pad(JOY_BUTTON_A)
+
+
 func run() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--seed="):
