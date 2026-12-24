@@ -286,7 +286,11 @@ func navigate(op: String) -> void:
         elif game.mode == "slots":
             game.request("close_slots")
         elif game.mode == "dialogue":
-            hud.focus_action("skip_lines")
+            if "reading_resume" in hud.active:
+                game.action("reading_resume")
+                hud.focus_action("advance")
+            else:
+                hud.focus_action("skip_lines")
         elif hud.settings or hud.gallery:
             hud.choose("back")
         elif panel:

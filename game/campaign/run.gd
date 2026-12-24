@@ -85,6 +85,7 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
         seed_value = rng.seed
         flags = {}
     var army := Growth.carry([] if index in Frontier.SPECIAL else company.party(), data.army)
+    preload("res://deployment/panel.gd").apply(self,army)
     for u: Dictionary in army:
         if index in Frontier.SPECIAL and u.team == 0:
             u.temporary = true
@@ -282,7 +283,16 @@ func settle(army: Array) -> void:
         flags.march_paid = true
     company.commit_party(chapter,army)
     if chapter not in Frontier.SPECIAL:
-        Politics.settle(self,army)
+        var losses := Politics.settle(self,army)
+        if losses.get("applied",false):
+            for lost: int in losses.get("dead",[]):
+                for friend: Dictionary in army:
+                    if friend.team!=0 or friend.hp<=0 or friend.get("temporary",false):
+                        continue
+                    var farewell := preload("res://direction/relations.gd").lines("death",lost,friend.id,flags)
+                    if not farewell.is_empty():
+                        company.camp.journal.append("悼念　%s　%s"%[farewell[0].speaker,farewell[0].text])
+                        break
     company.camp.seed_value = seed_value
     company.camp.deployed = []
     if chapter not in Frontier.SPECIAL:

@@ -291,7 +291,15 @@ func refresh(data: Dictionary) -> void:
             button("close_slots","返回",515,611,250,47)
     elif mode == "dialogue":
         button("advance","继续   ›",954,590,190,52,true)
-        button("skip_lines","跳过本段",758,590,172,52)
+        if view.get("review",false):
+            button("reading_resume","回到当前",758,590,172,52)
+        else:
+            button("skip_lines","跳过本段",758,590,172,52)
+            button("reading_auto","自动　"+("开" if view.get("auto_read",false) else "关"),415,590,148,52)
+            if view.get("already_read",false):
+                button("reading_skip","跳过已读",580,590,155,52)
+        if view.get("history",false):
+            button("reading_back","回看上句",250,590,148,52)
     elif modal:
         if mode == "victory" and story:
             button("progress","前往第一章" if view.chapter==0 else ("查看后日谈" if view.chapter==19 else ("返回据点" if view.chapter>=100 else "进入整备")),449,436,182,52,true)
@@ -534,21 +542,7 @@ func draw_page() -> void:
         label(view.message,233,555 if view.saving else 601,814,16,RED,CENTER)
         return
     if mode == "dialogue":
-        box(0,0,1280,720,Color("06092360"))
-        chapter_card()
-        box(90,432,1100,238,NIGHT)
-        frame(Rect2(90,432,1100,238),GOLD)
-        var portrait := face(view.speech.speaker,view.speech.text)
-        var start := 134
-        if portrait:
-            box(118,452,170,200,Color("1d3545"))
-            draw_texture_rect(portrait,Rect2(119,456,168,196),false)
-            frame(Rect2(118,452,170,200),EDGE)
-            start = 320
-        label(view.speech.speaker,start,492,380,28,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-        label(view.location if view.chapter >= 2 else ("王都  ·  庆典之夜" if view.chapter == 0 else "边境  ·  无名村落"),654,489,488,20,MUTED,RIGHT)
-        draw_multiline_string(regular,Vector2(start,532),view.speech.text,HORIZONTAL_ALIGNMENT_LEFT,1140-start,22,3,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
-        label(view.page,start,623,260,18,MUTED)
+        preload("res://direction/story.gd").draw(self,view,pulse)
         return
     if mode in ["victory","defeat"]:
         result()

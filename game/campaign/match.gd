@@ -74,6 +74,8 @@ var confirmation := ""
 var rows: Array = Trial.ROWS
 var campaign := Run.new()
 var hub := Hub.new()
+var deployment := preload("res://deployment/panel.gd").new()
+var reader := preload("res://direction/reader.gd").new()
 var support := SupportPanel.new()
 var personal := PersonalPanel.new()
 var careers := CareerPanel.new()
@@ -141,6 +143,8 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     hub.hide()
     add_child(hub)
     hub.command.connect(camp_command)
+    add_child(deployment)
+    deployment.closed.connect(return_camp)
     add_child(careers)
     careers.closed.connect(return_camp)
     add_child(personal)
@@ -168,11 +172,12 @@ func at(cell: Vector2i) -> Dictionary:
 
 
 func outside_hud() -> bool:
-    return mode in ["camp","careers","personal","bonds","ending","reward","status"]
+    return mode in ["camp","deployment","careers","personal","bonds","ending","reward","status"]
 
 
 func refresh() -> void:
     sound.scene(mode,campaign.at_camp)
+    deployment.visible = mode=="deployment"
     ending.visible = mode=="ending"
     careers.visible = mode=="careers"
     personal.visible = mode=="personal"
@@ -233,8 +238,7 @@ func refresh() -> void:
         view.options = Arts.options(skill_unit,campaign.chapter+1)
     if mode == "dialogue":
         view.opening = campaign.opening
-        view.speech = campaign.lines[campaign.line]
-        view.page = "%d / %d" % [campaign.line+1,campaign.lines.size()]
+        reader.decorate(view,campaign)
     board.visible = mode != "menu" and (mode != "slots" or campaign.saving)
     if board.visible:
         board.call("refresh", view)
@@ -408,7 +412,7 @@ func begin_chapter(index: int) -> void:
 func dialogue(opening: bool) -> void:
     mode = "dialogue"
     campaign.opening = opening
-    campaign.lines = campaign.data.intro if opening else campaign.data.outro
+    reader.begin(self,opening)
     campaign.line = 0
     refresh()
 
@@ -568,6 +572,11 @@ func camp_command(key: String, id: int) -> void:
         return
     campaign.prepare_members()
     match key:
+        "deploy_preview":
+            mode = "deployment"
+            refresh()
+            deployment.open(self)
+            return
         "visitors":
             meet()
             return
@@ -974,7 +983,7 @@ func inspect_unit(unit: Dictionary) -> void:
 
 
 func request(key: String) -> void:
-    if director.visible or mode in ["status","reward"]:
+    if director.visible or mode in ["status","reward","deployment"]:
         return
     sound.cue("dismiss" if key in ["cancel","dismiss","answer_return"] else "button")
     if not confirmation.is_empty():
@@ -995,7 +1004,14 @@ func request(key: String) -> void:
         action(key)
 
 
+func _process(delta: float) -> void:
+    if mode=="dialogue" and not instant:
+        reader.tick(self,delta)
+
+
 func action(key: String) -> void:
+    if mode=="dialogue" and reader.handle(self,key):
+        return
     if duel.visible:
         return
     if mode == "choice":
@@ -1129,6 +1145,8 @@ func action(key: String) -> void:
                 enter_camp()
         return
     elif key in ["advance","skip_lines"] and mode == "dialogue":
+        if key=="skip_lines":
+            reader.auto = false
         campaign.line += 1
         if key == "advance" and campaign.line < campaign.lines.size():
             refresh()
@@ -1371,6 +1389,12 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         message = "%s 与 %s 交战" % [a.name, d.name]
         refresh()
         duel.exchange = duel.encounter.take(campaign.chapter,a if a.team==0 else d,d if a.team==0 else a)
+        if not fast and not rushing:
+            for ev: Dictionary in main:
+                if ev.get("assist",false) and actors.has(ev.source):
+                    for speech: Dictionary in reader.echo(self,"assist",actors[ev.source],a if a.team==0 else d):
+                        duel.exchange.append([speech.speaker,speech.text])
+                    break
         await duel.play(board, a, d, main, fast, false, army)
         hidden_ids = []
     for event: Dictionary in events:
@@ -1381,6 +1405,10 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         journal.strike(self,source,victim,event)
         if not instant and safe and victim.team==0 and victim.hp>0 and victim.hp*4<=victim.max_hp:
             sound.cue("warning")
+            for speech: Dictionary in reader.echo(self,"wounded",victim):
+                var line: String = speech.speaker+"　"+speech.text
+                journal.entry(self,victim.pos,line)
+                await direct("event",{"cell":victim.pos,"text":line})
         var result := "闪避"
         if event.hit:
             result = ("暴击 " if event.crit else "") + "−%d" % event.damage

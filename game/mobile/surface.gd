@@ -347,7 +347,8 @@ func _battle(v: Dictionary) -> void:
     if cell.y >= 0 and cell.y < v.rows.size() and cell.x >= 0 and cell.x < v.rows[cell.y].length():
         var tile: String = v.rows[cell.y][cell.x]
         var cost := Movement.cost(u,tile)
-        terrain = {".":"草地","=":"道路","b":"桥梁","r":"河流","#":"石墙","f":"树林"}.get(tile,tile)
+        var chapter: int = v.get("chapter",-1)
+        terrain = preload("res://assets/scenery/land.gd").label(tile,chapter,v.get("flags",{}).get("route" if chapter>=17 else "route9",""))
         terrain += "    移动消耗 %d" % cost if cost > 0 else "    不可通行"
         if tile == "f" and not u.get("flying",false):
             terrain += "    防御 +1    回避 +20"
