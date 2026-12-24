@@ -2,6 +2,7 @@ extends Node2D
 
 signal finished
 signal impact(kind: String, critical: bool)
+signal contact_material(kind: String, armor: bool, blocked: bool)
 signal interrupted
 
 const Portraits = preload("res://assets/portraits/atlas.gd")
@@ -143,6 +144,8 @@ func _process(delta: float) -> void:
             impact.emit("glint",false)
         if hit.hit and before<beat.contact and elapsed>=beat.contact:
             impact.emit(beat.kind,hit.crit)
+            if not demo:
+                contact_material.emit(beat.kind,actors[hit.target].get("armored",false),hit.damage==0)
     if elapsed >= ending + EXIT:
         skip()
     else:

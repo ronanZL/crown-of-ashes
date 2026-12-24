@@ -138,6 +138,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(sound)
     add_child(duel)
     duel.impact.connect(sound.cue)
+    duel.contact_material.connect(sound.impact_layer)
     duel.interrupted.connect(sound.silence_hits)
     duel.sidebar = hud
     hub.hide()
@@ -316,6 +317,7 @@ func leave_campaign() -> void:
 
 
 func position_board() -> void:
+    sound.clash = false
     journal.reset()
     duel.encounter.seen.clear()
     campaign.celebrations.clear()
@@ -1366,6 +1368,10 @@ func celebrate(before: Dictionary, after: Dictionary, kind: String) -> void:
     mode = "reward"
     careers.hide()
     hud.hide()
+    if kind=="career":
+        sound.cue("promote")
+    elif kind=="skill" or after.get("level",0)>before.get("level",0):
+        sound.cue("rise")
     await celebration.play(before,after,kind,fast or rushing,duel.reduced)
     mode = prior
     refresh()
@@ -1383,6 +1389,9 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         actors[unit.id] = unit
     var main := events.filter(func(ev: Dictionary) -> bool: return not ev.get("splash",false))
     var staged := cinematic and not instant and not main.is_empty()
+    if not instant and (a.get("rank","")=="boss" or d.get("rank","")=="boss"):
+        sound.clash = true
+        sound.scene("idle",false)
     if staged:
         hidden_ids = [a.id, d.id]
         hover_cell = NONE
@@ -1419,6 +1428,7 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         var seconds := 0.28 if fast else 0.72
         if event.hit and not instant:
             sound.cue(source.kind,event.crit)
+            sound.impact_layer(source.kind,victim.get("armored",false),event.damage==0)
         board.call("play_strike", event, 0.0 if instant else seconds)
         await delay(seconds)
     if campaign.chapter >= 2:
@@ -1431,8 +1441,6 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
                 break
     if campaign.chapter >= 0:
         campaign.grant(a,d,events)
-        if not instant and "升至" in campaign.report:
-            sound.cue("reward")
     if staged:
         refresh()
     await present_growth()

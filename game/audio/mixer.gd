@@ -2,6 +2,12 @@ extends Node
 
 const OPTIONS := "user://preferences-v1.cfg"
 const TRACKS := {
+    "siege":preload("res://assets/sound/siege.wav"),
+    "lance":preload("res://assets/sound/lance.wav"),
+    "block":preload("res://assets/sound/block.wav"),
+    "hide":preload("res://assets/sound/hide.wav"),
+    "rise":preload("res://assets/sound/rise.wav"),
+    "promote":preload("res://assets/sound/promote.wav"),
     "stone":preload("res://assets/sound/stone.wav"),
     "wood":preload("res://assets/sound/wood.wav"),
     "grass":preload("res://assets/sound/grass.wav"),
@@ -40,6 +46,9 @@ var players := {}
 var index := 0
 var fade: Tween
 var track := ""
+var clash := false
+var duck: Tween
+var strikes := 0
 var session: Node
 
 
@@ -80,6 +89,8 @@ func save() -> void:
 
 
 func apply() -> void:
+    if duck and duck.is_valid():
+        duck.kill()
     if fade and fade.is_valid():
         fade.kill()
     for channel: String in players:
@@ -143,11 +154,13 @@ func scene(mode: String, camp: bool) -> void:
         return
     if mode not in ["slots","choice","busy"]:
         track = "embers" if camp or mode in ["menu","ending","victory","defeat","dialogue"] else "march"
+    if track=="march" and (clash or session.campaign.chapter in [15,19]):
+        track = "siege"
     if session.campaign.chapter==19 and mode in ["ending","victory"] and session.campaign.route() in ["A","B","C","S"]:
         track = "ending_"+session.campaign.route().to_lower()
     loop("music",track if track!="" else "embers")
-    if track=="march":
-        loop("ambient","fire" if session.campaign.chapter==0 else "river")
+    if track in ["march","siege"] and session.campaign.chapter in [0,1,2,3,4,9,11,13,17,19]:
+        loop("ambient","fire" if session.campaign.chapter in [0,1,13,19] else "river")
     else:
         players.ambient.stop()
 
@@ -166,22 +179,46 @@ func footstep(unit: Dictionary, cell: Vector2i) -> void:
         cue("armor")
     elif tile=="b":
         cue("wood")
-    elif session.campaign.chapter==0 or tile=="=":
+    elif session.campaign.chapter in [0,5,7,13,15,16] or tile=="=":
         cue("stone")
     else:
         cue("grass")
 
 
+func hush() -> void:
+    if levels.ambient==0 or levels.master==0 or not players.ambient.playing:
+        return
+    if duck and duck.is_valid():
+        duck.kill()
+    var db := linear_to_db(levels.master*levels.ambient/10000.0)
+    duck = create_tween()
+    duck.tween_property(players.ambient,"volume_db",db-14.0,0.07)
+    duck.tween_interval(0.52)
+    duck.tween_property(players.ambient,"volume_db",db,0.38)
+
+
+func impact_layer(weapon: String, armor: bool, blocked: bool) -> void:
+    if weapon in ["sword","lance","axe","fist","bow"]:
+        cue("block" if blocked or armor else "hide")
+
+
 func cue(kind: String, critical := false) -> void:
     if not active or levels.master==0 or levels.effects==0:
         return
-    var name: String = {"lance":"sword","magic":"blast","dragon":"blast"}.get(kind,kind)
+    if kind=="glint":
+        hush()
+    var name: String = {"magic":"blast","dragon":"blast","staff":"rise"}.get(kind,kind)
     if not TRACKS.has(name):
         return
     index = (index+1)%4
     var player: AudioStreamPlayer = players["ui" if kind=="button" else "fx%d"%index]
     player.stream = TRACKS[name]
-    player.pitch_scale = (0.8 if kind=="lance" else 1.0)*(0.89 if critical else 1.0)
+    var scale := 1.0
+    if name in ["sword","lance","fist","axe","bow","hide","block","stone","grass","wood","hoof","armor"]:
+        strikes += 1
+        scale = [1.0,0.953,1.035,0.986,1.054][strikes%5]
+    player.pitch_scale = scale*(0.89 if critical else 1.0)
+    player.volume_db = linear_to_db(levels.master*levels.effects/10000.0) - (7.0 if name in ["hide","block"] else 0.0)
     player.play()
     if critical and name!="blast":
         cue("blast")
