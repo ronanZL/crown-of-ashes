@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Catalog = preload("res://skills/catalog.gd")
+const Bonds = preload("res://skills/bonds.gd")
 const Combat = preload("res://core/combat/combat.gd")
 const KINDS := {"sword":"剑", "lance":"枪", "axe":"斧", "bow":"弓", "magic":"法术", "fist":"拳"}
 const START := {"sword":"aim", "lance":"pierce", "axe":"split", "bow":"snipe", "magic":"flare"}
@@ -28,6 +29,7 @@ static func reset_phase(army: Array, team: int) -> void:
             u.battle = {}
         if u.team == team:
             u.battle.assisted = false
+            u.battle.covered = false
             u.battle.moved = 0
         else:
             u.battle.erase("ailments")
@@ -172,15 +174,17 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
     var threats := 0
     var wounded := false
     var flank := false
+    var allies := []
     var nearest := 999
     var battle: Dictionary = u.get("battle", {})
     for ally: Dictionary in army:
-        if ally.id == u.id or not Catalog.ready(ally) or not Combat._on_board(ally.pos, rows):
+        if ally.id == u.id or ally.get("battle",{}).get("absent",false) or not Catalog.ready(ally) or not Combat._on_board(ally.pos, rows):
             continue
         var distance := Catalog.dist(u, ally)
         if ally.team != u.team:
             threats += int(distance == 1)
             continue
+        allies.append(ally)
         nearest = mini(nearest, distance)
         if distance == 1:
             friends += 1
@@ -198,9 +202,7 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
             if level >= 25:
                 _add(mods, {"atk":2,"def":2})
             notes.append("王之誓约·命避+%d" % bonus)
-        if u.id in [2, 3] and ally.id == 5 - u.id and distance <= 2:
-            _add(mods, {"avoid":10} if ally.id == 3 else {"def":1,"res":1})
-            notes.append(ally.name + "支援" + ("回避+10" if ally.id == 3 else "双防+1"))
+    _add(mods, Bonds.aura(u,allies,notes))
     var passive := {}
     var names: Array[String] = []
     for id: String in _equipped(u):
@@ -260,28 +262,59 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
 
 
 static func _support(a: Dictionary, d: Dictionary, rows: Array, army: Array, ctx: Dictionary) -> void:
-    if _chapter(a) < 2 or a.id not in [2, 3] or a.team != 0:
-        return
+    var best: int = -1
+    var preferred: int = a.get("battle",{}).get("helper_id",0)
     for u: Dictionary in army:
-        if u.id != 5 - a.id or u.team != a.team or not Catalog.ready(u):
+        var rank := Bonds.rank_of(a,u)
+        if rank < 2 or Catalog.dist(a,u) > mini(3,rank) or not Combat._on_board(u.pos,rows):
             continue
-        if not Combat._on_board(u.pos, rows) or Catalog.dist(a, u) > 2:
-            return
         var battle: Dictionary = u.get("battle", {})
         var settings: Dictionary = u.get("arts", {})
         if battle.get("assisted", false) or not settings.get("assist", true):
-            return
+            continue
         if u.get("strategic", false) or (u.get("advanced", false) and not settings.get("advanced", false)):
-            return
+            continue
         var dist := Catalog.dist(u, d)
         var cost := _cost(u, 1, true)
         if dist < u.min_range or dist > u.max_range or not _enough(u, cost, settings.get("reserve", 0)):
-            return
-        ctx.helper = u
-        ctx.support = _effects(u, d, true, rows, army, [])
-        ctx.support.assist = 30
-        ctx.support.cost = cost
-        return
+            continue
+        var support := _effects(u, d, true, rows, army, [])
+        support.assist = [0,0,30,40,50,50][rank]
+        support.cost = cost
+        support.partner = a.id
+        if rank >= 4 and Bonds._tag(Bonds.key(a.id,u.id)) == "挚友":
+            _add(support,{"hit":5})
+        var source := Combat.Combatant.new(u,rows,support)
+        source.prepare(Combat.Combatant.new(d,rows,ctx.defend),dist,false)
+        var expected := mini(d.hp, source.damage(false,false))
+        var score: int = int(preferred == u.id)*100000000 + Bonds.priority(a,u.id)*10000000
+        score += expected*1000 + rank*100 - u.id
+        if score > best:
+            best = score
+            ctx.helper = u
+            ctx.support = support
+            ctx.grade = Bonds.RANK[rank]
+
+
+static func _protections(a: Dictionary, d: Dictionary, army: Array, rows: Array) -> Dictionary:
+    var plans := {}
+    var available := []
+    for u: Dictionary in army:
+        if Combat._on_board(u.pos,rows) and (_chapter(u) >= 2 or u.get("battle",{}).has("bonds")):
+            available.append(u)
+    for target: Dictionary in [a,d]:
+        var plan := Bonds.defense(target,available)
+        plans[target.id] = plan
+        if plan.has("cover"):
+            var ally: Dictionary = plan.cover
+            var mods := _effects(ally,d if target.id == a.id else a,false,rows,army,[])
+            if ally.get("level",1) >= 35:
+                _add(mods,{"reduce":30})
+            plan.body = Combat.Combatant.new(ally,rows,mods)
+            plans[ally.id] = Bonds.defense(ally,available)
+            if ally.get("arts",{}).get("awakened",false) and not ally.get("battle",{}).get("saved",false):
+                plans[ally.id].save = ally.id
+    return plans
 
 
 static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: RandomNumberGenerator,
@@ -290,10 +323,12 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         return {}
     if not Combat._on_board(a.pos, rows) or not Combat._on_board(d.pos, rows) or a.pos == d.pos:
         return {}
+    if a.get("battle",{}).get("absent",false) or d.get("battle",{}).get("absent",false):
+        return {}
     var notes: Array[String] = []
     var attack := _effects(a, d, true, rows, army, notes)
     var defend := _effects(d, a, false, rows, army, notes)
-    var ctx := {"attack":attack, "defend":defend}
+    var ctx := {"attack":attack, "defend":defend, "plans":_protections(a,d,army,rows)}
     var fee := {}
     if art_id != "":
         if range_for(a, art_id) == Vector2i.ZERO:
@@ -317,13 +352,24 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         events[0].art_fee = fee
         events[0].payer = a.id
     if result.has("assist"):
-        notes.push_front("%s B协攻 伤害%d 命中%d%% %s" % [
-            ctx.helper.name, result.assist.damage, result.assist.hit, _price(ctx.support.cost)])
+        notes.push_front("%s %s协攻 伤害%d 命中%d%% %s" % [
+            ctx.helper.name, ctx.grade, result.assist.damage, result.assist.hit, _price(ctx.support.cost)])
     elif ctx.has("helper"):
-        notes.push_front("预计提前阵亡，取消协攻")
+        notes.push_front("预计无法协攻")
     for u: Dictionary in [a, d]:
         if u.get("battle", {}).has("spell_uses") and (u.id != a.id or art_id == ""):
             notes.append(u.name + "每击消耗1次法术")
+    for e: Dictionary in events:
+        if e.has("covered"):
+            notes.push_front("罗兰代承%d伤害" % e.damage)
+        if e.has("guard_id"):
+            notes.push_front("%s协防·减伤%d" % [Bonds.Book.NAMES[e.guard_id],e.prevented])
+        if e.has("save_id"):
+            notes.push_front("致命保护·保留1生命")
+    for branch: Dictionary in result.get("branches",[]):
+        if branch.critical.has("guard_id"):
+            notes.append("若暴击，%s协防后伤害%d" % [
+                Bonds.Book.NAMES[branch.critical.guard_id],branch.critical.damage])
     result.note = " · ".join(notes)
     result.steps = events
     return result
@@ -362,6 +408,12 @@ static func commit(army: Array, events: Array) -> void:
             _pay(source, e.get("cost", {}))
             if e.get("assist", false):
                 source.battle.assisted = true
+        if e.has("guard_id") and units.has(e.guard_id):
+            units[e.guard_id].battle.assisted = true
+        if e.has("covered") and units.has(e.target):
+            units[e.target].battle.covered = true
+        if e.has("save_id") and units.has(e.save_id):
+            units[e.save_id].battle.saved = true
         if e.has("status") and units.has(e.target):
             var target: Dictionary = units[e.target]
             if target.hp > 0:

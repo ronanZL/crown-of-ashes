@@ -15,6 +15,8 @@ class Combatant:
     var opening_bonus: int = 0
     var crit: int = 0
     var incoming: Dictionary
+    var distance_used: int
+    var initiator: bool
 
     func _init(actor: Dictionary, rows: Array, effects: Dictionary) -> void:
         unit = actor
@@ -32,6 +34,8 @@ class Combatant:
             return
         if mods.get("uses", 1) <= 0 or mods.has("disabled"):
             return
+        distance_used = distance
+        initiator = initiating
         incoming = target.mods
         var faster: bool = speed - target.speed >= mods.get("threshold", 4)
         count = 2 if faster and not target.mods.has("block") else 1
@@ -78,7 +82,7 @@ class Combatant:
             amount *= 2 if incoming.has("helm") else 3
         return amount
 
-    func damage(follow: bool, critical: bool, previous: int = -1) -> int:
+    func damage(follow: bool, critical: bool, previous: int = -1, reduction: int = 0) -> int:
         if count == 0 or incoming.has("immune"):
             return 0
         var amount := raw_damage(follow, critical)
@@ -90,7 +94,7 @@ class Combatant:
         if follow:
             amount -= incoming.get("brace", 0)
         amount = maxi(0, amount - incoming.get("guard", 0))
-        amount = floori(amount * maxf(0.4, incoming.get("factor", 1.0)))
+        amount = floori(amount * maxf(0.4, incoming.get("factor", 1.0) * (100-reduction) / 100.0))
         return floori(amount * mods.get("assist", 100) / 100.0)
 
     func forecast() -> Dictionary:
@@ -133,34 +137,39 @@ static func exchange(a: Dictionary, d: Dictionary, rows: Array, rng: RandomNumbe
         defender.prepare(attacker, distance, false)
     if attacker.mods.has("active"):
         defender.count = mini(1, defender.count)
+    var ledger := {"rows":rows,"plans":context.get("plans",{}),"spent":{},"lost":{},"saves":{},"branches":[]}
     var first: bool = defender.count > 0 and defender.mods.has("first")
     if first:
-        _strike(defender, attacker, false, rng, events)
-    _strike(attacker, defender, false, rng, events)
+        _strike(ledger, defender, attacker, false, rng, events)
+    _strike(ledger, attacker, defender, false, rng, events)
     if attacker.mods.has("double") and attacker.hp > 0 and defender.hp > 0:
         var opening: Dictionary = events.back()
         var previous := attacker.raw_damage(false, opening.crit) if opening.hit else 0
-        _strike(attacker, defender, false, rng, events, previous)
+        _strike(ledger, attacker, defender, false, rng, events, previous)
         # 第二段落空时，整组斧保底归入唯一命中的第一段。
-        if a.kind == "axe" and opening.hit and not events.back().hit:
+        if a.kind == "axe" and opening.hit and not events.back().hit \
+                and not opening.has("covered") and not opening.has("guard_id") and not opening.has("save_id"):
             var extra := mini(defender.hp, attacker.damage(false, opening.crit, 0) - opening.damage)
             opening.damage += extra
             defender.hp -= extra
     var helper: Combatant
-    if context.has("helper") and attacker.hp > 0 and defender.hp > 0:
+    if context.has("helper") and attacker.hp > 0 and defender.hp > 0 \
+            and not ledger.spent.has(context.helper.id) and not ledger.lost.has(context.helper.id):
         var ally: Dictionary = context.helper
         helper = Combatant.new(ally, rows, context.support)
         delta = (ally.pos - d.pos).abs()
         helper.prepare(defender, delta.x + delta.y, false)
-        _strike(helper, defender, false, rng, events)
+        _strike(ledger, helper, defender, false, rng, events)
     if not first:
-        _strike(defender, attacker, false, rng, events)
+        _strike(ledger, defender, attacker, false, rng, events)
     if attacker.count == 2 and not attacker.mods.has("double"):
-        _strike(attacker, defender, true, rng, events)
+        _strike(ledger, attacker, defender, true, rng, events)
     elif defender.count == 2:
-        _strike(defender, attacker, true, rng, events)
+        _strike(ledger, defender, attacker, true, rng, events)
 
     var result := {"attacker": attacker.forecast(), "defender": defender.forecast()}
+    if context.has("plans") and not ledger.branches.is_empty():
+        result.branches = ledger.branches
     if helper != null:
         helper.count = 1
         result.assist = helper.forecast()
@@ -172,23 +181,86 @@ static func _hits(first: int, second: int, rate: int) -> bool:
     return first + second < rate * 2
 
 
-static func _strike(source: Combatant, target: Combatant, follow: bool, rng: RandomNumberGenerator,
-        events: Array, previous: int = -1) -> void:
+# 不提前截到剩余 HP，否则过量伤害也会被协防错误地救下。
+static func _guard(ledger: Dictionary, target: Combatant, source: Combatant, follow: bool,
+        critical: bool, previous: int) -> Dictionary:
+    var raw := source.damage(follow,critical,previous)
+    var choice := {"damage":raw}
+    if raw == 0 or ledger.has("guarded") or not ledger.plans.has(target.unit.id):
+        return choice
+    var best := -1
+    var lethal := raw >= target.hp
+    var maximum: int = target.unit.get("max_hp",target.unit.hp)
+    for g: Dictionary in ledger.plans.get(target.unit.id,{}).get("guards",[]):
+        if ledger.spent.has(g.id) or ledger.lost.has(g.id):
+            continue
+        if not lethal:
+            if g.policy == "lethal" or (g.policy == "normal" and raw*5 < maximum):
+                continue
+            if g.policy == "danger" and (target.hp-raw)*10 >= maximum*3:
+                continue
+        var rate: int = [0,0,15,20,25,25][g.level]
+        if g.watch and target.hp*10 < maximum*3:
+            rate += 5
+        var reduced := source.damage(follow,critical,previous,rate)
+        var score: int = int(lethal and reduced < target.hp)*100000000 + g.priority*10000000
+        score += (raw-reduced)*1000 + g.level*100 - g.id
+        if score > best and reduced < raw:
+            best = score
+            choice = {"damage":reduced,"guard_id":g.id,"prevented":raw-reduced}
+    return choice
+
+
+static func _strike(ledger: Dictionary, source: Combatant, target: Combatant, follow: bool,
+        rng: RandomNumberGenerator, events: Array, previous: int = -1) -> void:
     if source.count == 0 or source.hp <= 0 or target.hp <= 0:
         return
+    var intended: int = target.unit.id
+    var plan: Dictionary = ledger.plans.get(intended,{})
+    var original := target
+    if plan.has("body") and not ledger.has("covered") and target.hp*10 < target.unit.max_hp*3:
+        ledger.covered = true
+        target = plan.body
+        # 保留原攻击的距离、出手资格与段数，重新按代承者算命中、暴击和防御。
+        var redirected := Combatant.new(source.unit,ledger.rows,source.mods)
+        redirected.prepare(target,source.distance_used,source.initiator)
+        source = redirected
+        plan = ledger.plans.get(target.unit.id,{})
     var hit := true
     var critical := false
     if rng != null:
         hit = _hits(rng.randi_range(0, 99), rng.randi_range(0, 99), source.hit_rate(follow))
         critical = hit and not source.mods.has("assist") and rng.randi_range(0, 99) < source.crit
-    var amount := mini(target.hp, source.damage(follow, critical, previous)) if hit else 0
-    target.hp -= amount
-    var event := {
-        "source": source.unit.id, "target": target.unit.id,
-        "damage": amount, "hit": hit, "crit": critical,
-    }
+    var event := {"source":source.unit.id,"target":target.unit.id,"damage":0,"hit":hit,"crit":critical}
+    if target.unit.id != intended:
+        event.covered = intended
+        event.hit_rate = source.hit_rate(follow)
+        event.crit_rate = source.crit
     if source.mods.has("assist"):
         event.assist = true
+        event.partner = source.mods.partner
+        ledger.spent[source.unit.id] = true
+    if hit:
+        var choice := _guard(ledger,target,source,follow,critical,previous)
+        if rng == null:
+            var crit_choice := _guard(ledger,target,source,follow,true,previous) if source.crit > 0 else {}
+            ledger.branches.append({"target":target.unit.id,"normal":choice,"critical":crit_choice})
+        if choice.has("guard_id"):
+            event.guard_id = choice.guard_id
+            event.prevented = choice.prevented
+            ledger.guarded = true
+            ledger.spent[choice.guard_id] = true
+        event.damage = mini(target.hp,choice.damage)
+        if event.damage == target.hp and plan.has("save") and not ledger.saves.has(plan.save) and not ledger.lost.has(plan.save):
+            event.damage -= 1
+            event.save_id = plan.save
+            ledger.saves[plan.save] = true
+        target.hp -= event.damage
+        if target.hp == 0:
+            ledger.lost[target.unit.id] = true
+            if event.has("covered"):
+                # 此次交战的后续攻击不再享受罗兰的相邻减伤。
+                original.mods.erase("guard")
     if source.mods.has("status") and hit and not target.mods.has("immune"):
         event.status = source.mods.status
     if source.mods.has("cost"):
