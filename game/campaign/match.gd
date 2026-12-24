@@ -688,7 +688,7 @@ func select(u: Dictionary) -> void:
     origin = u.pos
     moves = board_script.reachable(u, army, rows)
     update_range()
-    message = "%s  ·  右键或返回键取消选择" % u.name
+    message = "%s  ·  选择「取消」可重新选人" % u.name
     refresh()
 
 
@@ -778,7 +778,7 @@ func press(cell: Vector2i) -> void:
             mode = "preview"
             target = unit
             path = []
-            message = "右键或返回键回到上一步。"
+            message = "选择「取消」可回到上一步。"
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
@@ -792,7 +792,7 @@ func press(cell: Vector2i) -> void:
         mode = "moved"
         hover_cell = NONE
         update_range()
-        message = "右键或返回键可撤销移动。"
+        message = "可取消这次移动。"
         if campaign.chapter>=0:
             message = "点射程内敌人看预测，或用「攻击」挑选武器。"
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:

@@ -128,6 +128,8 @@ def main():
             run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "3600"], marker)
         run("mobile_scene", cmd + ["--headless", "--fixed-fps", "60", "--script",
             "../tests/integration/release_controls.gd", "--quit-after", "300", "--", "--mobile"], "RELEASE_CONTROLS_OK")
+        run("m13_touch", cmd + ["--headless", "--fixed-fps", "60", "--script",
+            "../tests/m13_touch/check.gd", "--quit-after", "3600", "--", "--mobile"], "M13_TOUCH_OK")
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]
     run("headless", cmd + ["--headless", *smoke], "COA_SMOKE_OK")
     old_time = BUILD.stat().st_mtime_ns if BUILD.exists() else 0
