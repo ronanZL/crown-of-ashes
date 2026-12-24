@@ -24,14 +24,19 @@ static func draw(h: Variant, rect: Rect2, view: Dictionary) -> void:
     card.h = h
     card.origin = rect.position.round()
     card.frame(530,316,Cards.GOLD)
+    var detail: bool = view.get("forecast_detail",true)
     card.box(225,8,80,198,Cards.INK)
-    card.line("预测",225,30,80,19,Cards.GOLD,MID,true)
+    card.line("详解" if detail else "预测",225,30,80,19,Cards.GOLD,MID,true)
     card.origin.x += 25
     card.blades()
     card.origin.x -= 25
     for i in 5:
         var y := 101+i*25
-        card.box(13,y-20,504,1,Color("35475f"))
+        if i==1:
+            card.box(12,y-19,213,25,Color("25354c"))
+            card.box(305,y-19,213,25,Color("25354c"))
+        if i>0:
+            card.box(13,y-20,504,1,Color("35475f"))
         card.line(["生命","伤害","命中","暴击","战场"][i],225,y,80,17,Cards.MIST,MID)
     var p: Dictionary = view.get("preview",{})
     if p.is_empty():
@@ -48,7 +53,7 @@ static func draw(h: Variant, rect: Rect2, view: Dictionary) -> void:
     card.box(9,209,512,25,Cards.INK)
     card.line("顺序",16,228,50,17,Cards.GOLD,MID,true)
     card.line(_order(p,a,d,art),76,228,435,18,Cards.PAPER,MID,true)
-    card.line("战技" if art != "" else "追击",16,253,50,17,Cards.GOLD,MID,true)
+    card.line("战技" if art != "" else ("追击" if detail else "损血"),16,253,50,17,Cards.GOLD,MID,true)
     if art != "":
         card.line(view.get("art_name","战技"),78,253,156,18,Cards.PAPER)
         var price := _price(fee)
@@ -56,6 +61,9 @@ static func draw(h: Variant, rect: Rect2, view: Dictionary) -> void:
             price = "免费"
         card.line(price,238,253,112,17,Cards.GOLD,MID)
         card.line("双方不追击",350,253,161,17,Cards.MIST,RIGHT)
+    elif not detail:
+        var loss := "我方 %d    ·    敌方 %d" % [a.hp-p.attacker.remaining_hp,d.hp-p.defender.remaining_hp]
+        card.line(loss,78,253,434,18,Cards.GOLD,MID,true)
     else:
         card.line(_condition(view),78,253,434,17,Cards.PAPER,MID)
     card.line("支援",16,278,50,17,Cards.GOLD,MID,true)
@@ -84,10 +92,23 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
     var color := tint
     if not old.is_empty() and p.count != old.count:
         color = GOOD if (p.count > old.count) == left else BAD
-    c.box(x-4,8,214,28,Cards.NIGHT.lerp(tint,0.22))
+    c.box(x-4,8,214,57,Cards.NIGHT.lerp(tint,0.13))
+    var face_x := x if left else x+158
+    var info := x+54 if left else x
+    c.box(face_x-1,10,50,58,tint.darkened(0.32))
+    c.box(face_x,11,48,56,Cards.INK)
+    if c.h is CanvasItem:
+        var face := Cards.Portraits.portrait(u.id,"grief" if p.remaining_hp<=0 else "resolve") if u.team==0 else null
+        var dest := Rect2(c.origin+Vector2(face_x,11),Vector2(48,56))
+        if face:
+            c.h.draw_texture_rect(face,dest,false)
+        else:
+            var row: int = Cards.Art.ROWS.get(u.get("sprite",""),6)
+            dest.position.y += 4
+            dest.size.y = 48
+            c.h.draw_texture_rect_region(Cards.Art.ARMY,dest,Rect2(0,row*32,32,32))
     c.box(x-4,8,214,2,tint)
-    c.line(u.name,x,30,134,20,tint,HORIZONTAL_ALIGNMENT_LEFT,true)
-    c.line(status,x+135,30,71,17,color,RIGHT,true)
+    c.line(u.name,info,29,152,19,tint,HORIZONTAL_ALIGNMENT_LEFT,true)
     var finite: bool = u.has("durability") and not u.get("infinite",false)
     var weapon: String = u.get("weapon","—")
     var spell := Spells.active(u)
@@ -100,20 +121,30 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
             for col in 9:
                 var pixel: String = glyph[row][col]
                 if pixel in ["#","+"]:
-                    c.box(x+2*col,40+2*row,2,2,Cards.PAPER if pixel == "#" else Cards.GOLD)
+                    c.box(info+2*col,34+2*row,2,2,Cards.PAPER if pixel == "#" else Cards.GOLD)
         offset = 23
-    c.line(weapon,x+offset,56,(120 if finite else 206)-offset,18)
+    c.line(weapon,info+offset,48,152-offset,17)
+    if p.count==0:
+        c.box(info,51,67,17,Color("68323b"))
+        color = Cards.PAPER
+    c.line(status,info,65,67,15,color,MID if p.count==0 else HORIZONTAL_ALIGNMENT_LEFT,true)
     if finite:
         var wear: int = fee.amount if fee.get("key") == "durability" else 0
         var text := "耐久 %d" % u.durability
         if wear > 0:
             text += "→%d" % maxi(0,u.durability-wear)
-        c.line(text,x+121,56,85,16,BAD if u.durability <= wear else Cards.MIST,RIGHT)
-    c.bar(x,65,206,u,p.remaining_hp,tint)
+        c.line(text,info+68,65,84,15,BAD if u.durability <= wear else Cards.MIST,RIGHT)
+    var progress: float = 1.0 if v.get("reduced",false) else v.get("loss_progress",1.0)
+    var hp := roundi(lerpf(u.hp,p.remaining_hp,progress))
+    c.bar(x,70,206,u,hp,tint)
     var risk: bool = p.remaining_hp <= 0
     var hp_color := _change(p,old,"remaining_hp",left,Cards.PAPER)
-    c.line("%d → %d" % [u.hp,p.remaining_hp],x,101,126 if risk else 206,21,hp_color,MID,true)
+    var life := "%d → %d" % [u.hp,p.remaining_hp]
+    c.line(life,x,101,126 if risk else 206,20,hp_color,MID,true)
+    if not risk:
+        _delta(c,x,100,p,old,"remaining_hp",left)
     if risk:
+        c.box(x+126,82,80,22,Color("6e2632") if left else Color("16463c"))
         c.line("阵亡风险" if left else "预计击杀",x+126,101,80,17,BAD if left else GOOD,MID,true)
     for i in 3:
         var stat: String = ["damage","hit","crit"][i]
@@ -122,9 +153,10 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
         if p.count > 0:
             value = str(p[stat]) + ("" if i == 0 else "%")
             if i == 0 and p.count == 2:
-                value += " + %d" % p.follow_damage
+                value += " × 2" if p.follow_damage==p.damage else " + %d" % p.follow_damage
             ink = _change(p,old,stat,left,Cards.GOLD if i == 0 else Cards.PAPER)
-        c.line(value,x,126+i*25,206,21,ink,MID,true)
+        c.line(value,x,126+i*25,206,22 if i==0 else 19,ink,MID,true)
+        _delta(c,x,125+i*25,p,old,stat,left)
     # 代承使首击改用实际承伤者的属性。面板亦取首击。
     for step: Dictionary in v.preview.get("steps",[]):
         if step.source != u.id:
@@ -136,7 +168,7 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
                     break
         break
     var effect := _effect(u,foe,p,art,v.preview,left)
-    var terrain := _terrain(u,v.rows)
+    var terrain: String = _terrain(u,v.rows) if v.get("forecast_detail",true) else u.get("role","")
     if effect != "":
         # 双层像素箭头标出特效。
         for j in 2:
@@ -151,13 +183,32 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
         c.line(terrain,x,201,206,16,ground,MID)
 
 
+static func _value(p: Dictionary, stat: String) -> int:
+    if stat=="remaining_hp":
+        return p.remaining_hp
+    if p.count==0:
+        return 0
+    if stat=="damage" and p.count==2:
+        return p.damage+p.follow_damage
+    return p[stat]
+
+
+static func _delta(c: Cards.Painter, x: int, y: int, p: Dictionary, old: Dictionary,
+        stat: String, left: bool) -> void:
+    if old.is_empty() or (stat in ["hit","crit"] and (p.count==0 or old.count==0)):
+        return
+    var delta := _value(p,stat)-_value(old,stat)
+    if delta!=0:
+        var text := "%+d" % delta
+        if stat in ["hit","crit"]:
+            text += "%"
+        c.line(text,x+155,y,51,15,_change(p,old,stat,left,Cards.MIST),RIGHT,true)
+
+
 static func _change(p: Dictionary, old: Dictionary, stat: String, left: bool, base: Color) -> Color:
     if old.is_empty():
         return base
-    var delta: int = p[stat]-old[stat]
-    if stat == "damage":
-        delta += p.follow_damage if p.count == 2 else 0
-        delta -= old.follow_damage if old.count == 2 else 0
+    var delta := _value(p,stat)-_value(old,stat)
     if delta == 0:
         return base
     return GOOD if (delta > 0) == left else BAD

@@ -21,6 +21,7 @@ var since := 0.0
 var quiet := 0.0
 var card_start := {}
 var last_places := {}
+var preview_key: Array = []
 var taught_art := false
 var unlock_seconds := 0.0
 
@@ -29,48 +30,100 @@ func point(v: Dictionary, cell: Vector2i) -> Vector2:
 
 
 func command_menu(h, entries: Array, anchor: Vector2) -> void:
-    var w := 168
-    var step := mini(44, floori(452.0/entries.size()))
-    var height := entries.size()*step+12
-    var y := clampf(anchor.y-height/2.0,115,640-height)
     var v: Dictionary = h.view
-    var from_left := anchor.x<640
-    var best := INF
-    var zone := {}
+    var touch: bool = h.controls=="touch" or v.get("mobile",false)
+    var w := 202 if touch else 168
+    var step := mini(58 if touch else 44, floori(540.0/entries.size()))
+    var height := entries.size()*step+12
+    var size := Vector2(w,height)
+    var gap := radius+16
+    var limits := Rect2(Vector2(22,96),Vector2(1236,548)-size)
+    # 只按棋盘内容选址。鼠标移向按钮时，不因悬停格变化挪动菜单。
+    var weights := {}
     for p: Vector2i in v.moves:
-        zone[p] = true
+        weights[p] = 240
     for p: Vector2i in v.attacks:
-        zone[p] = true
-    for p: Vector2i in v.get("markers",{}):
-        zone[p] = true
+        weights[p] = 750
     for u: Dictionary in v.units:
         if u.hp>0:
-            zone[u.pos] = true
-    var avoid: Array[Vector2] = []
-    for p: Vector2i in zone:
-        avoid.append(point(v,p))
-    var x_list := [anchor.x+radius+18,anchor.x-radius-18-w]
-    if not from_left:
-        x_list.reverse()
-    x_list.append_array([1098.0,14.0])
-    for x: float in x_list:
-        if x<10 or x+w>1270:
-            continue
-        for dy: float in [0.0,78.0,-78.0,165.0,-165.0]:
-            var rect := Rect2(roundf(x),roundf(clampf(y+dy,115,640-height)),w,height)
-            var score := rect.get_center().distance_to(anchor)
-            var padded := rect.grow(radius+3)
-            for p: Vector2 in avoid:
-                if padded.has_point(p):
-                    score += 2000
-            if padded.has_point(anchor):
-                score += 100000
+            weights[u.pos] = 50000 if u.pos in v.attacks else 3000
+    for p: Vector2i in v.get("healing_cells",[]):
+        weights[p] = 50000
+    for p: Vector2i in v.get("markers",{}):
+        weights[p] = 50000
+    if not v.target.is_empty():
+        weights[v.target.pos] = 100000
+    var obstacles: Array[Vector3] = []
+    for p: Vector2i in weights:
+        var center := point(v,p)
+        obstacles.append(Vector3(center.x,center.y,weights[p]))
+    var best := INF
+    var right := anchor.x+gap
+    var left := anchor.x-gap-w
+    var middle := anchor-size*0.5
+    # 优先贴身两侧；沿格边搜索空隙，拥挤时才退到外围。
+    var stride := maxf(32,v.tile_size)
+    var xs := [right,left,middle.x]
+    var ys := [middle.y,anchor.y+gap,anchor.y-gap-height]
+    for i in range(1,7):
+        xs.append_array([right+i*stride,left-i*stride])
+        ys.append_array([middle.y+i*stride,middle.y-i*stride])
+    xs.append_array([limits.position.x,limits.end.x])
+    ys.append_array([limits.position.y,limits.end.y])
+    var positions := {}
+    for x: float in xs:
+        for y: float in ys:
+            var pos := Vector2(x,y).clamp(limits.position,limits.end).round()
+            if positions.has(pos):
+                continue
+            positions[pos] = true
+            var rect := Rect2(pos,size)
+            if rect.grow(radius+12).has_point(anchor):
+                continue
+            var score := pos.distance_to(middle)
+            if score>=best:
+                continue
+            var padded := rect.grow(radius+5)
+            for obstacle in obstacles:
+                if padded.has_point(Vector2(obstacle.x,obstacle.y)):
+                    score += obstacle.z
+                    if score>=best:
+                        break
             if score<best:
                 best = score
                 menu = rect
     for i in entries.size():
         var row: Dictionary = entries[i]
         h.button(row.id,row.text,int(menu.position.x)+7,int(menu.position.y)+7+step*i,w-14,step-3,row.id=="strike")
+
+
+func _pointer(h: Variant, anchor: Vector2) -> void:
+    var x := menu.position.x
+    var direction := -1
+    if anchor.x>menu.get_center().x:
+        x = menu.end.x
+        direction = 1
+    var y := clampf(anchor.y,menu.position.y+14,menu.end.y-14)
+    var vertical := anchor.x>=menu.position.x and anchor.x<=menu.end.x
+    for key: String in h.active:
+        var button: Button = h.buttons[key]
+        if button.is_hovered() or key==h.focused:
+            vertical = false
+            y = button.get_rect().get_center().y
+            if button.is_hovered():
+                break
+    var tip := Vector2(x,roundf(y))
+    if vertical:
+        direction = -1 if anchor.y<menu.position.y else 1
+        tip.x = roundf(clampf(anchor.x,menu.position.x+14,menu.end.x-14))
+        tip.y = menu.position.y if direction<0 else menu.end.y
+    for i in 6:
+        var offset := Vector2(direction*(i*2+2),0)
+        var size := Vector2(2,18-i*3)
+        if vertical:
+            offset = Vector2(offset.y,offset.x)
+            size = Vector2(size.y,size.x)
+        h.draw_rect(Rect2((tip+offset-size*0.5).round(),size),Cards.GOLD if i<4 else Cards.PAPER)
 
 
 func place(kind: String, size: Vector2, options: Array) -> Rect2:
@@ -114,6 +167,8 @@ func prepare(h) -> void:
         since = 0
         quiet = 0
         last_page = now
+    if mode!="preview":
+        preview_key.clear()
     menu = Rect2()
     cards.clear()
     note_box = Rect2()
@@ -132,6 +187,11 @@ func prepare(h) -> void:
         if u.hp>0:
             pins.append(point(v,u.pos))
     if mode=="preview":
+        var key := [v.selected.id,v.target.id,v.selected.weapon,v.get("pending_weapon",-1),
+            v.get("art_id",""),v.preview.get("attacker",{}),v.preview.get("defender",{})]
+        if key!=preview_key:
+            preview_key = key.duplicate(true)
+            since = 0
         var spots := [Vector2(14,144),Vector2(736,144),Vector2(375,198),Vector2(375,64)]
         var pos := place("forecast",Vector2(530,414 if v.compare or v.can_assist else 368),spots).position
         var x := int(pos.x)
@@ -217,6 +277,8 @@ func draw(h) -> void:
             h.draw_rect(box,INK)
             h.draw_rect(box,GOLD,false,2)
             box.size.y = 316
+            card_view.forecast_detail = v.get("forecast_detail",false)
+            card_view.loss_progress = smoothstep(0.0,0.16,since)
             Forecast.draw(h,box,card_view)
             continue
         elif progress<1:
@@ -228,6 +290,8 @@ func draw(h) -> void:
         h.draw_rect(menu.grow(3),Color("060c16b5"))
         h.draw_rect(menu,INK)
         h.draw_rect(menu,GOLD,false,2)
+        if not tray:
+            _pointer(h,point(v,v.selected.pos))
     var message := ""
     if mode!="preview":
         message = Orders.path_info(v)
@@ -265,6 +329,7 @@ func draw(h) -> void:
     if mode!="idle" or tray:
         pairs.append(["back","取消"])
     if mode=="preview":
+        pairs.append(["inspect" if pad else "wait","收起" if v.get("forecast_detail",false) else "详情"])
         if v.compare:
             pairs.append_array([["prev","上一把"],["next","下一把"]])
     elif not tray:
