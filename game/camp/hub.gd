@@ -4,6 +4,7 @@ const Prompts = preload("res://ui/prompts.gd")
 
 signal command(key: String, unit_id: int)
 
+const Portraits = preload("res://assets/portraits/atlas.gd")
 const Gear = preload("res://camp/gear.gd")
 const Catalog = preload("res://camp/catalog.gd")
 const Ledger = preload("res://camp/ledger.gd")
@@ -15,7 +16,10 @@ const SOFT := Color("#afc7d3")
 const SEA := Color("#83e1cc")
 const INK := Color("#111e30")
 const BORDER := Color("#886d4e")
-const NAMES := {"home":"行军营地", "world":"大陆行路图", "party":"部署次序", "unit":"成员整备",
+const SWITCH := Rect2(598,81,238,48)
+const PREVIEW := Rect2(384,81,202,48)
+const NEXT := Rect2(872,81,368,48)
+const NAMES := {"grounds":"暮色营地","talk":"营中交谈","home":"行军营地", "world":"大陆行路图", "party":"部署次序", "unit":"成员整备",
     "goods":"物资车", "shop":"市集商店", "smith":"铁匠铺", "walk":"营火散步", "meal":"食堂共餐",
     "train":"双人训练", "partner":"选择同伴", "journal":"军团纪事", "refuge":"难民营",
     "depart":"出征确认", "menu":"返回主菜单", "gear":"装备库","pack":"随身行囊",
@@ -23,6 +27,8 @@ const NAMES := {"home":"行军营地", "world":"大陆行路图", "party":"部�
     "supplies":"行商","weapons":"更换武器","reserve":"携带备用武器"}
 const VISIBLE_ROWS := 9
 var collection := preload("res://camp/collection.gd").new()
+var grounds := preload("res://camp/grounds.gd").new()
+var elapsed := 0.0
 var last_playable := 4
 var ledger := Ledger.new()
 var page := "home"
@@ -63,6 +69,7 @@ func open(cleared: int, members: Dictionary, camp: Dictionary, flags: Dictionary
         atlas = Atlas.new().build(cleared)
     collection.hide()
     history.clear()
+    grounds.group = 0
     selected = 0
     page = "home"
     unit_id = 0 if camp.order.is_empty() else camp.order.front()
@@ -145,6 +152,16 @@ func shop_rows() -> void:
         row("武器商","arms","按职业与熟练度选购。")
         row("防具与饰品","armors","防具和饰品各占一格。")
         row("行商","supplies","钥匙、火把、修理包及训练书。")
+        var sold: bool = c.stock.has("@ore")
+        row("普通矿 ×1　%d 金　%s" % [Ledger.ORE_PRICE,"售罄" if sold else "余 1"],
+            "" if sold else "ore","每个整备周期限购一份，直接入账，不可转售。")
+        if ledger.featured != "":
+            var key := ledger.featured
+            var reason := ledger.locked(key)
+            if reason == "" and ledger.available(key) == 0:
+                reason = "本期售罄"
+            row("本期珍品　%s　%d 金" % [ledger.goods[key][0],ledger.price(key)],
+                "featured" if reason == "" else "",reason if reason != "" else "已减 100 金，与商队共享限购。前往图鉴确认。",key)
     if page == "goods":
         for title: String in Ledger.Desk.ITEMS:
             var item: String = Ledger.Desk.ITEMS[title]
@@ -187,7 +204,37 @@ func refresh() -> void:
             row("军团纪事", "journal", "查阅各章经历、招募与活动记录。")
             row("保存进度", "save", "打开战役存档。")
             row("返回主菜单", "menu", "离开前请先保存进度。")
+            row("漫步营地","grounds","进入营地，拜访设施与在队同伴。")
+            if stage < mini(last_playable,19):
+                row("战前部署","deploy_preview","预览下一战部署。")
             row("收藏图鉴","collection","浏览全部物品及来源，切换成员预览换装。")
+        "grounds":
+            grounds.gather(ledger)
+            row("军帐","party" if not c.order.is_empty() else "","编队、特技与装备。")
+            if stage >= 4:
+                row("营门","world","查看大陆行路图、训练场与出征目标。")
+            else:
+                route()
+            row("物资车","goods","查看库存、购买基础药或出售物资。")
+            row("马厩","stable" if stage >= 10 else "","购买坐骑。" if stage >= 10 else "第 10 章后开放。")
+            row("铁匠铺","smith" if stage >= 4 and not c.order.is_empty() else "","修理与强化武器。" if stage >= 4 else "第 4 章后开放。")
+            row("食堂","meal" if stage >= 4 else "","共餐消耗 1 整备点，支援 +5。" if stage >= 4 else "第 4 章后开放。")
+            row("篝火","walk","结伴散步消耗 1 整备点，支援 +5。")
+            row("商人","shop" if stage >= 4 else "","购买装备、限量普通矿与商队珍品。" if stage >= 4 else "第 4 章后开放。")
+            for id: int in grounds.people.slice(4*grounds.group,4*grounds.group+4):
+                row(party[id].name+" · "+grounds.topics[id][0],"talk",grounds.topics[id][1],id)
+            if grounds.pages() > 1:
+                row("下一组同伴","next_group","切换可交谈的成员。")
+            if stage < mini(last_playable,19):
+                row("战前部署","deploy_preview","预览下一战部署。")
+        "talk":
+            grounds.gather(ledger)
+            if grounds.topics.has(unit_id):
+                if c.get("has_bonds",false):
+                    row("支援关系","bonds","查看支援交流、协同设置与往事。")
+                if c.get("has_personal",false):
+                    row("个人任务","personal","查看%s的个人任务进度。" % u.name)
+                row("成员整备","unit",describe(u),unit_id)
         "world":
             row("灰旗要塞　·　据点", "back", "返回据点，整备军团与武器。")
             row("林间训练场", "train", "两人武器熟练各 +5，支援 +5。低于参考等级者最多获 30 经验。")
@@ -297,7 +344,8 @@ func refresh() -> void:
         "service":
             var repair := ledger.cost(u,false)
             if repair > 0:
-                row("修满耐久　%d 金%s" % [repair,"　1 稀有矿" if ledger.rare_cost(u,false) else ""],"repair",describe(u))
+                row("修满耐久　%d 金%s" % [repair,"　1 稀有矿" if ledger.rare_cost(u,false) else ""],"repair",
+                    "%s　耐久 %d → %d（恢复 %d）" % [u.weapon,u.durability,u.max_durability,u.max_durability-u.durability])
             else:
                 row("耐久已满","",describe(u))
             if u.forge < ledger.forge_cap():
@@ -305,6 +353,9 @@ func refresh() -> void:
                     "　1 稀有矿" if ledger.rare_cost(u,true) else ""],"forge",Ledger.FORGE_TEXT[u.forge])
             else:
                 row("已达本阶段上限 +%d" % ledger.forge_cap(),"",describe(u))
+            var charge := ledger.patch_cost(unit_id)
+            if charge > 0:
+                row("应急修理　%d 金　耐久 +5" % charge,"patch","耐久 %d → %d　无需矿石，全军每期一次。" % [u.durability,u.durability+5])
             for key: String in ledger.branches(u):
                 var target := Gear.build(key,ledger.goods[key])
                 var why := Gear.reason(u,target)
@@ -376,19 +427,29 @@ func choose() -> void:
         "back":
             back()
             return
-        "collection","caravan":
+        "next_group":
+            cycle_people(1)
+            return
+        "ore":
+            note = "已购入普通矿 ×1。" if ledger.buy_ore() else "金币不足或本期已售罄。"
+        "patch":
+            note = "应急修理完成，耐久 +5。" if ledger.patch_weapon(unit_id) else "金币不足或本期已修理。"
+        "collection","caravan","featured":
             release()
-            collection.open(ledger,unit_id,r.key=="caravan")
+            collection.open(ledger,unit_id,r.key!="collection")
+            if r.key == "featured":
+                collection.selected = collection.entries().find(r.arg)
+                collection.queue_redraw()
             return
         "use_supply":
             note = "已使用补给。" if Gear.use(ledger.members[unit_id],r.arg) else "当前无需补给。"
-        "save","skills","careers","bonds","missions","hearing","visitors","personal","go","quit":
+        "deploy_preview","save","skills","careers","bonds","missions","hearing","visitors","personal","go","quit":
             if r.key == "go" and ledger.cleared >= last_playable:
                 return
             release()
             command.emit({"go":"depart","quit":"menu"}.get(r.key,r.key),unit_id)
             return
-        "unit","service","partner":
+        "talk","unit","service","partner":
             unit_id = r.arg
             activity = page
             enter(r.key)
@@ -436,6 +497,11 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
+    if page == "grounds" and is_visible_in_tree() and not collection.visible:
+        var prev := int(elapsed*6)
+        elapsed += delta
+        if prev != int(elapsed*6):
+            queue_redraw()
     if not is_visible_in_tree() or held == "":
         return
     delay -= delta
@@ -445,7 +511,17 @@ func _process(delta: float) -> void:
 
 
 func step(op: String) -> void:
-    selected = posmod(selected + (-1 if op in ["left","up"] else 1), rows.size())
+    if page == "grounds" and op in ["up","down"] and not _touch_footer():
+        var count := mini(8+grounds.people.size()-grounds.group*4,12)
+        var column := selected%4
+        if selected >= count:
+            selected = column
+        elif op == "up":
+            selected = selected-4 if selected>=4 else (column+8 if column+8<count else column+4)
+        else:
+            selected = selected+4 if selected+4<count else column
+    else:
+        selected = posmod(selected + (-1 if op in ["left","up"] else 1), rows.size())
     note = ""
     first_row = clampi(first_row,maxi(0,selected-VISIBLE_ROWS+1),selected)
     queue_redraw()
@@ -469,6 +545,30 @@ func _touch_slot(i: int) -> Rect2:
     return Rect2(866+i*127,650,120,50)
 
 
+func toggle() -> void:
+    release()
+    note = ""
+    if page == "grounds":
+        back()
+    elif page == "home":
+        enter("grounds")
+
+
+func cycle_people(direction: int) -> void:
+    grounds.group = posmod(grounds.group+direction,grounds.pages())
+    selected = 8
+    refresh()
+
+
+func location(i: int) -> Rect2:
+    match rows[i].key:
+        "back": return SWITCH
+        "deploy_preview": return PREVIEW
+        "next_group": return NEXT
+    var line := i >> 2
+    return Rect2(64+300*(i%4),[143,334,474][line],252,[190,139,153][line])
+
+
 func _input(event: InputEvent) -> void:
     if collection.visible or not is_visible_in_tree() or rows.is_empty():
         return
@@ -485,6 +585,23 @@ func _input(event: InputEvent) -> void:
             return
         if not event is InputEventMouseMotion and not (click and event.button_index == MOUSE_BUTTON_LEFT):
             return
+        if page in ["home","grounds"]:
+            if click and SWITCH.has_point(pos):
+                toggle()
+                return
+            if click and PREVIEW.has_point(pos) and ledger.cleared < mini(last_playable,19):
+                release()
+                command.emit("deploy_preview",unit_id)
+                return
+            if page == "grounds":
+                for i in rows.size():
+                    if location(i).has_point(pos):
+                        selected = i
+                        queue_redraw()
+                        if click:
+                            choose()
+                        return
+                return
         if click and _touch_footer():
             for i in 3:
                 if _touch_slot(i).has_point(pos):
@@ -532,7 +649,11 @@ func _input(event: InputEvent) -> void:
         return
     held = op if Nav.DIR.has(op) else ""
     delay = 0.32
-    if held != "":
+    if page in ["home","grounds"] and op in ["panel","threat"]:
+        toggle()
+    elif page == "grounds" and op in ["prev","next"] and grounds.pages() > 1:
+        cycle_people(-1 if op == "prev" else 1)
+    elif held != "":
         step(op)
     elif op == "accept":
         choose()
@@ -565,15 +686,32 @@ func _draw() -> void:
     label("整备点 %d / %d　 金币 %d　 普通矿 %d　 稀有矿 %d" % [c.ap,ledger.ap_limit(),c.gold,c.ore,c.rare],565,48,21,GOLD,679,HORIZONTAL_ALIGNMENT_RIGHT)
     var title: String = NAMES.get(page,"武器工坊")
     label(title,36,118,27,PALE,264)
+    if page in ["home","grounds"]:
+        var scene := page == "grounds"
+        toolbar(SWITCH,("传统列表" if scene else "漫步营地")+"   Tab / Y",scene and current.key == "back")
+        if ledger.cleared < mini(last_playable,19):
+            toolbar(PREVIEW,"战前部署",current.key == "deploy_preview")
+        if scene:
+            draw_camp()
+            return
     var info := "当代军团　%d 人" % c.order.size()
     if page in ["unit","service","partner","gear","pack","weapons","reserve","wear","mount"]:
         var u: Dictionary = ledger.members[unit_id]
         info = "%s　Lv.%d　生命 %d/%d　%s +%d" % [u.name,u.level,u.hp,u.max_hp,u.weapon,u.forge]
-    label(info,285,116,19,SEA,551,HORIZONTAL_ALIGNMENT_RIGHT)
+    if page != "home":
+        label(info,285,116,19,SEA,551,HORIZONTAL_ALIGNMENT_RIGHT)
     label("选 择",865,116,20,GOLD,132)
     label("%02d  /  %02d" % [selected+1,rows.size()],1098,116,18,SOFT,144,HORIZONTAL_ALIGNMENT_RIGHT)
     panel(Rect2(33,133,806,482),INK,BORDER)
-    draw_texture_rect(atlas,Rect2(36,136,800,476),false)
+    if page == "talk" and grounds.topics.has(unit_id):
+        draw_texture_rect_region(grounds.texture,Rect2(36,136,800,376),Rect2(22,0,200,94))
+        draw_rect(Rect2(36,136,800,376),Color("#14152760"))
+        var mood: String = {"伤势":"tense","支援":"smile","武器":"resolve"}.get(grounds.topics[unit_id][0],"neutral")
+        var portrait := Portraits.portrait(unit_id,mood)
+        if portrait:
+            draw_texture_rect(portrait,Rect2(292,174,288,336),false)
+    else:
+        draw_texture_rect(atlas,Rect2(36,136,800,476),false)
     if rows.size() > VISIBLE_ROWS:
         var height := 480.0 / rows.size()
         draw_rect(Rect2(1252,136,4,480),INK)
@@ -602,6 +740,9 @@ func _draw() -> void:
                 lines[0] = "移动 %d　体格 %d　总重 %d　防御 %d　魔防 %d" % [member.mov,member.con,member.wt,member.def,member.res]
                 lines[1] = "　·　".join(Gear.SLOTS.map(func(slot: String) -> String:
                     return ledger.goods[member[slot]][0] if member[slot] != "" else {"armor":"无防具","accessory":"无饰品","mount":"基础坐骑" if member.mounted or member.flying else "步行"}[slot]))
+        elif page == "talk" and grounds.topics.has(unit_id):
+            lines.append(ledger.members[unit_id].name+"　·　"+grounds.topics[unit_id][0])
+            lines.append(grounds.topics[unit_id][1])
         elif page in ["arms","stable","armors","supplies","shop","goods"]:
             lines.append(current.label)
             lines.append(current.hint)
@@ -637,3 +778,31 @@ func _draw() -> void:
     else:
         Prompts.footer(self,font,[["up","上一项"],["down","下一项"]],Vector2(1060,660),360.0)
         Prompts.footer(self,font,[["accept","确认"],["back","返回"]],Vector2(1060,695),360.0)
+
+
+func toolbar(rect: Rect2,text: String,active: bool) -> void:
+    panel(rect,Color("#244657") if active else INK,GOLD if active else BORDER)
+    label(text,int(rect.position.x),int(rect.position.y)+31,19,GOLD if active else PALE,int(rect.size.x),HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func draw_camp() -> void:
+    panel(Rect2(37,133,1206,498),INK,BORDER)
+    grounds.draw_scene(self,ledger,int(elapsed*6))
+    if grounds.pages()>1:
+        toolbar(NEXT,"换一组同伴   %d / %d    Q / 空格 · LB / RB" % [grounds.group+1,grounds.pages()],rows[selected].key=="next_group")
+    for i in mini(8+grounds.people.size()-grounds.group*4,12):
+        var rect := location(i)
+        var active := i == selected
+        var width := 190 if i>=8 or rows[i].key=="depart" else 106
+        var tag := Rect2(rect.get_center().x-width*0.5,rect.end.y-36,width,33)
+        if i in [4,5,6,7]:
+            tag.position.x += 70
+        if active:
+            draw_rect(rect,GOLD,false,3)
+        panel(tag,Color("#225055") if active else Color("#101a2dea"),GOLD if active else BORDER)
+        var title: String = rows[i].label
+        if rows[i].key=="":
+            title += " · 未开"
+        label(title,int(tag.position.x)+3,int(tag.position.y)+23,18,GOLD if active else (SOFT if rows[i].key=="" else PALE),width-6,HORIZONTAL_ALIGNMENT_CENTER)
+    label(rows[selected].hint,40,677,21,PALE,790)
+    Prompts.footer(self,font,[["accept","互动"],["back","列表"]],Vector2(1050,675),370.0)

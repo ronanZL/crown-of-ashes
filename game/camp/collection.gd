@@ -265,6 +265,8 @@ func _details(key: String) -> void:
         source += "　·　铁%s +3 可改锻" % Catalog.KINDS[kind]
     if Catalog.requirement(key)>0:
         source += "　·　收藏 %d 种" % Catalog.requirement(key)
+    if key == ledger.featured:
+        source += "　·　本期减 100 金"
     _text(source,689,282,533,19,GOLD)
     var supply := "常备" if stock<0 else "本期剩余 %d" % stock
     if ledger.locked(key)!="":

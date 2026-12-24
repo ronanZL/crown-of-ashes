@@ -15,6 +15,9 @@ const REGIONS := ["王都","边村","断桥","北境","灰旗要塞","修道院"
     "雪地要塞","白榆旧城","黑翼峡谷","边境使团","王都档案馆","翡翠古森林","古代圣塔","议会厅","远征前线","最后防线","终战"]
 const INCOME := [0,1200,1200,0,1200,1800,1800,0,1800,1800,0,2500,2500,2500,2500,0,0,3200,3200,0]
 const FORGE_COST := [150,300,500,800,1200]
+const ORE_PRICE := 500
+const FIELD_REPAIR := 5
+var featured := ""
 const FORGE_TEXT := ["威力 +1","命中 +5，耐久与上限 +5","威力 +1，重量 -1","威力 +1，斧重量 -1","威力 +1，命中与暴击 +5，耐久与上限 +5"]
 var goods := Catalog.items()
 # M2 独立运行时成长表还没有这些成员。合入正式名册后优先使用 Growth。
@@ -78,6 +81,12 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
     if index == 3:
         recruit(31)
     record_collection()
+    # 同周期的相邻章节共享特卖，不随收藏增长或买卖重抽。
+    var offers: Array[String] = []
+    for key: String in goods:
+        if Catalog.requirement(key) > 0 and goods[key][2] <= camp.cycle:
+            offers.append(key)
+    featured = "" if offers.is_empty() else offers[camp.cycle % offers.size()]
 
 
 func title(index: int) -> String:
@@ -211,7 +220,37 @@ func available(key: String) -> int:
 
 func price(key: String) -> int:
     var value: int = goods[key][1]
+    if key == featured:
+        value -= 100
     return ceili(value*0.95) if 16 in camp.order else value
+
+
+func buy_ore() -> bool:
+    if cleared < 4 or camp.stock.has("@ore") or camp.gold < ORE_PRICE:
+        return false
+    camp.gold -= ORE_PRICE
+    camp.ore += 1
+    camp.stock["@ore"] = 1
+    return true
+
+
+func patch_cost(id: int) -> int:
+    if cleared < 4 or id not in camp.order or camp.stock.has("@patch"):
+        return 0
+    var u: Dictionary = members[id]
+    if cost(u,false) <= 0 or u.max_durability - u.durability < FIELD_REPAIR:
+        return 0
+    return ceili(u.price * (0.45 if 16 in camp.order else 0.5) * FIELD_REPAIR / u.max_durability)
+
+
+func patch_weapon(id: int) -> bool:
+    var charge := patch_cost(id)
+    if charge <= 0 or camp.gold < charge:
+        return false
+    camp.gold -= charge
+    members[id].durability += FIELD_REPAIR
+    camp.stock["@patch"] = 1
+    return true
 
 
 func trade(key: String, buy: bool) -> bool:
