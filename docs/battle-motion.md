@@ -1,6 +1,70 @@
-# 交锋动作与节奏
+# 战场操作与战斗动画交接记录
 
 [战斗规则](battle.md) · [武器](equipment.md) · [时序](../game/battle/duel/rhythm.gd) · [角色动作](../game/battle/duel/puppet.gd)
+
+## 2026-12-25 开发进度
+
+日常开发分支为 `zhaoray/dev`。本轮从 M16 基线 `04b0d78` 继续开发，尚未合入 `main`。换机后建议先在演武场看剑、斧、弓，再进入白榆河试炼看反击与追击。
+
+| 代码提交 | 已完成 | 主要入口 |
+| --- | --- | --- |
+| `2d6cb3b` | 精简移动后指令，移除详情、撤销移动及多余的取消按钮。没有可交互目标时默认待机。武器列表在原菜单右侧展开，优先选中当前装备，确认攻击才换装。强化目标框，预测页在武器旁标出前后两把的名称，确认攻击移至右下。 | [战场指令](../game/campaign/orders.gd)、[战场界面](../game/ui/field_hud.gd)、[目标框](../game/battle/map/m13/overlay.gd) |
+| `2d6cb3b` | 缩小交战角色。菜单内按 B、Esc 或右键逐层返回。交战中点按 A、B 不跳过，长按 A / Enter 加速，松开恢复，Start / Tab 跳过。 | [输入](../game/ui/navigation.gd)、[操作回归](../tests/integration/battle_input.gd) |
+| `d0205d0` | 重做八类武器动作、步兵落脚和近身交锋。暴击使用头像或头肩特写与专属动作，去掉暴击台词和文字标识。整轮结束后叠回地图，取消逐击倒走。 | [交锋编排](../game/battle/duel/duel.gd)、[职业姿态](../game/battle/duel/stance.gd) |
+
+**继续开发时保留的约束**　动画只读取已结算的事件。敌方无法反击且我方有第二击时，才演成连击。预测、攻击次数、命中、伤害和耐久仍由规则层决定。保留长按加速、跳过、减少晃动和地图演出选项。
+
+## 换机启动
+
+新电脑准备 Git、Git LFS、Python 3.11 以上和 curl.exe。在 PowerShell 中执行以下命令。已有仓库时，在工作区干净的前提下用后面的更新命令代替克隆。
+
+```powershell
+git clone --branch zhaoray/dev https://github.com/ronanZL/crown-of-ashes.git
+Set-Location crown-of-ashes
+```
+
+已有仓库时在该仓库目录执行以下命令。
+
+```powershell
+git status -sb
+git fetch origin
+git switch zhaoray/dev
+git pull --ff-only origin zhaoray/dev
+```
+
+在仓库根目录检查最近提交，确认包含上表两个提交及本次文档更新。以下命令只准备运行游戏需要的 Godot Standard 4.8，首次启动会导入资源。
+
+```powershell
+git log -3 --oneline
+python --version
+python tools/setup.py godot
+.\启动游戏.bat
+```
+
+工具目录默认是 `D:\develop\game-tools`。没有 D 盘时，在安装和启动前为同一个 PowerShell 窗口设置 `$env:COA_TOOLS = "$HOME\game-tools"`。双击 BAT 时需确保它也能读取相同的环境变量。完整工具、导出模板和测试环境见[Windows 开发环境](development.md)。录像、截图、引擎和本机存档不随 Git 同步。
+
+## 待优化项与验收建议
+
+以下按建议顺序排列，动画观感仍待实机试玩确认。优先在常速下验证，再看加速和减少晃动模式。
+
+| 优先级 | 下一步 | 怎么验收 |
+| --- | --- | --- |
+| 高 | 先为剑、斧、弓制作专属的蓄力、出手和命中关键姿势，调整肩、腰、膝的联动。现有分肢骨架仍有局限。 | 剑尖轨迹清楚，斧头蓄力与下劈有速度差，弓手前手稳定，后手拉至脸侧。普通攻击与暴击仅看姿势也能区分。 |
+| 高 | 复核近战落脚、受击转反击和连续攻击，尤其是不同武器距离、左右换边和闪避后的动作。 | 逐帧检查支撑脚没有沿地面滑动，武器接触与命中闪光同帧。连击中间不回待机，反击无需退回起点。击杀后没有额外出手。 |
+| 中 | 骑乘单位目前沿用八帧图集。按实际位移校准坐骑步频、收步与骑手重心，检查骑枪对步兵的接触高度。 | 慢放观察着地马蹄、枪尖与受击位置。坐骑停下后，骑手不会突然上下跳动。 |
+| 中 | 复核拳套换手、法术、杖及龙息的起点和收势，检查暴击特写在不同角色上的裁切。 | 在试炼或战役中补看演武场未列出的武器。检查无立绘敌兵、骑乘角色、格挡和协攻。特写不挡血条，特效与手掌、杖端或口部对齐。 |
+| 发版前 | 补做实体手柄、Android 触控及双屏验收，再按发布流程验证旧档和导出包。 | 武器列表不遮挡原菜单，目标框与预测对象一致，逐层返回不换装。加速、松开和跳过均只结算一次。 |
+
+## 已验证范围
+
+截至 `d0205d0`，Windows 上分批运行的 116 组 GDScript 用例经修复复测均通过，Godot 无界面和 Windows 图形窗口的 `--smoke` 均输出 `COA_SMOKE_OK`。本轮未重新导出安装包。下面两条命令可单独复查输入与动画，期望分别输出 `BATTLE_INPUT_OK`、`M16_DUEL_OK`，退出码为 0 且无 `ERROR`。
+
+```powershell
+$toolsDir = if ($env:COA_TOOLS) { $env:COA_TOOLS } else { 'D:\develop\game-tools' }
+$godot = Join-Path $toolsDir 'godot-4.8\Godot_v4.8-stable_win64_console.exe'
+& $godot --headless --path game --fixed-fps 60 --script ../tests/integration/battle_input.gd
+& $godot --headless --path game --fixed-fps 60 --script ../tests/m16_duel/check.gd
+```
 
 ## 参考片段与观察
 

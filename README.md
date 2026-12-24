@@ -6,12 +6,14 @@
 
 下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
 
+在 `zhaoray/dev` 继续开发时，先看[战场操作与战斗动画交接记录](docs/battle-motion.md)，其中包含换机启动步骤、已验证范围和待优化项。
+
 - [Windows x64 解压包](builds/CrownOfAshes-M16-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
 - [Android 调试包](builds/CrownOfAshes-M16-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
 - [序章实战录像](builds/CrownOfAshes-M16-preview.mp4) · [移动路径](builds/CrownOfAshes-M16-route.png) · [预测详情](builds/CrownOfAshes-M16-detail.png) · [像素营地](builds/CrownOfAshes-M16-camp.png) · [战前部署](builds/CrownOfAshes-M16-deploy.png) · [下屏战报](builds/CrownOfAshes-M16-lower-log.png)
 
-**首次体验建议**　用普通速度按「继续」读完序章对白，观看王宫会合。选罗兰走到西侧先锋旁，预览攻击时按 X 查看顺序，按 LB / RB 比较武器。交战后按 Start 打开「战场记录」，可定位或按行动回溯。第一章结束后，在整备按手柄 Y 或键盘 Tab 漫步营地，点「战前部署」安排下一战。设置里的敌军默认经典，可选战术模式。
+**首次体验建议**　用普通速度按「继续」读完序章对白，观看王宫会合。选罗兰走到西侧先锋旁，预览攻击时直接查看出手顺序，按 LB / RB 比较武器。交战后按 Start 打开「战场记录」，可定位或按行动回溯。第一章结束后，在整备按手柄 Y 或键盘 Tab 漫步营地，点「战前部署」安排下一战。设置里的敌军默认经典，可选战术模式。
 
 默认整屏显示战场。手柄 A 确认、B 返回、X 查看详情、Y 切换威胁，Start 打开菜单或指令，Select 查看全图。主菜单「设置 → 双屏设置」可启用独立副屏。「上下分区模拟」单独开启。
 
