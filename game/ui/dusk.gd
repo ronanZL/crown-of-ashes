@@ -125,7 +125,7 @@ func castle() -> void:
             rect(x,189,1,4,Color("422843"))
     tower(439,210,11,24,16)
 
-func water() -> void:
+func water(menu: bool) -> void:
     for y in range(213,360):
         for x in 640:
             var sample_x := clampi(x+roll(-4,4),0,639)
@@ -155,17 +155,19 @@ func water() -> void:
         rect(x,y,1,360-y,Color("090f20"))
         if x>580 and x%12==0:
             pine(x,y,roll(100,194),Color("090f20"))
+    if not menu:
+        return
     for x in 330:
         var opacity := 0.8*(1.0-smoothstep(166,330,x))
         for y in 360:
             pic.set_pixel(x,y,pic.get_pixel(x,y).lerp(Color("091326"),opacity))
 
-func render() -> Texture2D:
+func render(menu := true) -> Texture2D:
     rng.seed = 51838
     sky()
     ridge(0,Color("bb6170"))
     ridge(1,Color("824969"))
     ridge(2,Color("553761"))
     castle()
-    water()
+    water(menu)
     return ImageTexture.create_from_image(pic)

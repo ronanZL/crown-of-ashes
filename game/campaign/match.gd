@@ -2,6 +2,7 @@ extends Node
 
 const Trial = preload("res://core/contracts/trial.gd")
 const AI = preload("res://ai/tactics.gd")
+const Duel = preload("res://battle/duel/duel.gd")
 const NONE := Vector2i(-1, -1)
 
 var board_script: Script
@@ -23,6 +24,9 @@ var danger: Array = []
 var origin := NONE
 var hover_cell := NONE
 var fast := false
+var cinematic := true
+var duel := Duel.new()
+var hidden_ids: Array = []
 var threat := false
 var instant := false
 var message := ""
@@ -44,6 +48,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     hud = interface.new()
     add_child(hud)
     hud.connect("action", request)
+    add_child(duel)
     refresh()
 
 
@@ -58,6 +63,7 @@ func refresh() -> void:
     var view := {
         "mode": mode, "units": army, "rows": Trial.ROWS, "team": team, "turn": turn,
         "confirmation": confirmation,
+        "cinematic": cinematic, "hidden_ids": hidden_ids,
         "selected": selected, "target": target, "preview": preview, "moves": moves,
         "hover": at(hover_cell), "hover_cell": hover_cell, "attacks": attacks,
         "danger": danger if threat and team == 0 and mode != "busy" else [],
@@ -115,7 +121,7 @@ func select(u: Dictionary) -> void:
     origin = u.pos
     moves = board_script.reachable(u, army, Trial.ROWS)
     attacks = AI.range_cells(u, Trial.ROWS)
-    message = "%s  ·  右键或 Esc 取消选择" % u.name
+    message = "%s  ·  右键 / Esc / B 取消选择" % u.name
     refresh()
 
 
@@ -133,7 +139,7 @@ func press(cell: Vector2i) -> void:
             mode = "preview"
             target = unit
             path = []
-            message = "右键或 Esc 返回上一步。"
+            message = "右键 / Esc / B 返回上一步。"
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
@@ -146,7 +152,7 @@ func press(cell: Vector2i) -> void:
         mode = "moved"
         hover_cell = NONE
         attacks = AI.range_cells(selected, Trial.ROWS)
-        message = "右键或 Esc 可撤销移动。"
+        message = "右键 / Esc / B 可撤销移动。"
     elif not unit.is_empty() and unit.team == 1:
         hover_cell = cell
         message = "选择蓝方角色后接近敌军。" if selected.is_empty() else "敌军不在武器射程内。"
@@ -174,6 +180,8 @@ func request(key: String) -> void:
 func action(key: String) -> void:
     if key == "speed":
         fast = not fast
+    elif key == "cinematic":
+        cinematic = not cinematic
     elif key == "threat":
         threat = not threat
         danger = AI.threat(army, Trial.ROWS, board_script) if threat and not army.is_empty() else []
@@ -252,6 +260,14 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
 
 func fight(a: Dictionary, d: Dictionary) -> void:
     var events: Array = combat.resolve(a, d, Trial.ROWS, rng)
+    var staged := cinematic and not instant and not events.is_empty()
+    if staged:
+        hidden_ids = [a.id, d.id]
+        hover_cell = NONE
+        message = "%s 与 %s 交战" % [a.name, d.name]
+        refresh()
+        await duel.play(board, a, d, events, fast)
+        hidden_ids = []
     for event: Dictionary in events:
         var source: Dictionary = a if event.source == a.id else d
         var victim: Dictionary = d if event.target == d.id else a
@@ -260,10 +276,14 @@ func fight(a: Dictionary, d: Dictionary) -> void:
         if event.hit:
             result = ("暴击 " if event.crit else "") + "−%d" % event.damage
         message = "%s → %s  %s" % [source.name, victim.name, result]
+        if staged:
+            continue
         refresh()
         var seconds := 0.28 if fast else 0.72
         board.call("play_strike", event, 0.0 if instant else seconds)
         await delay(seconds)
+    if staged:
+        refresh()
 
 
 func ended() -> bool:

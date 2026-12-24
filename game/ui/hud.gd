@@ -33,6 +33,12 @@ var buttons: Dictionary = {}
 var active: Array[String] = []
 var settings := false
 var mode := ""
+var focused := ""
+var controls := ""
+
+func focus_action(key: String) -> void:
+    focused = key
+    queue_redraw()
 
 func _init() -> void:
     size = Vector2(1280,720)
@@ -98,9 +104,10 @@ func refresh(data: Dictionary) -> void:
         if not vista:
             vista = Dusk.new().render()
         if settings:
-            button("speed",speed,152,350,300,54)
-            button("threat",threat,152,416,300,54)
-            button("back","返　回",152,500,300,54,true)
+            button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,320,300,54)
+            button("speed",speed,152,384,300,54)
+            button("threat",threat,152,448,300,54)
+            button("back","返　回",152,518,300,54,true)
         else:
             button("start","开 始 游 戏",152,350,300,56,true)
             button("settings","设　置",152,420,300,54)
@@ -256,10 +263,17 @@ func forecast() -> void:
         label(["生命","伤害","命中","暴击"][j],1020,250+j*31,76,16,MUTED,CENTER)
 
 func _draw() -> void:
+    draw_page()
+    if focused in active:
+        var b: Button = buttons[focused]
+        draw_rect(b.get_rect().grow(4),BLUE,false,3)
+
+func draw_page() -> void:
     if mode.is_empty():
         return
     if mode=="menu":
         menu()
+        label("方向键 / 十字键    选择        Enter / A    确认        Esc / B    返回",654,661,560,17,IVORY,RIGHT)
         return
     frame(Rect2(23,27,828,666),GOLD)
     if view.get("confirmation","") != "":
@@ -288,13 +302,21 @@ func _draw() -> void:
     else:
         unit_info()
     box(882,391,352,1,EDGE)
-    label(HINT[mode],882,421,352,17,GOLD)
+    var hint: String = HINT[mode]
+    if controls != "" and mode != "busy":
+        hint = "A 确认    B 返回    Start 侧栏    X 待机" if controls == "pad" else "Enter 确认    Esc 返回    Tab 侧栏    X 待机"
+        if mode == "preview":
+            hint = "A 确认    B 返回" if controls == "pad" else "Enter 确认    Esc 返回"
+    label(hint,882,421,352,17,GOLD)
     var msg: String = view.message.strip_edges().replace("\n"," ")
     var px := 16
     while px>12 and regular.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>695:
         px -= 1
     draw_multiline_string(regular,Vector2(882,450),msg,HORIZONTAL_ALIGNMENT_LEFT,352,px,3,MUTED,TextServer.BREAK_GRAPHEME_BOUND)
     if mode=="idle":
-        label("蓝格  移动     /     红格  攻击",882,522,352,16,MUTED,CENTER)
+        var tip := "蓝格  移动     /     红格  攻击"
+        if controls != "":
+            tip = "LB / RB 切人    Y 威胁范围" if controls == "pad" else "空格 切人    T 威胁范围    E 结束回合"
+        label(tip,882,522,352,16,MUTED,CENTER)
     elif mode=="preview":
         label("预计生命按全部命中、无暴击计算",882,579,352,16,MUTED,CENTER)

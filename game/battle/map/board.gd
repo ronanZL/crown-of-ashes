@@ -162,7 +162,7 @@ func _leave() -> void:
 
 
 func _set_hover(cell: Vector2i) -> void:
-    if cell != _hover:
+    if cell != _hover or cell != _view.get("hover_cell", cell):
         _hover = cell
         cell_hovered.emit(cell)
 
@@ -242,7 +242,7 @@ func _draw_spent(canvas: Node2D) -> void:
     if not _art or _view.is_empty():
         return
     for unit: Dictionary in _view.units:
-        if unit.hp > 0 and _is_spent(unit):
+        if unit.hp > 0 and _is_spent(unit) and unit.id not in _view.get("hidden_ids", []):
             _art.draw_unit(canvas, unit, _center(unit.pos), "idle", 0.0)
 
 
@@ -253,6 +253,8 @@ func _draw() -> void:
     var target: Dictionary = {}
     var walking: Dictionary = {}
     for unit: Dictionary in _view.units:
+        if unit.id in _view.get("hidden_ids", []):
+            continue
         if unit.id == _strike.get("target", -1):
             target = unit # 扣血后仍需显示致命一击。
         elif unit.hp > 0:

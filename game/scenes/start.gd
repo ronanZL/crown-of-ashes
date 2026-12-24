@@ -6,6 +6,7 @@ const Combat = preload("res://core/combat/combat.gd")
 const Hud = preload("res://ui/hud.gd")
 const Match = preload("res://campaign/match.gd")
 const Art = preload("res://assets/pixel_art.gd")
+const Navigation = preload("res://ui/navigation.gd")
 
 var session := Match.new()
 
@@ -13,6 +14,7 @@ var session := Match.new()
 func _ready() -> void:
     add_child(session)
     session.setup(Board, Combat, Hud, Art.new())
+    session.add_child(Navigation.new())
     var font := SystemFont.new()
     font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Noto Sans CJK SC"])
     if "--smoke" not in OS.get_cmdline_user_args():

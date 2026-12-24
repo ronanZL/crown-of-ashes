@@ -92,12 +92,27 @@ func run() -> void:
     tap(Vector2i(5, 3))
     tap(Vector2i(6, 3))
     game.instant = false
+    var reference := RandomNumberGenerator.new()
+    reference.seed = 47
+    var expected := game.army.duplicate(true)
+    var hits: Array = game.combat.resolve(expected[2], expected[3], Trial.ROWS, reference)
+    for hit: Dictionary in hits:
+        var victim: Dictionary = expected[2] if hit.target == 3 else expected[3]
+        victim.hp -= hit.damage
+    expected[2].acted = true
     button("attack")
     check(game.mode == "busy", "animated attack")
     tap(Vector2i(2, 5))
     check(game.selected.id == 3, "input locked during combat")
+    check(game.duel.visible and game.hidden_ids == [3,101], "handoff to close-up")
+    var captured := false
     while game.mode == "busy":
+        if not captured and game.duel.elapsed > 1.19:
+            captured = true
+            await capture("duel")
         await process_frame
+    check(not game.duel.visible and game.hidden_ids.is_empty(), "return to map")
+    check(game.army == expected and game.rng.state == reference.state, "full playback matches rules")
     game.instant = true
     check(game.army[2].acted and game.army[3].hp < 18, "attack applied")
     tap(Vector2i(1, 7))
