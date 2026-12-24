@@ -63,8 +63,8 @@ func _dispatch(packet: PackedInt32Array) -> void:
         var token := packet[offset]
         var action := packet[offset+1]
         var point := Vector2(packet[offset+3],packet[offset+4])
-        # 首次按下证明副屏可触控。仅主屏切换角色，沿用该次触摸的副屏坐标。
-        if token == _before_touch and _display.generation == _after_touch:
+        # 首次按下证明副屏可触控。旧帧只允许续接触摸，不能再次按下。
+        if action != 0 and token == _before_touch and _display.generation == _after_touch:
             token = _after_touch
         elif token != _display.generation:
             continue
@@ -80,6 +80,9 @@ func _dispatch(packet: PackedInt32Array) -> void:
             options.merge({"external":SIZE,"secondary_touch":true},true)
             _display.configure(options)
             _after_touch = _display.generation
+            # 交换时首触后副屏已从面板变成地图，不能用旧画面的坐标选格。
+            if _display.swapped:
+                continue
             token = _after_touch
         var index := POINTER_BASE + packet[offset+2]
         if action == 2:

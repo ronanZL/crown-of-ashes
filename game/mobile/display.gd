@@ -23,6 +23,7 @@ var detail := 1
 var _span := 0.0
 var bindings: Dictionary = {}
 var _options: Dictionary = {}
+var _snapshot_size := Vector2.ZERO
 var _contacts: Dictionary = {}
 var _held: Dictionary = {}
 var _origin := Vector2.ZERO
@@ -70,6 +71,7 @@ func secondary_texture() -> Texture2D:
 
 func configure(options: Dictionary = {}) -> void:
     _options = options.duplicate()
+    _snapshot_size = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
     _layout()
 
 
@@ -94,19 +96,30 @@ func _touchable(face: Surface) -> bool:
     return _options.get("primary_touch",true)
 
 
+# 在下一份硬件快照到达前，沿用配置时的安全边距与折痕比例。
+func _screen_rect(rect: Rect2, size: Vector2) -> Rect2:
+    var base := _snapshot_size
+    if base.x <= 0 or base.y <= 0 or base == size:
+        return rect
+    if (base.x > base.y) != (size.x > size.y):
+        rect = Rect2(Vector2(base.y-rect.end.y,rect.position.x),Vector2(rect.size.y,rect.size.x))
+        base = Vector2(base.y,base.x)
+    return Rect2(rect.position*size/base,rect.size*size/base)
+
+
 func _layout() -> void:
     if game == null:
         return
     interrupt()
     generation += 1
     var bounds := get_viewport().get_visible_rect()
-    var safe: Rect2 = _options.get("safe",bounds)
+    var safe := _screen_rect(_options.safe,bounds.size) if _options.has("safe") else bounds
     if OS.has_feature("android") and not _options.has("safe"):
         safe = get_viewport().get_screen_transform().affine_inverse()*Rect2(DisplayServer.get_display_safe_area())
     safe = safe.intersection(bounds)
     if not safe.has_area():
         safe = bounds
-    var hinge: Rect2 = _options.get("hinge",Rect2())
+    var hinge := _screen_rect(_options.get("hinge",Rect2()),bounds.size)
     if stack:
         hinge = Rect2(safe.position.x,safe.get_center().y-10,safe.size.x,20)
     var pixels: Vector2i = _options.get("external",Vector2i.ZERO)
@@ -121,10 +134,12 @@ func _layout() -> void:
         safe.size[axis] = maxf(0,hinge.position[axis]-safe.position[axis])
         other.position[axis] = hinge.end[axis]
         other.size[axis] = maxf(0,end[axis]-other.position[axis])
-        if horizontal and safe.has_area() and other.has_area():
+        if safe.has_area() and other.has_area():
             layout = "fold"
-        elif other.get_area() > safe.get_area() and _options.get("secondary_touch",true):
+        elif other.has_area():
             safe = other
+        elif not safe.has_area():
+            safe = bounds
     if external:
         layout = "external"
         output.size = pixels
@@ -137,9 +152,8 @@ func _layout() -> void:
     if secondary.get_parent() != host:
         secondary.reparent(host,false)
     var both := layout != "single" and _touchable(primary) and _touchable(secondary)
-    var reverse := swapped if both else not _touchable(primary)
-    primary.place(safe,("panel" if reverse else "map") if both else "all")
-    var lower := "map" if swapped and allow_touch else "panel"
+    primary.place(safe,("panel" if swapped else "map") if both else "all")
+    var lower := "map" if swapped and both else "panel"
     if not _touchable(primary):
         lower = "all"
     secondary.place(other if layout != "single" else Rect2(),lower)
@@ -152,12 +166,14 @@ func _layout() -> void:
 
 func _state() -> String:
     return str([game.mode,game.confirmation,game.turn,game.team,game.duel.visible,
-        game.hud.settings,game.hud.gallery,game.hud.active,game.campaign.serial,game.hub.page,game.hub.first_row])
+        game.hud.view.get("forecast_detail",true),game.hud.settings,game.hud.gallery,game.hud.active,game.campaign.serial,game.hub.page,game.hub.first_row])
 
 
 func _compose() -> void:
     var state := _state()
     if state != _stamp:
+        if _gesture == "@rush" and not _contacts.is_empty():
+            _rush(false)
         _contacts.clear()
         _stamp = state
     primary.compose()
@@ -205,6 +221,7 @@ func _notification(what: int) -> void:
             interrupt()
         NOTIFICATION_APPLICATION_RESUMED:
             _resumed = true
+            _layout()
         NOTIFICATION_WM_GO_BACK_REQUEST:
             if overlay and overlay.visible:
                 overlay.call("back")
@@ -213,7 +230,7 @@ func _notification(what: int) -> void:
 
 
 func _back() -> void:
-    _contacts.clear()
+    interrupt()
     var now := Time.get_ticks_msec()
     if now-_last_back > 180:
         _last_back = now
@@ -266,10 +283,13 @@ func _input(event: InputEvent) -> void:
         if event.pressed:
             if _held.has(id) or event.is_echo():
                 return
+            if _gesture == "@rush" and not _contacts.is_empty():
+                _rush(false)
             _held[id] = true
             _contacts.clear()
         else:
-            _held.erase(id)
+            if not _held.erase(id):
+                return
         if event is InputEventKey and code == KEY_ESCAPE:
             if event.pressed:
                 _back()
@@ -279,8 +299,10 @@ func _input(event: InputEvent) -> void:
             mapped.button_index = bindings[code]
             event = mapped
     elif event is InputEventJoypadMotion:
-        if absf(event.axis_value) >= 0.6:
-            _contacts.clear()
+        if not _contacts.is_empty() and absf(event.axis_value) < 0.6:
+            return
+        if absf(event.axis_value) >= 0.6 and not _contacts.is_empty():
+            interrupt()
     else:
         return
     scene.push_input(event,true)
@@ -300,6 +322,10 @@ func touch(event: InputEvent, external: bool = false, mouse_input := false) -> v
     _compose()
     var pos: Vector2 = event.position
     var id: int = event.index
+    if event is InputEventScreenTouch and event.canceled:
+        if _contacts.has(id):
+            interrupt()
+        return
     if event is InputEventScreenTouch and event.pressed:
         var face := primary
         if external or (secondary.visible and layout == "fold" and secondary.region.has_point(pos)):
@@ -319,6 +345,7 @@ func touch(event: InputEvent, external: bool = false, mouse_input := false) -> v
             _gesture = face.target(point)
             _dragged = false
             _started = Time.get_ticks_msec()
+            _held.clear()
             if nav:
                 nav.release()
                 nav.active = false
@@ -334,13 +361,17 @@ func touch(event: InputEvent, external: bool = false, mouse_input := false) -> v
                 return
             _span = point.distance_to(_contacts.values()[0])
         _contacts[id] = point
+        if _gesture == "@rush":
+            _rush(true)
         return
     if not _contacts.has(id) or external != (_face == secondary and layout == "external"):
         return
-    if event is InputEventScreenTouch and event.canceled:
-        _contacts.clear()
-        return
     var p := _face.local_point(pos)
+    if _gesture == "@rush":
+        if event is InputEventScreenTouch or _face.target(p) != "@rush":
+            _contacts.clear()
+            _rush(false)
+        return
     var old: Vector2 = _contacts[id]
     _contacts[id] = p
     if event is InputEventScreenDrag:
@@ -367,6 +398,13 @@ func touch(event: InputEvent, external: bool = false, mouse_input := false) -> v
     else:
         _activate(_gesture,p)
     _compose()
+
+
+func _rush(down: bool) -> void:
+    var event := InputEventKey.new()
+    event.keycode = KEY_SPACE
+    event.pressed = down
+    scene.push_input(event,true)
 
 
 func _threshold() -> float:

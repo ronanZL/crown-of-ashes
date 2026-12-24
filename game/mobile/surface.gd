@@ -2,6 +2,7 @@ extends Node2D
 
 # 每块屏以同一组逻辑坐标绘制、命中。只采样原场景，不复制战局。
 const FULL := Rect2(0,0,1280,720)
+const Forecast = preload("res://intel/forecast.gd")
 const Movement = preload("res://core/contracts/movement.gd")
 const Portraits = preload("res://assets/portraits/atlas.gd")
 const RED := Color("ff9485")
@@ -12,6 +13,10 @@ const BLUE := Color("7edfff")
 const IVORY := Color("fff1d3")
 
 var game: Node
+var bold: Font:
+    get: return game.hud.bold
+var regular: Font:
+    get: return game.hud.regular
 var source: Texture2D
 var role := "all"
 var region := Rect2()
@@ -21,6 +26,7 @@ var page := Rect2()
 var buttons: Dictionary = {}
 var captions: Dictionary = {}
 var vertical_forecast := false
+var stacked_forecast := false
 var heading := ""
 var note := ""
 
@@ -51,19 +57,38 @@ func compose() -> void:
     page = FULL if role != "panel" else Rect2()
     map_box = Rect2()
     queue_redraw()
-    var portrait: bool = role=="all" and available.size.y>=available.size.x*1.24 and game.mode=="preview" and game.hud.visible and game.hud.floating.cards.has("forecast")
-    if portrait!=vertical_forecast or portrait:
-        vertical_forecast = portrait
-        if portrait:
-            region = fit(Vector2(560,820),available)
-            position = region.position
-            scale = region.size/Vector2(560,820)
-        else:
-            place(available,role)
+    var preview: bool = game.mode == "preview" and game.confirmation == "" and not game.duel.visible and game.hud.visible
+    var portrait: bool = preview and role == "all" and available.size.y >= available.size.x*1.24 and game.hud.floating.cards.has("forecast")
+    var stacked: bool = preview and role == "panel" and available.size.y >= available.size.x*0.8 and game.hud.view.get("forecast_detail",true)
+    if portrait or stacked:
+        var canvas := Vector2(560,820) if portrait else Vector2(560,490)
+        region = fit(canvas,available)
+        position = region.position
+        scale = region.size / canvas
+    elif vertical_forecast or stacked_forecast:
+        place(available,role)
+    vertical_forecast = portrait
+    stacked_forecast = stacked
+    if stacked_forecast:
+        var choices: Array = game.hud.active.duplicate()
+        choices.erase("attack")
+        choices.erase("cancel")
+        var span := 536.0/maxi(1,choices.size())
+        for i in choices.size():
+            var key: String = choices[i]
+            button(key,game.hud.buttons[key].text,Rect2(15+i*span,338,span-6,66))
+        button("cancel","取消",Rect2(15,412,175,68))
+        button("attack","确认攻击",Rect2(198,412,347,68))
+        return
     if vertical_forecast:
         page = Rect2()
         button("cancel","取消",Rect2(15,712,175,82))
         button("attack","确认攻击",Rect2(202,712,343,82))
+        var extra_y := 26
+        for key: String in game.hud.active:
+            if key not in ["cancel","attack","weapon_prev","weapon_next","assist"]:
+                button(key,game.hud.buttons[key].text,Rect2(340,extra_y,198,66))
+                extra_y += 74
         if "weapon_prev" in game.hud.active:
             button("weapon_prev","上一把",Rect2(15,624,165,74))
             button("weapon_next","下一把",Rect2(380,624,165,74))
@@ -74,6 +99,11 @@ func compose() -> void:
         if role != "map":
             button("@speed","快速播放" if game.duel.speed < 1.5 else "普通播放",Rect2(48,646,234,64))
             button("@skip","跳过本次交战",Rect2(978,646,254,64))
+        return
+    if game.mode == "busy" and game.team == 1 and game.confirmation == "":
+        heading = "%s    /    第 %d 回合    ·    敌方" % [game.hud.view.get("title",""),game.turn]
+        if role != "map":
+            button("@rush","加速中" if game.rushing else "按住加速",Rect2(916,592,322,94))
         return
     if role != "panel":
         if game.mode in BATTLE and game.confirmation == "":
@@ -101,6 +131,10 @@ func compose() -> void:
             note = v.slots.get(game.confirmation,"")
     elif game.mode in BATTLE:
         area = Rect2(648,112,600,538)
+        if game.mode == "idle" and game.hud.active.size() <= 2 and not v.get("recent",[]).is_empty():
+            area = Rect2(648,112,600,138)
+        if game.mode == "preview" and v.get("forecast_detail",true):
+            area = Rect2(896,112,356,538)
         heading += "    /    第 %d 回合    ·    %s" % [v.turn,"我方" if v.team == 0 else "敌方"]
         note = v.get("brief","")
         if v.chapter == 0:
@@ -123,17 +157,18 @@ func compose() -> void:
     elif game.mode == "skills":
         heading = v.skill_unit.name + "    /    战技与被动"
     var keys: Array = game.hud.active
-    var rows := maxi(1,ceili(keys.size()/2.0))
+    var columns := 1 if area.size.x < 400 else 2
+    var rows := maxi(1,ceili(float(keys.size())/columns))
     var h := minf(118,floorf(area.size.y/rows))
-    var w := area.size.x/2
+    var w := area.size.x/columns
     for i in keys.size():
         var key: String = keys[i]
         var label: String = game.hud.buttons[key].text
         if game.mode == "choice" and game.confirmation == "" and i < v.choices.size():
             label += "    "+v.choices[i].impact
-        var y := area.get_center().y-rows*h/2+floori(i/2.0)*h
+        var y := area.get_center().y-rows*h/2+floori(float(i)/columns)*h
         var width := area.size.x if i == keys.size()-1 and i%2 == 0 else w
-        button(key,label,Rect2(area.position.x+(i%2)*w,y,width-10,h-9))
+        button(key,label,Rect2(area.position.x+(i%columns)*w,y,width-10,h-9))
 
 
 func _camp() -> void:
@@ -192,9 +227,45 @@ func text_line(value: String, box: Rect2, px: int, color: Color) -> void:
     draw_string(font,Vector2(box.position.x,box.get_center().y+px*0.34),value,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,px,color)
 
 
+# 与主屏共用预测绘制器。下屏不能采样精简模式下已隐藏的主屏卡片。
+func label(value: String, x: int, y: int, w: int, px: int, color: Color = IVORY,
+        align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, heavy := false) -> void:
+    var font := bold if heavy else regular
+    while px > 12 and font.get_string_size(value,align,-1,px).x > w:
+        px -= 1
+    draw_string(font,Vector2(x,y),value,align,w,px,color)
+
+
+func _recent(area: Rect2, count: int) -> void:
+    var records: Array = game.hud.view.get("recent",[])
+    draw_rect(area,Color("172a40"))
+    text_line("最近行动",Rect2(area.position,Vector2(area.size.x,56)),26,GOLD)
+    if records.is_empty():
+        text_line("暂无行动记录",area.grow_individual(0,-52,0,0),24,IVORY)
+        return
+    var height := (area.size.y-60)/count
+    for i in mini(count,records.size()):
+        var entry: Dictionary = records[records.size()-1-i]
+        var tint := BLUE if entry.side == 0 else RED
+        var y := area.position.y+54+i*height
+        var x := area.position.x+14
+        var cell: Vector2i = entry.cell
+        var where := "(%d, %d)" % [cell.x+1,cell.y+1] if cell.x >= 0 and cell.y >= 0 else ""
+        draw_rect(Rect2(x,y,area.size.x-28,height-5),INK.lerp(tint,0.12 if i == 0 else 0.02))
+        draw_rect(Rect2(x,y,4,height-5),tint)
+        var who := "第%d回合  %s" % [entry.turn,"我方" if entry.side == 0 else "敌方"]
+        if area.size.x < 700:
+            text_line(who+"    "+where,Rect2(x+6,y,area.size.x-40,28),18,tint)
+            text_line(entry.text,Rect2(x+6,y+27,area.size.x-40,height-32),23,IVORY)
+            continue
+        text_line(who,Rect2(x+6,y,164,height-5),21,tint)
+        text_line(entry.text,Rect2(x+172,y,area.size.x-314,height-5),24,IVORY)
+        text_line(where,Rect2(area.end.x-124,y,104,height-5),20,tint)
+
+
 func combat_log() -> void:
     var duel: Node = game.duel
-    text_line("交 战 记 录",Rect2(0,146,1280,56),32,GOLD)
+    text_line("本次交战",Rect2(32,124,1216,52),28,GOLD)
     var resolved := 0
     var lines: Array[String] = []
     for i in duel.records.size():
@@ -214,12 +285,30 @@ func combat_log() -> void:
         text_line("%s    ·    %s      %d / %d" % [unit.name,unit.weapon,hp,unit.max_hp],Rect2(x,24,500,56),26,color)
         draw_rect(Rect2(x,90,500,12),Color("34475d"))
         draw_rect(Rect2(x,90,500.0*hp/unit.max_hp,12),color)
-    var first := maxi(0,lines.size()-5)
+    if lines.is_empty():
+        text_line("准备交战",Rect2(40,216,1200,64),28,IVORY)
+    var first := maxi(0,lines.size()-3)
     for i in range(first,lines.size()):
-        text_line(lines[i],Rect2(40,228+74*(i-first),1200,68),30,BLUE if i == lines.size()-1 else IVORY)
+        text_line(lines[i],Rect2(40,178+58*(i-first),1200,56),29,BLUE if i == lines.size()-1 else IVORY)
+    _recent(Rect2(32,366,1216,254),3)
 
 
 func _battle(v: Dictionary) -> void:
+    if game.mode == "busy" and game.team == 1:
+        _recent(Rect2(32,116,1216,448),6)
+        text_line(game.message,Rect2(36,590,848,52),28,IVORY)
+        if game.hud.controls in ["pad","keys"]:
+            var hint: String = game.hud.bindings.hint("next",game.hud.controls == "pad")
+            text_line("长按 "+hint+" 加速",Rect2(36,646,848,44),22,GOLD)
+        return
+    if game.mode == "preview" and v.get("forecast_detail",true):
+        draw_set_transform(Vector2(34,114),0,Vector2.ONE*1.58)
+        Forecast.draw(self,Rect2(0,0,530,316),v)
+        draw_set_transform(Vector2.ZERO)
+        text_line(v.preview.get("note",""),Rect2(34,622,586,50),22,GOLD)
+        return
+    if game.mode == "idle" and game.hud.active.size() <= 2 and not v.get("recent",[]).is_empty():
+        _recent(Rect2(648,266,590,360),4)
     draw_rect(Rect2(32,114,576,568),Color("172a40"))
     text_line(note,Rect2(44,125,552,56),25,GOLD)
     var u: Dictionary = v.selected if not v.selected.is_empty() else v.hover
@@ -279,8 +368,7 @@ func draw_forecast() -> void:
     draw_rect(Rect2(0,0,560,820),INK)
     var card: Rect2 = game.hud.floating.cards.forecast
     var v: Dictionary = game.hud.view
-    # 从场景纹理采样同一张预测卡，保留武器差量和协防顺序。
-    draw_texture_rect_region(source,Rect2(15,284,530,316),Rect2(card.position,Vector2(530,316)))
+    Forecast.draw(self,Rect2(15,284,530,316),v)
     var center := Vector2.ZERO
     for actor: Dictionary in [v.selected,v.target]:
         center += v.board_pos+(Vector2(actor.pos)+Vector2(0.5,0.5))*v.tile_size*0.5
@@ -302,7 +390,10 @@ func draw_forecast() -> void:
 func _draw() -> void:
     if not visible:
         return
-    if vertical_forecast:
+    if stacked_forecast:
+        draw_rect(Rect2(0,0,560,490),INK)
+        Forecast.draw(self,Rect2(15,12,530,316),game.hud.view)
+    elif vertical_forecast:
         draw_forecast()
     elif role != "panel":
         draw_texture_rect(source,FULL,false)
@@ -315,7 +406,7 @@ func _draw() -> void:
         draw_line(Vector2(40,92),Vector2(1240,92),GOLD,2)
         if game.mode in BATTLE and game.confirmation == "":
             _battle(game.hud.view)
-            if game.hud.controls!="touch" and game.mode!="busy":
+            if game.hud.controls in ["keys","pad"] and game.mode!="busy":
                 var prompts := [["accept","确定"]]
                 if game.mode!="idle" or game.hud.floating.tray:
                     prompts.append(["back","取消"])
