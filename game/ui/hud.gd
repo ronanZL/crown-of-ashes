@@ -1,5 +1,7 @@
 extends Control
 
+const Handbook = preload("res://guide/handbook.gd")
+const Orders = preload("res://campaign/orders.gd")
 const Movement = preload("res://core/contracts/movement.gd")
 
 signal action(key: String)
@@ -43,6 +45,7 @@ var gallery := false
 var mode := ""
 var focused := ""
 var controls := ""
+var quick := Rect2()
 
 func focus_action(key: String) -> void:
     focused = key
@@ -100,7 +103,10 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
         add_child(b)
         buttons[key] = b
     active.append(key)
-    b.add_theme_font_size_override("font_size",21 if h>=52 else 17)
+    var font_size := 21 if h>=52 else 17
+    while font_size>12 and bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>w-12:
+        font_size -= 1
+    b.add_theme_font_size_override("font_size",font_size)
     b.text = caption
     b.position = Vector2(x,y)
     b.size = Vector2(w,h)
@@ -132,6 +138,7 @@ func refresh(data: Dictionary) -> void:
     var threat := "威胁范围   开" if view.threat else "威胁范围   关"
     # Preserve pressed buttons when the board updates its hover cell.
     active.clear()
+    quick = Rect2()
     if mode == "menu":
         if not vista:
             vista = Dusk.new().render()
@@ -155,11 +162,13 @@ func refresh(data: Dictionary) -> void:
             button("reduced","减弱晃动与闪光   " + ("开" if view.get("reduced",false) else "关"),152,424,300,36)
             button("audio","声音设置",152,464,300,36)
             button("remap","键盘与手柄",152,504,300,36)
+            button("bars","血条　"+("常显" if view.get("show_bars",false) else "按需"),152,544,146,36)
+            button("teach","教学　"+("开" if view.get("teaching",true) else "关"),306,544,146,36)
             if layout_name!="":
-                button("layout","屏幕　"+layout_name,152,544,300,36)
-                button("back","返　回",152,584,300,32,true)
+                button("layout","屏幕　"+layout_name,152,584,146,36)
+                button("back","返　回",306,584,146,36,true)
             else:
-                button("back","返　回",152,544,300,36,true)
+                button("back","返　回",152,584,300,36,true)
         else:
             button("campaign","开启战役",152,307,300,49,true)
             button("load","读取存档",152,364,300,40)
@@ -215,6 +224,8 @@ func refresh(data: Dictionary) -> void:
                 button("undo","回溯上次行动",449,505,182,44)
         elif mode == "defeat" and story and view.can_undo:
             button("undo","回溯上次行动",519,505,242,44)
+    elif story and view.has("skills") and mode in ["selected","moved","preview"]:
+        battle_buttons()
     elif mode != "busy":
         if mode in ["selected","moved","preview"]:
             button("cancel","取消",882,494,170,46)
@@ -242,10 +253,77 @@ func refresh(data: Dictionary) -> void:
             button("menu","回主菜单",1064,652,170,38)
         else:
             button("menu","回主菜单",882,652,352,38)
+    if story and mode=="idle" and view.has("skills") and not confirming:
+        button("handbook","战场手册",882,652,170,38)
+        buttons.menu.position.x = 1064
+        buttons.menu.size.x = 170
     for key: String in buttons:
         if key not in active:
             buttons[key].hide()
     queue_redraw()
+
+func battle_buttons() -> void:
+    var u: Dictionary = view.selected
+    if mode=="preview":
+        button("cancel","取消",882,494,170,46)
+        button("attack","确认攻击",1064,494,170,46,true)
+        if view.art_name=="普通攻击":
+            button("weapon_prev","‹   上一把",882,546,170,40)
+            button("weapon_next","下一把   ›",1064,546,170,40)
+            if view.chapter>=2:
+                button("assist","允许协攻    " + ("开" if view.assist else "关"),882,592,352,40)
+        button("speed","动画  "+("快速" if view.fast else "普通"),882,644,170,44)
+        button("menu","回主菜单",1064,644,170,44)
+        return
+    var site: String = view.markers.get(u.pos,"")
+    if (site=="南门" and u.id!=1) or site=="民居":
+        site = ""
+    var action_name := "待机" if site=="" else "行动 · "+site
+    var title: String = "战技 · 第二章" if view.chapter<2 else ("战技 · 切换" if view.art_name=="普通攻击" else view.art_name)
+    # 移动后把同一组指令移到人物侧面，避让活着的单位、地标和攻击格。
+    if mode=="moved" and not view.mobile:
+        quick = find_room(u.pos)
+    var names := ["strike","art","weapons","bag","inspect","wait"]
+    var captions := ["攻击",title,"武器","行囊 / 治疗","角色详情",action_name]
+    for i in 6:
+        if quick.has_area():
+            button(names[i],captions[i],int(quick.position.x)+7,int(quick.position.y)+7+i*40,142,37,i==0)
+        else:
+            button(names[i],captions[i],882+(i%2)*182,490+floori(i/2.0)*41,170,36,i==0)
+    if quick.has_area():
+        button("handbook","战场手册",882,524,170,44)
+        button("speed","动画  "+("快速" if view.fast else "普通"),1064,524,170,44)
+    button("cancel","撤销移动" if mode=="moved" else "取消",882,613,170,36)
+    button("threat","威胁范围  "+("开" if view.threat else "关"),1064,613,170,36)
+    button("end_turn","结束回合",882,654,170,36)
+    button("menu","回主菜单",1064,654,170,36)
+
+
+func find_room(cell: Vector2i) -> Rect2:
+    var t: float = view.tile_size
+    var center: Vector2 = view.board_pos + (Vector2(cell)+Vector2(0.5,0.5))*t
+    var blocked := []
+    for unit: Dictionary in view.units:
+        if unit.hp>0:
+            blocked.append(unit.pos)
+    blocked.append_array(view.markers.keys())
+    blocked.append_array(view.attacks)
+    for shift in [0,1,-1,2,-2,3,-3]:
+        for side in [1,-1]:
+            var origin := Vector2(center.x+side*(1.85*t+78),clampf(center.y+shift*t,167,553))
+            var rect := Rect2(origin.round()-Vector2(78,126),Vector2(156,252))
+            if rect.position.x<34 or rect.end.x>840:
+                continue
+            var open := true
+            for point: Vector2i in blocked:
+                var pos: Vector2 = view.board_pos+(Vector2(point)+Vector2(0.5,0.5))*t
+                if rect.grow(t*0.7).has_point(pos):
+                    open = false
+                    break
+            if open:
+                return rect
+    return Rect2()
+
 
 func label(t: String, x: int, y: int, w: int, px: int, color: Color = IVORY, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, heavy: bool = false) -> void:
     var f: Font = bold if heavy else regular
@@ -304,7 +382,7 @@ func menu() -> void:
     box(432,279,50,1,GOLD)
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
-    if not settings or audio_page or layout_name=="":
+    if not settings or audio_page:
         label("点按增大音量，满格后静音" if audio_page else ("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜"),152,620,300,19,IVORY,CENTER,true)
     label("固定演示  ·  不影响实战" if gallery else "序章 至 终章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
@@ -327,7 +405,7 @@ func result() -> void:
     label(note,384,400,512,20,IVORY,CENTER)
 
 func unit_info() -> void:
-    var u: Dictionary = view.hover if not view.hover.is_empty() else view.selected
+    var u: Dictionary = view.selected if not view.selected.is_empty() else view.hover
     if u.is_empty():
         label("部 队 状 况",882,189,352,18,GOLD)
         for team in 2:
@@ -346,22 +424,34 @@ func unit_info() -> void:
         label("悬停查看角色与地形",882,325,352,16,MUTED)
     else:
         var color := BLUE if u.team==0 else RED
-        label(u.name,882,190,145,24,color, HORIZONTAL_ALIGNMENT_LEFT,true)
-        label(u.role,1024,190,110,17)
-        label("已行动" if u.acted else ("我方" if u.team==0 else "敌军"),1134,190,100,16,color,RIGHT)
-        label("生命   %d / %d" % [u.hp,u.max_hp],882,226,145,17)
-        box(1024,214,210,10,Color("354557"))
-        box(1024,214,int(210.0*u.hp/u.max_hp),10,color)
-        var weapon := "%s    威力 %d    射程 %d" % [u.weapon,u.mt,u.max_range]
-        if u.has("level"):
-            weapon += "   Lv.%d" % u.level
-            if u.team == 0:
-                weapon += "   经验 %d/100" % u.xp
-        label(weapon,882,263,352,18,GOLD)
-        var stats := ["力量","技巧","速度","防御","幸运","移动"]
-        var keys := ["str","skl","spd","def","luck","mov"]
-        for i in 6:
-            label("%s   %d" % [stats[i],u[keys[i]]],882+(i%3)*123,298+int(i>=3)*30,106,17,MUTED)
+        var mood := "grief" if u.hp*4<=u.max_hp else ("resolve" if mode in ["selected","moved"] else "neutral")
+        var icon := Portraits.portrait(u.get("id",0),mood) if u.team==0 else null
+        var dx := 104 if icon else 0
+        if icon:
+            box(882,155,96,112,Color("233953"))
+            draw_texture_rect(icon,Rect2(882,155,96,112),false)
+            draw_rect(Rect2(882,155,96,112),EDGE,false,1)
+        label(u.name,882+dx,180,245 if icon else 352,23,color,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(u.role+"    Lv.%d"%u.get("level",1),882+dx,205,175,16,IVORY)
+        label("已行动" if u.acted else ("我方" if u.team==0 else "敌军"),1170,205,64,15,color,RIGHT)
+        for i in 2:
+            if i==1 and u.team!=0:
+                continue
+            var n: int = u.hp if i==0 else u.get("xp",0)
+            var cap: int = u.max_hp if i==0 else 100
+            var y := 220+i*26
+            label("生命" if i==0 else "经验",882+dx,y+11,40,14,MUTED)
+            box(923+dx,y,225-dx,8,Color("34475d"))
+            box(923+dx,y,int((225-dx)*n/maxf(1,cap)),8,(RED if n*4<=cap else color) if i==0 else GOLD)
+            label("%d / %d"%[n,cap],1150,y+11,84,15,IVORY,RIGHT)
+        box(882,275,352,1,EDGE)
+        label(u.weapon,882,301,139,19,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label("威力 %d    射程 %d–%d"%[u.mt,u.get("min_range",1),u.max_range],1010,301,154,15,IVORY,RIGHT)
+        if u.has("durability"):
+            label("%d/%d"%[u.durability,u.max_durability],1169,301,65,15,GOLD,RIGHT)
+        label("力 %d    技 %d    速 %d    防 %d    幸 %d    移 %d"%[u.str,u.skl,u.spd,u.def,u.luck,u.mov],882,328,352,16,IVORY)
+        if not view.selected.is_empty():
+            label(view.get("skills",""),882,352,352,14,MUTED)
     var cell: Vector2i = view.hover_cell
     if cell.x<0 and not u.is_empty():
         cell = u.pos
@@ -399,8 +489,12 @@ func forecast() -> void:
 func landmarks() -> void:
     var dims := Vector2(view.rows[0].length(), view.rows.size())
     var pixels := minf(810.0/dims.x,648.0/dims.y)
+    pixels = view.get("tile_size",pixels)
+    var origin: Vector2 = view.get("board_pos",Vector2(437,360)-dims*pixels*0.5)
     for cell: Vector2i in view.markers:
-        var center := Vector2(437,360) + (Vector2(cell) + Vector2.ONE*0.5 - dims*0.5) * pixels
+        var center := origin + (Vector2(cell) + Vector2.ONE*0.5) * pixels
+        if not Rect2(30,34,814,652).grow(-pixels*0.5).has_point(center):
+            continue
         var shade := RED if view.markers[cell] == "民居" else GOLD
         draw_rect(Rect2(center-Vector2.ONE*(pixels/2-2),Vector2.ONE*(pixels-4)),shade,false,3)
         var y := roundi(center.y - pixels/2)
@@ -529,6 +623,9 @@ func draw_page() -> void:
     var chapter: int = view.get("chapter",-1)
     if chapter >= 0:
         landmarks()
+    if quick.has_area():
+        draw_rect(quick,NIGHT)
+        draw_rect(quick,GOLD,false,2)
     box(862,16,392,688,NIGHT)
     frame(Rect2(862,16,392,688),EDGE)
     label(view.get("title","白榆河渡口"),882,59,230,26,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -560,10 +657,24 @@ func draw_page() -> void:
         hint = "%s 确认  %s 返回" % [bindings.hint("accept",pad),bindings.hint("back",pad)]
         if mode!="preview":
             hint += "  %s 侧栏  %s 待机" % [bindings.hint("panel",pad),bindings.hint("wait",pad)]
+    if mode in ["selected","moved"] and chapter>=0 and view.has("skills"):
+        if view.get("teaching",true) and controls=="":
+            hint = "点蓝格移动，点敌军预览攻击" if mode=="selected" else "点敌军攻击，或选择行动指令"
+        elif controls=="":
+            hint = "当前指令　"+view.art_name
+        var info := Orders.path_info(view)
+        if info!="":
+            hint = info
+    if chapter>=0 and view.get("teaching",true) and controls=="" and view.get("path",[]).is_empty():
+        var tip_text := Handbook.tip(view)
+        if tip_text!="":
+            hint = tip_text
     if mode == "idle" and chapter >= 0 and view.report != "":
         hint = view.report
     if mode == "preview" and chapter >= 2:
         hint = view.art_name + "    ·    全中无暴击估算"
+    if mode=="preview" and chapter>=0 and view.art_name=="普通攻击" and not view.get("teaching",true):
+        hint = "左右切换随身武器　·　预计全中且无暴击"
     if mode=="idle" and regular.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>352:
         var size := 16
         while size>12 and regular.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>1000:
@@ -583,5 +694,5 @@ func draw_page() -> void:
         if controls != "":
             tip = "LB / RB 切人    Y 威胁范围" if controls == "pad" else "空格 切人    T 威胁范围    E 结束回合"
         label(tip,882,522,352,16,MUTED,CENTER)
-    elif mode=="preview" and (chapter < 2 or view.art_name != "普通攻击"):
+    elif mode=="preview" and (chapter < 0 or view.art_name != "普通攻击"):
         label("预计生命按全部命中、无暴击计算",882,579,352,16,MUTED,CENTER)

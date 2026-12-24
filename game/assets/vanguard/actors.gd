@@ -45,8 +45,10 @@ static func _light(chapter: int, center: Vector2, phase: float) -> Color:
             distance = minf(distance, center.distance_to(fire))
         var heat := (1.0 - distance / 104.0) * (0.87 + 0.13 * sin(phase * TAU * 2.0 + center.y))
         return Color(0.91, 0.91, 1.02).lerp(Color(1.33, 1.01, 0.75), heat)
-    if chapter == 3:
+    if chapter in [3,9,18,107]:
         return Color(0.93, 1.0, 1.09)
+    if chapter in [5,6,15,19]:
+        return Color(0.95,0.93,1.04)
     return Color(1.03, 1.0, 0.96)
 
 
@@ -68,6 +70,15 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
     var t := clampf(phase, 0.0, 1.0)
     var foot := center.round() + Vector2(0, 10)
     var tone := _light(view.get("chapter", -1), center, t)
+    var tile := Vector2i((center/32.0).floor())
+    var rows: Array = view.get("rows",[])
+    if tile.y>=0 and tile.y<rows.size() and tile.x>=0 and tile.x<rows[tile.y].length() and rows[tile.y][tile.x]=="f":
+        tone *= Color(0.85,0.98,0.89)
+    if unit.get("acted",false):
+        tone *= Color(0.60,0.65,0.72)
+        t = 0.0
+    elif unit.get("hp",10)*2<=unit.get("max_hp",10):
+        tone *= Color(1.04,0.93,0.89)
     var weak: bool = unit.get("hp", 10) * 4 <= unit.get("max_hp", 10)
     var flying := beast in [5,6,7]
     var shadow := 3 if flying else (2 if riding else (1 if unit.get("armored", false) else 0))

@@ -2,6 +2,20 @@ extends Node
 
 const OPTIONS := "user://preferences-v1.cfg"
 const TRACKS := {
+    "stone":preload("res://assets/sound/stone.wav"),
+    "wood":preload("res://assets/sound/wood.wav"),
+    "grass":preload("res://assets/sound/grass.wav"),
+    "armor":preload("res://assets/sound/armor.wav"),
+    "equip":preload("res://assets/sound/equip.wav"),
+    "cursor":preload("res://assets/sound/cursor.wav"),
+    "dismiss":preload("res://assets/sound/dismiss.wav"),
+    "reward":preload("res://assets/sound/reward.wav"),
+    "warning":preload("res://assets/sound/warning.wav"),
+    "wing":preload("res://assets/sound/wing.wav"),
+    "hoof":preload("res://assets/sound/hoof.wav"),
+    "splash":preload("res://assets/sound/splash.wav"),
+    "snort":preload("res://assets/sound/snort.wav"),
+    "fire":preload("res://assets/sound/fire.wav"),
     "ending_a":preload("res://assets/sound/ending_a.wav"),
     "ending_b":preload("res://assets/sound/ending_b.wav"),
     "ending_c":preload("res://assets/sound/ending_c.wav"),
@@ -38,7 +52,7 @@ func configure(game: Node, file: String = OPTIONS) -> void:
             var volume: Variant = config.get_value("volume",key,levels[key])
             if volume is int:
                 levels[key] = clampi(volume,0,100)
-        for key: String in ["fast","cinematic","threat"]:
+        for key: String in ["fast","cinematic","threat","teaching","show_bars"]:
             var value: Variant = config.get_value("play",key,game.get(key))
             if value is bool:
                 game.set(key,value)
@@ -58,7 +72,7 @@ func save() -> void:
     var config := ConfigFile.new()
     for key: String in levels:
         config.set_value("volume",key,levels[key])
-    for key: String in ["fast","cinematic","threat"]:
+    for key: String in ["fast","cinematic","threat","teaching","show_bars"]:
         config.set_value("play",key,session.get(key))
     config.set_value("play","reduced",session.duel.reduced)
     if config.save(path)!=OK:
@@ -133,9 +147,29 @@ func scene(mode: String, camp: bool) -> void:
         track = "ending_"+session.campaign.route().to_lower()
     loop("music",track if track!="" else "embers")
     if track=="march":
-        loop("ambient","river")
+        loop("ambient","fire" if session.campaign.chapter==0 else "river")
     else:
         players.ambient.stop()
+
+
+func footstep(unit: Dictionary, cell: Vector2i) -> void:
+    if not active or session.instant:
+        return
+    var tile: String = session.rows[cell.y][cell.x]
+    if unit.get("flying",false):
+        cue("wing")
+    elif tile=="r":
+        cue("splash")
+    elif unit.get("mounted",false):
+        cue("hoof")
+    elif unit.get("armored",false):
+        cue("armor")
+    elif tile=="b":
+        cue("wood")
+    elif session.campaign.chapter==0 or tile=="=":
+        cue("stone")
+    else:
+        cue("grass")
 
 
 func cue(kind: String, critical := false) -> void:

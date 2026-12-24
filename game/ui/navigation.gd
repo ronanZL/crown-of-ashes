@@ -131,6 +131,7 @@ func next_unit(step: int) -> void:
         var u: Dictionary = game.army[index]
         if u.team == 0 and u.hp > 0 and not u.acted:
             cursor = u.pos
+            game.focus_cell(cursor)
             if game.mode == "selected":
                 game.select(u)
             game.hover(cursor)
@@ -189,6 +190,8 @@ func navigate(op: String) -> void:
     elif op == "panel" and game.mode in ["idle","selected","moved"] and game.confirmation == "":
         panel = not panel
         hud.focus_action(hud.active.front() if panel else "")
+    elif game.mode=="preview" and game.confirmation=="" and op in ["left","right","prev","next"] and "weapon_next" in hud.active:
+        game.request("weapon_prev" if op in ["left","prev"] else "weapon_next")
     elif hud.focused != "":
         if op in DIR:
             var step := -1 if op in ["up","left"] else 1
@@ -206,6 +209,7 @@ func navigate(op: String) -> void:
     elif op in DIR:
         cursor += Vector2i(DIR[op])
         cursor = cursor.clamp(Vector2i.ZERO, Vector2i(game.rows[0].length()-1, game.rows.size()-1))
+        game.focus_cell(cursor)
         game.hover(cursor)
     elif op == "accept":
         game.press(cursor)

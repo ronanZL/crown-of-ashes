@@ -193,6 +193,8 @@ func set_art(art: RefCounted) -> void:
 
 
 func _cell(event: InputEventMouse) -> Vector2i:
+    if _view.has("bounds") and not _view.bounds.has_point(event.position):
+        return OUT
     var local: Vector2 = make_input_local(event).position
     # 逆缩放可能将精确格线映射到 31.999998 等值。
     var cell := Vector2i((local / TILE).snappedf(0.00001).floor())
@@ -404,10 +406,12 @@ func _draw() -> void:
                 source = unit
             else:
                 _rest(unit)
+    var walker_cell := OUT
     if not walking.is_empty():
         var step := _phase * (_path.size() - 1)
         var i := mini(floori(step), _path.size() - 2)
         var point := _center(_path[i]).lerp(_center(_path[i + 1]), step - i)
+        walker_cell = Vector2i((point/TILE).floor())
         var pose := "walk"
         var phase := fmod(step,1.0)
         if step < 0.32:
@@ -424,7 +428,9 @@ func _draw() -> void:
     elif not target.is_empty() and target.hp > 0:
         _rest(target)
     if scenery:
-        scenery.foreground(self,_view,_elapsed)
+        var layer := _view.duplicate()
+        layer.walker_cell = walker_cell
+        scenery.foreground(self,layer,_elapsed)
 
 
 func _highlights(canvas: Node2D) -> void:
@@ -434,9 +440,10 @@ func _highlights(canvas: Node2D) -> void:
 
 func _unit(unit: Dictionary, point: Vector2, pose: String, phase: float, facing: Vector2i) -> void:
     var color := BLUE if unit.team == 0 else RED
-    draw_set_transform(point.round()+Vector2(0,10),0,Vector2(1,0.32))
-    draw_circle(Vector2.ZERO,11 if unit.get("mounted",false) else 8,Color("#09142285"))
-    draw_set_transform(Vector2.ZERO)
+    if not actors:
+        draw_set_transform(point.round()+Vector2(0,10),0,Vector2(1,0.32))
+        draw_circle(Vector2.ZERO,11 if unit.get("mounted",false) else 8,Color("#09142285"))
+        draw_set_transform(Vector2.ZERO)
     if actors:
         actors.draw(self,_art,unit,point,pose,phase,facing,_view)
     elif _art:

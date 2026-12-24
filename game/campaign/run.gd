@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Orders = preload("res://campaign/orders.gd")
 const Politics = preload("res://campaign/politics.gd")
 const Magic = preload("res://spells/grimoire.gd")
 const Optional = preload("res://content/optional/operations.gd")
@@ -85,6 +86,8 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
         if index in Frontier.SPECIAL and u.team == 0:
             u.temporary = true
         u.acted = false
+        if chapter in [0,1] and u.team==0:
+            Orders.provision(u,company.members.get(u.id,{}))
         if chapter >= 2 and index not in Frontier.SPECIAL and u.team == 0:
             if company.members.has(u.id):
                 Gear.carry(company.members[u.id],u)

@@ -109,8 +109,8 @@ func compose(zoom: float, center: Vector2, inspect: bool, mirrored: bool) -> voi
         var label: String = extra[key] if extra.has(key) else game.hud.buttons[key].text
         var x := sidebar_x if single else (36 if left else 644)
         var w := 198 if single else 302
-        var h := 57 if single else 94
-        var y := 486 if single else 360-rows*47
+        var h := mini(57, floori(234.0/rows)) if single else mini(94, floori(664.0/rows))
+        var y := 486 if single else 360-floori(rows*h/2.0)
         button(key,label,Rect2(x+(i%2)*w,y+floori(i/2.0)*h,w-6,h-6))
 
 
