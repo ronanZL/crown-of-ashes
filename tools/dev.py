@@ -71,6 +71,7 @@ def main():
             ("handbook", "guide/handbook.gd", "failed=false"),
             ("orders", "integration/orders.gd", "ORDERS_OK"),
             ("replay", "m13_replay/replay.gd", "M13_REPLAY_OK"),
+            ("m15_orders", "integration/m15_orders.gd", "M15_ORDERS_OK"),
             ("handheld", "integration/handheld.gd", "HANDHELD_OK"),
             ("footer", "m14_footer/check.gd", "M14 footer failures=0"),
             ("cards", "m14_cards/check.gd", "M14 cards failures=0"),

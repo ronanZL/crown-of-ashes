@@ -135,9 +135,8 @@ func prepare(h) -> void:
         var pos := place("forecast",Vector2(480,308 if v.compare or v.can_assist else 262),spots).position
         var x := int(pos.x)
         var y := int(pos.y)
-        h.button("cancel","取消",x+10,y+212,110,40)
-        h.button("attack","确认攻击",x+126,y+212,222,40,true)
-        h.button("menu","回主菜单",x+354,y+212,116,40)
+        h.button("cancel","取消",x+10,y+212,150,40)
+        h.button("attack","确认攻击",x+170,y+212,300,40,true)
         if v.compare:
             h.button("weapon_prev","‹ 上一把",x+10,y+258,134,40)
             h.button("weapon_next","下一把 ›",x+336,y+258,134,40)
@@ -153,6 +152,8 @@ func prepare(h) -> void:
                 list.append({"id":"save","text":"保存进度"})
                 if v.can_undo and v.remaining>0:
                     list.append({"id":"undo","text":"回溯  %d"%v.remaining})
+            if not v.get("pins",[]).is_empty():
+                list.append({"id":"unpin","text":"清除敌军标记"})
             list.append({"id":"end_turn","text":"结束回合"})
             list.append({"id":"overview","text":"战场全览"})
             list.append({"id":"threat","text":"威胁  "+("开" if v.threat else "关")})
@@ -222,6 +223,16 @@ func draw(h) -> void:
     var message := ""
     if mode!="preview":
         message = Orders.path_info(v)
+        if v.get("picking",false):
+            message = "选一格作为途经点，再选落点"
+        elif mode=="idle" and v.hover.get("team",-1)==1:
+            message = "再次选择可解除锁定" if v.hover.id in v.get("pins",[]) else "选择敌军可锁定其移动与攻击范围"
+        elif v.get("risk",{}).get("count",0)>0:
+            message = (message+"　" if message!="" else "")+v.risk.text
+        elif mode=="selected" and v.get("waypoint",OUT)!=OUT and message=="":
+            message = "已设途经点，选择落点或取消"
+        if v.get("risk",{}).get("lethal",false) and not v.get("picking",false):
+            message = "⚠ "+message
         if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2 and (v.report=="" or v.report=="已保存章前进度"):
             message = "战技已开放　装备主动战技后，射程内有目标时可选用"
         if message=="" and mode=="idle" and v.report!="":
@@ -237,7 +248,7 @@ func draw(h) -> void:
                 h.draw_rect(rect,INK)
                 h.draw_multiline_string(h.regular,rect.position+Vector2(12,20),message,h.CENTER,482,15,3,GOLD,TextServer.BREAK_GRAPHEME_BOUND)
             else:
-                h.draw_rect(rect,Color("081524e8"))
+                h.draw_rect(rect,Color("622331f5") if v.get("risk",{}).get("lethal",false) else Color("081524e8"))
                 h.label(message,int(rect.position.x)+9,int(rect.position.y)+28,488,17,GOLD,h.CENTER)
     if h.controls=="touch":
         return

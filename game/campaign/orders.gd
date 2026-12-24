@@ -122,6 +122,7 @@ static func cycle(game, step: int) -> void:
         var result: Dictionary = game.predict(game.target,i)
         if not result.is_empty():
             game.pending_weapon = i
+            game.previous_preview = game.preview
             game.preview = result
             game.can_assist = result.has("assist") or not game.assist
             game.message = "确认攻击时装备%s，取消则保持原装备。" % w.weapon

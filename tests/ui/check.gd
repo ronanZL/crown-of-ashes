@@ -92,7 +92,7 @@ func run() -> void:
     data.fast = true
     click("threat")
     data.threat = true
-    await capture("menu",["cinematic","speed","threat","reduced","audio","remap","bars","teach","layout","back"],"settings")
+    await capture("menu",["cinematic","speed","tactical","threat","auto_next","reduced","audio","remap","bars","teach","layout","back"],"settings")
     click("bars")
     click("teach")
     click("audio")
@@ -122,7 +122,7 @@ func run() -> void:
         "defender":{"damage":0,"hit":0,"crit":0,"count":0,"follow_damage":0,"remaining_hp":6}
     }
     data.message = "艾德里安准备攻击渡口守将。"
-    await capture("preview",["menu","attack","cancel"])
+    await capture("preview",["attack","cancel"])
     click("attack")
     data.team = 1
     data.message = "渡口守将发动攻击，艾德里安闪避。"

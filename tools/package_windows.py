@@ -11,7 +11,7 @@ from dev import BUILD, ROOT
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("milestone", choices=[f"M{i}" for i in range(4, 15)])
+    parser.add_argument("milestone", choices=[f"M{i}" for i in range(4, 16)] + ["M15-A","M15-B","M15-C"])
     tag = parser.parse_args().milestone
     target = ROOT / "builds" / f"CrownOfAshes-{tag}-Windows-x64.zip"
     with tempfile.TemporaryDirectory(prefix="灰烬王冠 验收 ",dir=target.parent) as tmp:

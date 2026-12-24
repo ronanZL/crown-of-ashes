@@ -52,7 +52,7 @@ func configure(game: Node, file: String = OPTIONS) -> void:
             var volume: Variant = config.get_value("volume",key,levels[key])
             if volume is int:
                 levels[key] = clampi(volume,0,100)
-        for key: String in ["fast","cinematic","threat","teaching","show_bars"]:
+        for key: String in ["fast","cinematic","threat","teaching","show_bars","tactical","auto_next"]:
             var value: Variant = config.get_value("play",key,game.get(key))
             if value is bool:
                 game.set(key,value)
@@ -72,7 +72,7 @@ func save() -> void:
     var config := ConfigFile.new()
     for key: String in levels:
         config.set_value("volume",key,levels[key])
-    for key: String in ["fast","cinematic","threat","teaching","show_bars"]:
+    for key: String in ["fast","cinematic","threat","teaching","show_bars","tactical","auto_next"]:
         config.set_value("play",key,session.get(key))
     config.set_value("play","reduced",session.duel.reduced)
     if config.save(path)!=OK:

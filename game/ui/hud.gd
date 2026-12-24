@@ -224,8 +224,10 @@ func refresh(data: Dictionary) -> void:
             button("back","返回设置",152,528,300,46,true)
         elif settings:
             button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,304,300,36)
-            button("speed",speed,152,344,300,36)
-            button("threat",threat,152,384,300,36)
+            button("speed",speed,152,344,146,36)
+            button("tactical","敌军  "+("战术" if view.get("tactical",false) else "经典"),306,344,146,36)
+            button("threat",threat,152,384,146,36)
+            button("auto_next","自动定位  "+("开" if view.get("auto_next",false) else "关"),306,384,146,36)
             button("reduced","减弱晃动与闪光   " + ("开" if view.get("reduced",false) else "关"),152,424,300,36)
             button("audio","声音设置",152,464,300,36)
             button("remap","键盘与手柄",152,504,300,36)

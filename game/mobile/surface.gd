@@ -232,6 +232,10 @@ func _battle(v: Dictionary) -> void:
             terrain += "    防御 +1    回避 +20"
     text_line(terrain,Rect2(44,514,552,58),23,GOLD)
     var hint: String = game.message
+    if v.get("picking",false):
+        hint = "先选途经点，再选落点"
+    elif v.get("risk",{}).get("count",0)>0:
+        hint = v.risk.text
     if game.mode == "preview":
         hint = v.preview.get("note","")
         if hint.is_empty():

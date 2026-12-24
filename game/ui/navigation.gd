@@ -26,6 +26,8 @@ var cursor := Match.NONE
 var held := ""
 var stick_held := false
 var delay := 0.0
+var repeats := 0
+var last_mode := ""
 var stick := Vector2.ZERO
 var active := false
 var state := ""
@@ -34,6 +36,10 @@ var state := ""
 func _ready() -> void:
     game = get_parent() as Match
     hud = game.hud as Hud
+    game.action_finished.connect(func() -> void:
+        next_unit(1)
+        if cursor!=Match.NONE:
+            game.focus_cell(cursor))
     get_window().focus_exited.connect(release)
     Input.joy_connection_changed.connect(connection_changed)
 
@@ -63,7 +69,8 @@ func _process(delta: float) -> void:
     if held != "":
         delay -= delta
         if delay <= 0:
-            delay = 0.11
+            repeats += 1
+            delay = maxf(0.055,0.13-repeats*0.008) if can_move_camera() and not panel else 0.11
             navigate(held)
 
 
@@ -152,6 +159,7 @@ func _input(event: InputEvent) -> void:
     hud.queue_redraw()
     held = op if op in DIR else ""
     stick_held = event is InputEventJoypadMotion
+    repeats = 0
     delay = 0.32
     navigate(op)
 
@@ -175,6 +183,8 @@ func sync() -> void:
     if page == state:
         return
     state = page
+    var entered_move := game.mode=="moved" and last_mode in ["busy","selected"]
+    last_mode = game.mode
     panel = false
     var choice := ""
     if game.mode == "busy" or game.outside_hud():
@@ -195,8 +205,27 @@ func sync() -> void:
             next_unit(1)
         elif game.mode in ["selected", "moved"]:
             cursor = game.selected.pos
+            if entered_move and game.campaign.chapter>=0:
+                panel = true
+                choice = "strike" if "strike" in hud.active else "wait"
+                if "heal" in hud.active and choice=="wait":
+                    choice = "heal"
         game.hover(cursor)
     hud.focus_action(choice)
+
+
+func point_target() -> void:
+    var victim := Match.NONE
+    for unit: Dictionary in game.army:
+        if unit.team!=1 or unit.hp<=0 or unit.pos not in game.attacks or game.predict(unit,game.pending_weapon).is_empty():
+            continue
+        if victim!=Match.NONE:
+            return
+        victim = unit.pos
+    if victim!=Match.NONE:
+        cursor = victim
+        game.focus_cell(cursor)
+        game.hover(cursor)
 
 
 func navigate(op: String) -> void:
@@ -262,8 +291,12 @@ func navigate(op: String) -> void:
             hud.focus_action(hud.active[index])
         elif op == "accept":
             var key := hud.focused
+            var aim := key=="art" or (key.begins_with("answer_w") and game.prompt.contains("选择攻击武器"))
             hud.choose(key)
-            if panel and key in ["cancel","art","panel"]:
+            if aim and game.mode in ["selected","moved"]:
+                sync()
+                point_target()
+            if panel and key in ["cancel","art","panel","route","unpin"]:
                 panel = false
                 hud.focus_action("")
     elif op in DIR:

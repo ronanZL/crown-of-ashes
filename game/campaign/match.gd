@@ -40,6 +40,16 @@ var moves: Array = []
 var attacks: Array = []
 var path: Array = []
 var danger: Array = []
+const Plan = preload("res://campaign/route_plan.gd")
+var plan := Plan.new()
+var tactical := false
+var auto_next := false
+var previous_preview := {}
+var pins: Array = []
+var overlay := {}
+var intel_dirty := true
+var intel: RefCounted
+signal action_finished
 var origin := NONE
 var hover_cell := NONE
 var fast := false
@@ -159,7 +169,8 @@ func refresh() -> void:
         return
     horizon.visible = mode!="menu"
     var view := {
-        "commands":order_list, "overview":overview, "compare":can_compare, "can_assist":can_assist,
+        "picking":plan.picking, "waypoint":plan.anchor, "art_id":art_id, "previous_preview":previous_preview,
+        "auto_next":auto_next, "tactical":tactical, "commands":order_list, "overview":overview, "compare":can_compare, "can_assist":can_assist,
         "levels":sound.levels, "show_bars":show_bars, "teaching":teaching,
         "special":art_id!="", "extra_reach":extra_reach, "skills":skill_hint,
         "bounds":BOUNDS, "board_pos":board.global_position, "tile_size":board.scale.x*32.0,
@@ -179,6 +190,7 @@ func refresh() -> void:
         "danger": danger if threat and team == 0 and mode != "busy" else [],
         "message": message, "path": path, "fast": fast, "threat": threat,
     }
+    update_intel(view)
     if pending_weapon>=0:
         view.selected = Orders.compare(selected,pending_weapon)
     if mode in ["selected","moved"] and campaign.chapter>=0:
@@ -208,7 +220,32 @@ func refresh() -> void:
     hud.call("refresh", view)
 
 
+func update_intel(view: Dictionary) -> void:
+    view.pins = pins
+    if not intel or mode not in ["idle","selected","moved"] or team!=0:
+        return
+    if intel_dirty:
+        intel.rebuild(army,rows,board_script,combat,campaign.flags.get("spell_field",{}))
+        intel_dirty = false
+        pins = pins.filter(func(id): return army.any(func(u): return u.hp>0 and u.team==1 and u.id==id))
+        overlay = {}
+    if overlay.is_empty():
+        overlay = intel.overlay(pins,threat)
+    view.heat = overlay.heat
+    view.pinned_moves = overlay.moves
+    view.pins = pins
+    if not selected.is_empty() and (mode=="moved" or not path.is_empty() or hover_cell==selected.pos):
+        view.risk = intel.risk(selected,path.back() if not path.is_empty() else selected.pos)
+
+
+func respond(cell: Vector2i, kind: String) -> void:
+    if board.has_method("feedback") and cell!=NONE:
+        board.feedback(cell,kind)
+
+
 func clear_selection() -> void:
+    plan = Plan.new()
+    previous_preview = {}
     order_list = []
     pending_weapon = -1
     extra_reach = []
@@ -251,6 +288,8 @@ func leave_campaign() -> void:
 
 
 func position_board() -> void:
+    pins = []
+    intel_dirty = true
     var dims := Vector2(rows[0].length(),rows.size())
     var pixels := minf(BOUNDS.size.x/dims.x,BOUNDS.size.y/dims.y)
     overview = false
@@ -709,6 +748,7 @@ func manage_slot(key: String) -> void:
 
 func ready_for_input(hint: String) -> void:
     mode = "idle"
+    intel_dirty = true
     message = hint
     clear_selection()
     danger = AI.threat(army, rows, board_script) if threat else []
@@ -724,7 +764,7 @@ func hover(cell: Vector2i) -> void:
     hover_cell = cell
     path = []
     if mode == "selected" and cell in moves and cell != origin:
-        path = board_script.path_to(selected, cell, army, rows)
+        path = plan.route(self,cell)
     refresh()
 
 
@@ -774,6 +814,8 @@ func update_range() -> void:
         fringe.erase(cell)
     extra_reach = fringe.keys()
     order_list = ContextOrders.entries(self)
+    if mode=="selected" and not moves.is_empty() and campaign.chapter>=0:
+        order_list.append({"id":"route","text":"清除途经点" if plan.anchor!=NONE or plan.picking else "指定途经点"})
 
 
 func cycle_art() -> void:
@@ -822,10 +864,30 @@ func press(cell: Vector2i) -> void:
     if not confirmation.is_empty() or team != 0 or mode not in ["idle", "selected", "moved"]:
         return
     var unit := at(cell)
+    if mode=="selected" and plan.picking:
+        if cell in moves and unit.is_empty():
+            plan.mark(self,cell)
+            respond(cell,"accept")
+        else:
+            respond(cell,"blocked")
+        refresh()
+        return
+    if mode=="idle" and unit.get("team",-1)==1:
+        if unit.id in pins:
+            pins.erase(unit.id)
+        else:
+            pins.append(unit.id)
+        overlay = {}
+        hover_cell = cell
+        respond(cell,"accept")
+        refresh()
+        return
     if not unit.is_empty() and unit.team == 0 and not unit.acted and mode != "moved":
         select(unit)
+        respond(cell,"accept")
         return
     if not selected.is_empty() and not unit.is_empty() and unit.team == 1 and cell in attacks:
+        previous_preview = {}
         forecast(unit)
         if not preview.is_empty():
             previous = mode
@@ -838,13 +900,17 @@ func press(cell: Vector2i) -> void:
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
+        plan.walked = plan.route(self,cell)
+        respond(cell,"accept")
         moves = []
         attacks = []
         path = []
         extra_reach = []
         mode = "busy"
         message = "移动中…"
-        await travel(selected, cell)
+        await travel(selected,cell,plan.walked)
+        plan.anchor = NONE
+        intel_dirty = true
         mode = "moved"
         hover_cell = NONE
         update_range()
@@ -854,10 +920,14 @@ func press(cell: Vector2i) -> void:
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:
             message = "只有艾德里安能带队撤离，请为他留出南门。"
     elif not unit.is_empty() and unit.team == 1:
+        respond(cell,"blocked")
         hover_cell = cell
         message = "选择蓝方角色后接近敌军。" if selected.is_empty() else "敌军不在武器射程内。"
     elif mode == "idle":
+        respond(cell,"blocked")
         message = "本回合已行动。" if not unit.is_empty() else "请选择尚未行动的蓝方角色。"
+    else:
+        respond(cell,"blocked")
     refresh()
 
 
@@ -912,7 +982,25 @@ func action(key: String) -> void:
         fast = not fast
     elif key == "cinematic":
         cinematic = not cinematic
+    elif key=="route" and mode=="selected":
+        if plan.picking or plan.anchor!=NONE:
+            plan = Plan.new()
+            moves = board_script.reachable(selected,army,rows)
+        else:
+            plan.picking = true
+        path = []
+        update_range()
+    elif key=="unpin" and mode=="idle":
+        pins.clear()
+        overlay = {}
+    elif key=="tactical" and mode=="menu":
+        tactical = not tactical
+        sound.save()
+    elif key=="auto_next" and mode=="menu":
+        auto_next = not auto_next
+        sound.save()
     elif key == "threat":
+        overlay = {}
         threat = not threat
         danger = AI.threat(army, rows, board_script) if threat and not army.is_empty() else []
     elif key == "quit":
@@ -1032,6 +1120,10 @@ func action(key: String) -> void:
         start()
         return
     elif key == "cancel":
+        respond(hover_cell if hover_cell!=NONE else selected.get("pos",NONE),"cancel")
+        if mode=="selected" and (plan.picking or plan.anchor!=NONE):
+            action("route")
+            return
         if pending_weapon>=0:
             pending_weapon = -1
             update_range()
@@ -1047,6 +1139,12 @@ func action(key: String) -> void:
                 update_range()
                 message = "选择目标或待机。"
             "moved":
+                if not instant and plan.walked.size()>1:
+                    mode = "busy"
+                    var back := plan.walked.duplicate()
+                    back.reverse()
+                    await travel(selected,origin,back,0.48)
+                intel_dirty = true
                 selected.pos = origin
                 focus_cell(origin)
                 select(selected)
@@ -1139,8 +1237,8 @@ func delay(seconds: float) -> void:
         await get_tree().create_timer(seconds).timeout
 
 
-func travel(u: Dictionary, dest: Vector2i) -> void:
-    var route: Array = board_script.path_to(u, dest, army, rows)
+func travel(u: Dictionary, dest: Vector2i, via: Array = [], speed_factor := 1.0) -> void:
+    var route: Array = via if not via.is_empty() else board_script.path_to(u, dest, army, rows)
     if route.size() < 2:
         focus_cell(u.pos)
         refresh()
@@ -1159,7 +1257,7 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
         pace = 0.19
     elif u.role in ["盗贼","剑士","刺客","王族剑士"]:
         pace = 0.135
-    var seconds := pace * (route.size()-1) * (0.4 if fast else 1.0)
+    var seconds := speed_factor * pace * (route.size()-1) * (0.4 if fast else 1.0)
     focus_cell(dest if instant else u.pos)
     u.pos = dest
     refresh()
@@ -1362,6 +1460,8 @@ func finish_unit(waited := false) -> void:
         return
     if army.any(func(u: Dictionary) -> bool: return u.team == 0 and u.hp > 0 and not u.acted):
         ready_for_input("轮到下一名同伴。")
+        if auto_next:
+            action_finished.emit()
     else:
         await enemy_phase()
 

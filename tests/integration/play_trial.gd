@@ -89,6 +89,9 @@ func run() -> void:
     await capture("preview")
     button("cancel")
     button("cancel")
+    check(game.mode=="busy","undo animates")
+    while game.mode=="busy":
+        await process_frame
     check(game.mode == "selected" and game.army[2].pos == Vector2i(3, 3), "undo move")
     game.instant = true
     tap(Vector2i(5, 3))

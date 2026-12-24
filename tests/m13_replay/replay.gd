@@ -95,7 +95,8 @@ func test_palace() -> void:
     tap(step)
     tap(foe.pos)
     button("weapon_next")
-    button("menu")
+    expect("menu" not in game.hud.active,"预测不显示回主菜单")
+    game.request("menu")
     button("confirm")
     boot()
     await process_frame

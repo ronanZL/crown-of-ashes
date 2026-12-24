@@ -83,6 +83,8 @@ func run() -> void:
     check(game.mode == "preview" and hud.focused == "attack", "forecast")
     pad(JOY_BUTTON_B)
     key(KEY_ESCAPE)
+    while game.mode=="busy":
+        await process_frame
     check(game.mode == "selected" and game.army[2].pos == Vector2i(3,3), "undo in two steps")
     if failures:
         quit(1)
