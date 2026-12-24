@@ -125,6 +125,7 @@ def suites():
 def extended_suites():
     return [
         ("play16","integration/m16_play.gd","M16_PLAY_OK"),
+        ("screen16","m16_mobile/campaign.gd","M16_CAMPAIGN_SCREEN_OK","--mobile","--test-settings"),
         ("platform15","m15_platform/check.gd","M15_PLATFORM_OK","--mobile","--test-settings"),
         ("mobile_scene","integration/release_controls.gd","RELEASE_CONTROLS_OK","--mobile"),
         ("m13_touch","m13_touch/check.gd","M13_TOUCH_OK","--mobile"),
