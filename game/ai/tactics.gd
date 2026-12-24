@@ -96,3 +96,210 @@ static func choose(u: Dictionary, army: Array, rows: Array, board: Script, comba
                 best = {"dest": p, "victim": target}
                 score = value
     return best
+
+
+# 可选策略。只接收战场公开单位，返回原始引用，移动、结算及剧情优先级由调用方负责。
+const Careers = preload("res://progression/career_data.gd")
+const Book = SpellField.Book
+
+
+static func _present(u: Dictionary) -> bool:
+    return u.hp > 0 and not u.get("rescued", false) and not u.get("battle", {}).get("absent", false)
+
+
+static func _staff_ready(u: Dictionary) -> bool:
+    var stick := Book.staff(u)
+    if stick.get("weapon", "") != "治疗杖" or stick.get("kind") != "staff" or stick.get("durability", 0) <= 0:
+        return false
+    var job := Careers.row(u.role)
+    if job.is_empty() or "杖" not in job[1] or stick.get("bound", 0) not in [0, u.id]:
+        return false
+    if stick.get("required", 0) > 0:
+        if not u.has("career") or not u.get("proficiency") is Dictionary:
+            return false
+        if Book.Weapons.status(u, u.role).staff.points < stick.required:
+            return false
+    var battle: Dictionary = u.get("battle", {})
+    return not battle.get("silenced", false) and "silence" not in SpellField.statuses(u)
+
+
+static func _profile(u: Dictionary) -> String:
+    if _staff_ready(u):
+        return "medic"
+    if u.get("rank") == "boss":
+        return "leader"
+    if u.kind in ["bow", "magic"]:
+        return u.kind
+    var job := Careers.row(u.role)
+    if u.get("armored", false) or (not job.is_empty() and job[0] == "重甲"):
+        return "armor"
+    if u.get("mounted", false) or u.get("flying", false):
+        return "rider"
+    if u.name.begins_with("山贼") or u.kind == "axe":
+        return "raider"
+    return u.kind
+
+
+static func _heal_at(u: Dictionary, p: Vector2i, ally: Dictionary, rows: Array, field: Dictionary) -> int:
+    if ally.id == u.id or ally.team != u.team or not _present(ally) or ally.get("disabled", false):
+        return 0
+    if ally.hp >= ally.max_hp or ally.get("battle", {}).get("heal_block", false):
+        return 0
+    if SpellField.distance(p, ally.pos) != 1 or SpellField.region(p, field) != SpellField.region(ally.pos, field):
+        return 0
+    if not SpellField.valid(p, rows, field) or not SpellField.valid(ally.pos, rows, field):
+        return 0
+    return mini(ally.max_hp - ally.hp, Book.TABLE.heal_staff[8] + u.get("mag", 0))
+
+
+# 主控在 travel 后调用。剧情改道、目标被移除、失去资格或重复提交时不消耗杖。
+static func apply_heal(u: Dictionary, decision: Dictionary, army: Array, rows: Array, field: Dictionary = {}) -> int:
+    var ally: Dictionary = decision.get("heal", {})
+    if ally.is_empty() or u.pos != decision.dest or not decision.victim.is_empty():
+        return 0
+    if u.team != 1 or not _present(u) or u.get("acted", false) or u.get("disabled", false) or not _staff_ready(u):
+        return 0
+    if not is_same(SpellField.at(u.pos, army), u) or not is_same(SpellField.at(ally.pos, army), ally):
+        return 0
+    var amount := _heal_at(u, u.pos, ally, rows, field)
+    if amount <= 0 or amount != decision.amount:
+        return 0
+    var stick := Book.staff(u)
+    stick.durability -= 1
+    ally.hp += amount
+    u.acted = true
+    return amount
+
+
+# 只估计当前站位火力，不读取玩家后备装备、意图或随机序列。
+static func _fire(units: Array, rows: Array) -> Dictionary:
+    var fire := {}
+    for unit: Dictionary in units:
+        if unit.kind == "staff" or unit.get("disabled", false):
+            continue
+        for cell: Vector2i in range_cells(unit, rows):
+            fire[cell] = fire.get(cell, 0) + 1
+    return fire
+
+
+static func _formation(p: Vector2i, style: String, allies: Array, foes: Array, risk: int) -> float:
+    var back := style in ["bow", "magic", "medic"]
+    var score := -risk * (7.0 if back or style == "leader" else 1.0)
+    var adjacent := 0
+    var shield := 0
+    for ally: Dictionary in allies:
+        if SpellField.distance(p, ally.pos) != 1:
+            continue
+        adjacent += 1
+        var ranged: bool = ally.max_range > 1 or ally.kind == "staff"
+        if back and not ranged:
+            score += 4.0
+        elif ranged and style in ["armor", "sword", "lance", "leader"]:
+            # 站到射手与逼近的敌人之间，截住最短近战路线。
+            for foe: Dictionary in foes:
+                var d := SpellField.distance(ally.pos, foe.pos)
+                if d <= 4 and SpellField.distance(p, foe.pos) < d:
+                    shield = maxi(shield, 18 if style == "armor" else 9)
+    if style == "leader":
+        score += 7 * mini(2, adjacent)
+    elif style == "sword":
+        score += 3 * mini(2, adjacent)
+    elif style == "raider":
+        score += risk # 接受暴露以便抢攻
+    return score + shield
+
+
+static func _strike_score(style: String, foe: Dictionary, pred: Dictionary, focus: int) -> float:
+    var damage := minf(expected(pred.attacker), foe.hp)
+    var counter := expected(pred.defender)
+    var score := damage - counter * (0.2 if style == "raider" else 0.8)
+    if pred.defender.remaining_hp == 0 and damage > 0:
+        score += 30.0
+    if damage > 0:
+        score += 6 * mini(focus, 2) + 8.0 * (1.0 - float(foe.hp) / foe.max_hp)
+    if style == "rider" and foe.max_range > 1:
+        score += 13 # 切后排
+    elif style == "magic" and foe.def > foe.get("res", 0):
+        score += mini(10, foe.def - foe.get("res", 0))
+    elif style == "bow" and foe.get("flying", false):
+        score += 12
+    elif style == "sword" and pred.attacker.count == 2:
+        score += 5
+    elif style == "raider":
+        score += maxi(0, 10 - foe.def)
+    return score
+
+
+static func tactical(u: Dictionary, army: Array, rows: Array, board: Script, combat: Script,
+        goal: Vector2i, turn: int, field: Dictionary = {}) -> Dictionary:
+    var best := {"dest": u.pos, "victim": {}}
+    if not _present(u) or u.get("acted", false) or u.get("disabled", false):
+        return best
+    var allies := []
+    var foes := []
+    for unit: Dictionary in army:
+        if unit.id == u.id or not _present(unit):
+            continue
+        if unit.team == u.team:
+            allies.append(unit)
+        elif SpellField.valid(unit.pos, rows, field):
+            foes.append(unit)
+    var style := _profile(u)
+    var danger := _fire(foes, rows)
+    var support := _fire(allies, rows)
+    var visible := [u] + allies + foes
+    var stops: Array = board.reachable(u, visible, rows)
+    var waypoint: Vector2i = u.pos
+    for step: Vector2i in board.path_to(u, goal, visible, rows):
+        if step in stops:
+            waypoint = step
+    if goal == u.pos:
+        stops = [u.pos]
+    var advance := distance_field(u, foes, visible, rows) if waypoint == u.pos and stops.size() > 1 else {}
+    var projected := u.duplicate()
+    var high := -INF
+    # 同分沿用 Board 固定遍历顺序，目标同分按编号。
+    foes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.id < b.id)
+    allies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.id < b.id)
+    for p: Vector2i in stops:
+        if not SpellField.valid(p, rows, field):
+            continue
+        var position := _formation(p, style, allies, foes, danger.get(p, 0))
+        if rows[p.y][p.x] == "f" and not u.get("flying", false):
+            position += 4
+        var walk := position
+        if waypoint != u.pos:
+            walk -= SpellField.distance(p, waypoint) * 25
+        elif advance.has(p):
+            walk -= advance[p] * (7 if turn > 3 or style == "raider" else 5)
+        elif p != u.pos:
+            walk -= 50
+        if walk > high:
+            best = {"dest": p, "victim": {}}
+            high = walk
+        if style == "medic" and u.team == 1:
+            for ally: Dictionary in allies:
+                var amount := _heal_at(u, p, ally, rows, field)
+                if amount <= 0:
+                    continue
+                var aid := 95.0 + position + 2 * amount + (45 if ally.hp * 2 <= ally.max_hp else 0)
+                if aid > high:
+                    best = {"dest": p, "victim": {}, "heal": ally, "amount": amount}
+                    high = aid
+        if u.kind == "staff":
+            continue
+        projected.pos = p
+        var cells := range_cells(projected, rows)
+        for foe: Dictionary in foes:
+            if foe.pos not in cells:
+                continue
+            if u.kind == "magic" and SpellField.region(p, field) != SpellField.region(foe.pos, field):
+                continue
+            var pred: Dictionary = combat.preview(projected, foe, rows)
+            if pred.is_empty():
+                continue
+            var attack := 100.0 + position + _strike_score(style, foe, pred, support.get(foe.pos, 0))
+            if attack > high:
+                best = {"dest": p, "victim": foe}
+                high = attack
+    return best
