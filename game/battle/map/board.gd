@@ -4,6 +4,7 @@ const Movement = preload("res://core/contracts/movement.gd")
 
 const Overlay = preload("res://battle/map/m13/overlay.gd")
 
+signal camera_changed
 signal footstep(unit: Dictionary, cell: Vector2i)
 signal walking_at(cell: Vector2)
 signal cell_pressed(cell: Vector2i)
@@ -65,6 +66,10 @@ var _phase := 0.0
 var _walker := -1
 var _path: Array = []
 var _strike: Dictionary = {}
+var _scrolling := false
+var _scroll_goal := Vector2.ZERO
+var _offset := Vector2.ZERO
+var _observing := false
 
 
 static func _inside(cell: Vector2i, rows: Array) -> bool:
@@ -141,7 +146,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
     _font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei"])
     _font.font_weight = 700
-    set_process(_duration > 0.0)
+    set_process(_duration > 0.0 or _scrolling)
     add_child(_beat)
     _beat.timeout.connect(_tick)
     _beat.start(1.0/15.0)
@@ -164,7 +169,7 @@ func _tick() -> void:
         _beat.wait_time = 1.0/15.0
     if scenery:
         _floor.queue_redraw()
-    if not is_processing():
+    if _duration <= 0.0:
         queue_redraw()
 
 
@@ -194,6 +199,11 @@ func _preview_route(path: Array, reduced: bool) -> void:
 
 
 func refresh(view: Dictionary) -> void:
+    if view.get("rows") != _view.get("rows") or view.get("bounds") != _view.get("bounds"):
+        _stop_camera()
+    elif _scrolling and view.get("reduced",false):
+        _stop_camera()
+        _place(_scroll_goal)
     _view = view
     if not view.is_empty():
         var flags: Dictionary = view.get("flags",{})
@@ -297,11 +307,94 @@ func _begin(seconds: float) -> void:
     if seconds <= 0.0:
         _strike = {}
         _walker = -1
-    set_process(seconds > 0.0)
+    set_process(seconds > 0.0 or _scrolling)
     queue_redraw()
 
 
+# 偏移相对于裁剪容器。保留小数积分，只将最终绘制位置对齐到像素。
+func _limit(offset: Vector2, size: Vector2, dims: Vector2) -> Vector2:
+    var limit := size - dims * TILE * scale
+    for axis in 2:
+        offset[axis] = limit[axis]*0.5 if limit[axis] >= 0 else clampf(offset[axis],limit[axis],0.0)
+    return offset
+
+
+func _stop_camera() -> void:
+    _observing = false
+    _scrolling = false
+    set_process(_duration > 0.0)
+
+
+func _place(offset: Vector2, resized: bool = false) -> void:
+    _offset = offset
+    if position != offset.round() or resized:
+        position = offset.round()
+        camera_changed.emit()
+
+
+func camera_pan(offset: Vector2, bounds: Rect2, dims: Vector2) -> void:
+    _stop_camera()
+    _place(_limit(offset,bounds.size,dims))
+
+
+func camera_zoom(level: int, anchor: Vector2, bounds: Rect2, dims: Vector2) -> void:
+    if dims.x <= 0 or dims.y <= 0 or not bounds.has_area():
+        return
+    _stop_camera()
+    var local := to_local(anchor)
+    var fit := minf(bounds.size.x/dims.x,bounds.size.y/dims.y)/TILE
+    var factor := fit if level <= 0 else floorf(fit)+mini(level,2)
+    var resized := scale.x != factor
+    scale = Vector2.ONE * factor
+    _place(_limit(anchor-bounds.position-local*scale,bounds.size,dims),resized)
+
+
+func camera_observe(axis: Vector2, delta: float) -> void:
+    if axis.is_zero_approx() or delta <= 0 or not _view.has("bounds") or _view.rows.is_empty():
+        return
+    if not _observing:
+        _stop_camera()
+        _observing = true
+        _offset = position
+    var dims := Vector2(_view.rows[0].length(),_view.rows.size())
+    var travel := axis.limit_length() * 9.0 * TILE * scale * delta
+    _place(_limit(_offset-travel,_view.bounds.size,dims))
+
+
+func camera_follow(cell: Vector2, reduced: bool = false) -> void:
+    if not _view.has("bounds") or _view.rows.is_empty():
+        return
+    var dims := Vector2(_view.rows[0].length(),_view.rows.size())
+    if not Rect2(Vector2.ZERO,dims).has_point(cell):
+        return
+    var size: Vector2 = _view.bounds.size
+    var tile := scale * TILE
+    var center := (cell+Vector2(0.5,0.5))*tile
+    # 两格多的预滚区。跳格时先保证目标完整入画，再缓入安全区。
+    var edge := (tile*2.25).min(size*0.32)
+    var base := _scroll_goal if _scrolling else position
+    _scroll_goal = _limit((base+center).clamp(edge,size-edge)-center,size,dims).round()
+    if reduced or _view.get("reduced",false):
+        _stop_camera()
+        _place(_scroll_goal)
+        return
+    _observing = false
+    if not _scrolling:
+        _offset = position
+    var margin := (tile*0.5).min(size*0.5)
+    var safe := (_offset+center).clamp(margin,size-margin)-center
+    _place(_limit(safe,size,dims))
+    _scrolling = position != _scroll_goal
+    set_process(_scrolling or _duration > 0.0)
+
+
 func _process(delta: float) -> void:
+    if _scrolling:
+        _place(_offset.lerp(_scroll_goal,1.0-exp(-16.0*delta)))
+        if position == _scroll_goal:
+            _stop_camera()
+    if _duration <= 0.0:
+        return
     _phase += delta / _duration
     if _walker >= 0:
         var step := minf(1.0,_phase) * (_path.size()-1)
@@ -503,6 +596,7 @@ func _draw() -> void:
         var layer := _view.duplicate()
         layer.walker_cell = walker_cell
         scenery.foreground(self,layer,_elapsed)
+    Overlay.badges(self,_view)
     if not _effect.is_empty():
         Overlay.response(self,_center(_effect_cell),_effect,0.0 if reduced else _effect_age/EFFECT_TIME)
 

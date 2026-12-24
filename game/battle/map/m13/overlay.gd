@@ -1,8 +1,8 @@
 extends RefCounted
 
 const Movement = preload("res://core/contracts/movement.gd")
-const HEAT := [Color("#ff994e45"),Color("#ff493f68"),Color("#da154b91")]
-const HOT := [Color("#ffb24d"),Color("#ff6951"),Color("#ff3366")]
+const HEAT := [Color("#b23bd241"),Color("#d5279762"),Color("#cc105981")]
+const HOT := [Color("#e39fff"),Color("#ff85ce"),Color("#ff527e")]
 
 const INK := Color("#101b2b")
 const GOLD := Color("#ffda78")
@@ -43,30 +43,48 @@ static func area(canvas: Node2D, cells: Array, fill: Color, edge: Color, exclude
 
 
 static func ranges(canvas: Node2D, view: Dictionary) -> void:
-    if view.has("heat"):
-        var cells: Array[Vector2i] = []
-        for cell: Vector2i in view.heat:
-            var count: int = view.heat[cell]
-            if count <= 0:
-                continue
-            cells.append(cell)
-            var level := mini(count,3)
-            var corner := Vector2(cell)*32
-            canvas.draw_rect(Rect2(corner,Vector2(32,32)),HEAT[level-1])
-            if level > 1:
-                for i in level:
-                    var p := corner+Vector2(3+i*4,28)
-                    canvas.draw_line(p,p+Vector2(2,-4),Color("#ffccae"),1.5)
-        area(canvas,cells,Color.TRANSPARENT,RED)
-    else:
-        area(canvas, view.get("danger",[]), Color("#e7305924"), Color("#ff829ac9"))
+    var cells: Array[Vector2i] = []
+    var hatches := [PackedVector2Array(),PackedVector2Array(),PackedVector2Array()]
+    var heat: Dictionary = view.get("heat",{})
+    var danger: Array = heat.keys() if view.has("heat") else view.get("danger",[])
+    for cell: Vector2i in danger:
+        var level := mini(heat.get(cell,1),3)
+        if level <= 0:
+            continue
+        cells.append(cell)
+        var corner := Vector2(cell)*32
+        canvas.draw_rect(Rect2(corner,Vector2(32,32)),HEAT[level-1])
+        # 危险程度同时编码为一、二、三道斜纹，移动底色重叠时仍能辨认。
+        var lines: PackedVector2Array = hatches[level-1]
+        for i in level:
+            var p := corner+Vector2(4+i*4,28)
+            lines.append(p)
+            lines.append(p+Vector2(3,-5))
+    area(canvas,cells,Color.TRANSPARENT,Color("#f47acb"))
     area(canvas,view.get("pinned_moves",[]),Color("#a858e035"),VIOLET)
     var tint := action_color(view)
-    var moves := area(canvas, view.moves, Color("#309eff40"), BLUE)
-    var attacks := area(canvas, view.attacks, Color(tint,0.24), tint, moves)
+    var moves := area(canvas, view.moves, Color("#61caff40"), BLUE)
+    var attacks := area(canvas, view.attacks, Color(tint,0.18), tint, moves)
+    # 攻击和移动相邻时保留朝内的红边，不覆盖移动边界。
+    var rim := PackedVector2Array()
+    for cell: Vector2i in attacks:
+        for i in 4:
+            if attacks.has(cell+SIDES[i]):
+                continue
+            var offset := Vector2(cell)*32-Vector2(SIDES[i])*2
+            rim.append(offset+CORNERS[i])
+            rim.append(offset+CORNERS[(i+1)%4])
+    if not rim.is_empty():
+        canvas.draw_multiline(rim,tint,1.5)
     moves.merge(attacks)
     area(canvas, view.get("extra_reach",[]), Color(tint,0.12), Color(tint,0.76), moves)
-    area(canvas, view.get("healing_cells",[]), Color(GREEN,0.19), GREEN)
+    var healing: Array = view.get("healing_cells",[])
+    area(canvas,healing,Color(GREEN,0.28),GREEN)
+    for i in 3:
+        var lines: PackedVector2Array = hatches[i]
+        if not lines.is_empty():
+            canvas.draw_multiline(lines,Color(INK,0.75),3)
+            canvas.draw_multiline(lines,HOT[i],1.5)
 
 
 static func route(canvas: Node2D, path: Array, shown: int = -1, view: Dictionary = {}) -> void:
@@ -83,8 +101,7 @@ static func route(canvas: Node2D, path: Array, shown: int = -1, view: Dictionary
                 _arrow(canvas,points[i]+direction*7,direction)
             else:
                 var next := points[i].direction_to(points[i+1])
-                if next != direction:
-                    _arrow(canvas,points[i]+next*15,next,0.72)
+                _arrow(canvas,points[i]+next*15,next,0.72 if next != direction else 0.55)
             if view.has("rows") and not view.selected.is_empty():
                 var cell: Vector2i = path[i]
                 var extra := Movement.cost(view.selected,view.rows[cell.y][cell.x])-1
@@ -123,10 +140,11 @@ static func brackets(canvas: Node2D, cell: Vector2i, tint: Color, radius: float)
     var center := Vector2(cell)*32 + Vector2(16,16)
     for x: int in [-1,1]:
         for y: int in [-1,1]:
-            var p := center + Vector2(x,y)*radius
+            var p := center + Vector2(x,y)*roundf(radius)
             var lines := PackedVector2Array([p-Vector2(x*7,0),p,p-Vector2(0,y*7)])
             canvas.draw_polyline(lines, INK, 4)
             canvas.draw_polyline(lines, tint, 2)
+            canvas.draw_rect(Rect2(p-Vector2.ONE,Vector2(2,2)),Color("#fff6da"))
 
 
 static func threat(view: Dictionary, cell: Vector2i) -> int:
@@ -167,6 +185,8 @@ static func cursor(canvas: Node2D, view: Dictionary, elapsed: float, age: float 
     var tint := BLUE
     if cell == selected or view.get("markers",{}).has(cell):
         tint = GOLD
+    elif cell in view.get("healing_cells",[]):
+        tint = GREEN
     elif cell in view.attacks and cell not in view.moves:
         tint = action_color(view)
     elif view.get("hover",{}).get("team",0) == 1 or alert:
@@ -175,7 +195,7 @@ static func cursor(canvas: Node2D, view: Dictionary, elapsed: float, age: float 
         tint = HOT[level-1]
     if cell != target:
         brackets(canvas,cell,tint,radius)
-    if alert:
+    if alert and cell != _lethal_landing(view) and cell not in view.get("lethal_cells",[]):
         var p := Vector2(cell)*32 + Vector2(8,8+pulse)
         canvas.draw_circle(p,5,INK)
         canvas.draw_rect(Rect2(p-Vector2(1,3),Vector2(2,4)),RED)
@@ -189,12 +209,41 @@ static func lock_badge(canvas: Node2D, p: Vector2) -> void:
     canvas.draw_circle(p+Vector2(0,1),1,INK)
 
 
+# 风险来自情报层；威胁人数本身不代表致命。放在左下角，避开锁标和已行动标记。
+static func _lethal_landing(view: Dictionary) -> Vector2i:
+    if not view.get("risk",{}).get("lethal",false):
+        return OUT
+    return view.path.back() if not view.path.is_empty() else view.selected.get("pos",OUT)
+
+
+static func badges(canvas: Node2D, view: Dictionary) -> void:
+    for cell: Vector2i in view.get("healing_cells",[]):
+        var p := Vector2(cell)*32+Vector2(5,5)
+        canvas.draw_rect(Rect2(p-Vector2(4,4),Vector2(8,8)),INK)
+        canvas.draw_rect(Rect2(p-Vector2(3,1),Vector2(6,2)),GREEN)
+        canvas.draw_rect(Rect2(p-Vector2(1,3),Vector2(2,6)),GREEN)
+    var cells: Array = view.get("lethal_cells",[])
+    var landing := _lethal_landing(view)
+    if landing != OUT and landing not in cells:
+        cells = cells.duplicate()
+        cells.append(landing)
+    for cell: Vector2i in cells:
+        var p := Vector2(cell)*32+Vector2(6,23)
+        canvas.draw_rect(Rect2(p-Vector2(6,6),Vector2(12,12)),INK)
+        canvas.draw_rect(Rect2(p-Vector2(5,5),Vector2(10,10)),Color("#ca1248"))
+        canvas.draw_rect(Rect2(p-Vector2(3,3),Vector2(6,5)),Color.WHITE)
+        canvas.draw_rect(Rect2(p+Vector2(-2,2),Vector2(4,1)),Color.WHITE)
+        for x: int in [-2,1]:
+            canvas.draw_rect(Rect2(p+Vector2(x,-1),Vector2(1,2)),INK)
+
+
 static func response(canvas: Node2D, p: Vector2, kind: String, t: float) -> void:
     var tint := GREEN if kind == "accept" else (BLUE if kind == "cancel" else RED)
     var alpha := 1.0-smoothstep(0.5,1.0,t)
-    var radius := 14.0-6*t if kind == "accept" else 8.0+7*t
+    p += Vector2(9,7)
+    var radius := 6.0 + 1.5*sin(t*PI)
     if kind == "blocked":
-        p.x += sin(t*TAU*2)*2
+        p.x -= absf(sin(t*TAU*2))*2
     canvas.draw_circle(p,7,Color(INK,0.9*alpha))
     canvas.draw_arc(p,radius,0,TAU,24,Color(tint,alpha),2)
     tint.a = alpha
