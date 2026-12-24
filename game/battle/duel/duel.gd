@@ -186,7 +186,10 @@ func gauges(index: int, t: float, alpha: float) -> void:
         draw_rect(Rect2(x, 72, 496.0 * hp / u.max_hp, 13), Color(GOLD, alpha))
         draw_rect(Rect2(x, 72, 496.0 * shown / u.max_hp, 13), Color(color, alpha))
     caption("演 武 场   /   试 映" if demo else location, 147, 704, 18, Color(GOLD, alpha))
-    caption("跳过   Esc  /  B   ››", 1140, 704, 20, Color(CREAM, alpha))
+    if sidebar and sidebar.get("bindings") and sidebar.get("controls")!="touch":
+        preload("res://ui/prompts.gd").strip(self,font,sidebar.get("bindings"),sidebar.get("controls")!="keys",[["back","跳过"]],Vector2(1160,696),26,224,false)
+    else:
+        caption("跳过  ››",1140,704,20,Color(CREAM,alpha))
 
 
 func glint(pos: Vector2, size: float, color: Color) -> void:

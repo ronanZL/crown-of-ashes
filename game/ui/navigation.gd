@@ -11,7 +11,7 @@ const KEYS := {
 const PAD := {
     JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down",
     JOY_BUTTON_DPAD_LEFT: "left", JOY_BUTTON_DPAD_RIGHT: "right",
-    JOY_BUTTON_A: "accept", JOY_BUTTON_B: "back", JOY_BUTTON_X: "wait",
+    JOY_BUTTON_A: "accept", JOY_BUTTON_B: "back", JOY_BUTTON_X: "inspect", JOY_BUTTON_BACK:"overview",
     JOY_BUTTON_Y: "threat", JOY_BUTTON_LEFT_SHOULDER: "prev",
     JOY_BUTTON_RIGHT_SHOULDER: "next", JOY_BUTTON_START: "panel"
 }
@@ -19,6 +19,8 @@ const DIR := {"up": Vector2i.UP, "down": Vector2i.DOWN, "left": Vector2i.LEFT, "
 
 var game: Match
 var hud: Hud
+var pan := Vector2.ZERO
+var triggers := [false,false]
 var panel := false
 var cursor := Match.NONE
 var held := ""
@@ -43,6 +45,8 @@ func connection_changed(_device: int, _connected: bool) -> void:
 func release() -> void:
     held = ""
     stick = Vector2.ZERO
+    pan = Vector2.ZERO
+    triggers = [false,false]
 
 
 func _process(delta: float) -> void:
@@ -51,6 +55,9 @@ func _process(delta: float) -> void:
             state = ""
         release()
         return
+    if pan.length()>0.25 and can_move_camera() and game.zoom>0:
+        game.pan_to(game.board.position-pan*delta*670.0)
+        game.refresh()
     if active:
         sync()
     if held != "":
@@ -60,12 +67,38 @@ func _process(delta: float) -> void:
             navigate(held)
 
 
+func can_move_camera() -> bool:
+    return game.mode in ["idle","selected","moved"] and game.confirmation=="" and not game.overview and not hud.floating.tray and not game.duel.visible
+
+
 func _input(event: InputEvent) -> void:
+    if event is InputEventKey or event is InputEventJoypadButton:
+        hud.controls = "pad" if event is InputEventJoypadButton else "keys"
+    if event is InputEventScreenTouch:
+        hud.controls = "touch"
+    if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y,JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
+        if not can_move_camera():
+            release()
+            return
+        if event.axis in [JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y]:
+            pan[0 if event.axis==JOY_AXIS_RIGHT_X else 1] = event.axis_value
+        else:
+            var index := int(event.axis==JOY_AXIS_TRIGGER_RIGHT)
+            if event.axis_value>0.65 and not triggers[index]:
+                triggers[index] = true
+                var pivot := game.board.to_global(Vector2(cursor)*32+Vector2(16,16)) if cursor!=Match.NONE else Match.BOUNDS.get_center()
+                game.zoom_map(1 if index else -1,pivot if Match.BOUNDS.has_point(pivot) else Match.BOUNDS.get_center())
+            if event.axis_value<0.25:
+                triggers[index] = false
+        get_viewport().set_input_as_handled()
+        return
     if game.outside_hud():
         state = ""
         release()
         return
     if event is InputEventMouse:
+        if event.device!=InputEvent.DEVICE_ID_EMULATION:
+            hud.controls = ""
         if game.duel.visible:
             if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and game.duel.SKIP.has_point(event.position):
                 game.duel.skip()
@@ -76,7 +109,6 @@ func _input(event: InputEvent) -> void:
             state = ""
             panel = false
             hud.focus_action("")
-            hud.controls = ""
             hud.queue_redraw()
         return
     var op := ""
@@ -139,7 +171,7 @@ func next_unit(step: int) -> void:
 
 
 func sync() -> void:
-    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.audio_page) + str(hud.gallery) + str(game.campaign.serial)
+    var page := str(hud.screen_page)+str(game.overview)+game.mode + game.confirmation + str(hud.settings) + str(hud.audio_page) + str(hud.gallery) + str(game.campaign.serial)
     if page == state:
         return
     state = page
@@ -149,6 +181,8 @@ func sync() -> void:
         held = ""
         if game.team == 0 and not game.selected.is_empty():
             cursor = game.selected.pos
+    elif game.overview:
+        choice = "overview"
     elif game.confirmation != "" or game.mode in ["menu", "victory", "defeat","dialogue","slots","choice","skills"]:
         choice = hud.active.front()
         if game.mode in ["menu","dialogue","slots","defeat"]:
@@ -168,6 +202,32 @@ func sync() -> void:
 func navigate(op: String) -> void:
     sync()
     if game.mode == "busy":
+        return
+    if game.overview:
+        if op in ["back","accept","overview","panel"]:
+            game.toggle_overview()
+            sync()
+        return
+    if game.mode in ["idle","selected","moved"] and game.confirmation=="":
+        if op=="overview" and not hud.floating.tray:
+            game.toggle_overview()
+            sync()
+            return
+        if op=="inspect" and not hud.floating.tray:
+            if game.mode!="idle" or not game.at(cursor).is_empty():
+                game.action("inspect")
+                sync()
+            return
+        if op=="panel" and game.mode=="idle":
+            hud.choose("panel")
+            panel = hud.floating.tray
+            return
+        if op=="back" and hud.floating.tray:
+            hud.choose("panel")
+            panel = false
+            return
+    if op in ["prev","next"] and game.mode=="skills":
+        hud.choose("earlier" if op=="prev" else "later")
         return
     if op == "back":
         if game.confirmation != "":
@@ -203,7 +263,7 @@ func navigate(op: String) -> void:
         elif op == "accept":
             var key := hud.focused
             hud.choose(key)
-            if panel and key == "cancel":
+            if panel and key in ["cancel","art","panel"]:
                 panel = false
                 hud.focus_action("")
     elif op in DIR:
@@ -212,10 +272,14 @@ func navigate(op: String) -> void:
         game.focus_cell(cursor)
         game.hover(cursor)
     elif op == "accept":
-        game.press(cursor)
+        if game.mode in ["selected","moved"] and cursor==game.selected.pos:
+            panel = true
+            hud.focus_action(hud.active.front())
+        else:
+            game.press(cursor)
     elif op in ["prev", "next"] and game.mode in ["idle","selected"]:
         next_unit(-1 if op == "prev" else 1)
-    elif op in ["threat", "wait", "end_turn"] and op in hud.active:
+    elif game.mode in ["selected","moved","idle"] and not game.confirmation and (op in ["threat","end_turn"] or (op=="wait" and op in hud.active)):
         if op == "wait":
             cursor = game.selected.pos
         game.request(op)

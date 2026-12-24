@@ -60,8 +60,8 @@ func run() -> void:
     var camp := run_state.company.camp
     game.select(a)
     Pair.choose(game)
-    answer("1-3")
-    check(game.mode == "choice" and game.prompt.contains("双人战技"),"未解锁不可发动")
+    check("answer_1-3" not in game.hud.active and game.mode=="choice","未解锁隐藏")
+    check("duo" not in game.hud.view.commands.map(func(row): return row.id),"未解锁不可发动")
     game.action("cancel")
     check(game.mode == "selected","恢复选中")
     for ally: Dictionary in [b,c,forest]:
@@ -72,10 +72,9 @@ func run() -> void:
     Bonds.bind(camp,game.army)
     b.pos = Vector2i(2,1)
     Pair.choose(game)
-    answer("1-3")
-    check(game.choices.size() == 1 and game.message.contains("伙伴武器射程"),"联击目标需双方可达")
+    check("answer_1-3" not in game.hud.active,"联击目标需双方可达")
     game.action("cancel")
-    game.action("cancel")
+    check(Match.ContextOrders.unavailable(game).any(func(row): return row.id=="1-3" and row.reason.contains("伙伴武器射程")),"详情保留无效原因")
     b.pos = Vector2i(4,2)
     game.mode = "moved"
     game.origin = Vector2i(1,2)

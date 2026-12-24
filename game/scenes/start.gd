@@ -12,29 +12,26 @@ const Display = preload("res://mobile/display.gd")
 const AndroidBridge = preload("res://mobile/android_bridge.gd")
 const Remap = preload("res://remap/panel.gd")
 var display: Display
-var remap: Remap
-var layout_index := 0
-const LAYOUTS := ["自动","上下交换","单屏","强制上下分区"]
 var session := Match.new()
+var remap: Remap
+var native_window: Node
+var mobile := false
+var preferences_file := ""
 
 
 func install_controls() -> void:
-    var mobile := OS.has_feature("android") or "--mobile" in OS.get_cmdline_user_args()
+    mobile = OS.has_feature("android") or "--mobile" in OS.get_cmdline_user_args()
+    var real := DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script") and not "--test-settings" in OS.get_cmdline_user_args()
+    if real:
+        load_layout("user://displays-v1.cfg")
     if mobile:
-        get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
         get_tree().quit_on_go_back = false
         Input.emulate_mouse_from_touch = false
-        display = Display.new()
-        add_child(display)
-        display.attach(session)
-        if OS.has_feature("android"):
-            var bridge := AndroidBridge.new()
-            add_child(bridge)
-            bridge.attach(display)
+    if mobile or session.hud.screen.dual or session.hud.screen.simulation:
+        install_display()
     remap = Remap.new()
     add_child(remap)
     session.hud.bindings = remap.bindings
-    var real := DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script") and OS.get_cmdline_user_args().has("--test-settings")==false
     if real:
         get_tree().auto_accept_quit = false
         get_window().close_requested.connect(session.sound.shutdown)
@@ -45,25 +42,71 @@ func install_controls() -> void:
     remap.changed.connect(session.hud.queue_redraw)
     remap.closed.connect(session.hud.queue_redraw)
     session.remap_requested.connect(open_remap)
+    session.hud.action.connect(func(key: String) -> void:
+        if key=="display_options":
+            apply_layout.call_deferred(true))
     if display:
         display.overlay = remap
-        session.hud.layout_name = LAYOUTS[0]
-        session.hud.action.connect(func(key: String) -> void:
-            if key=="layout":
-                layout_index = (layout_index+1)%LAYOUTS.size()
-                session.hud.layout_name = LAYOUTS[layout_index]
-                display.set_layout(layout_index==2,layout_index==1,layout_index==3)
-                session.refresh())
-        display.layout_changed.connect(func(_layout: String,_token: int) -> void:
-            if remap.visible:
-                remap.open(display.primary.region))
+    apply_layout(false)
+
+
+func install_display() -> void:
+    if display:
+        return
+    get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+    display = Display.new()
+    add_child(display)
+    display.attach(session)
+    display.overlay = remap
+    if remap:
+        move_child(remap,-1)
+    if OS.has_feature("android"):
+        var bridge := AndroidBridge.new()
+        add_child(bridge)
+        bridge.attach(display)
+    elif not mobile and OS.get_name()=="Windows":
+        native_window = preload("res://scenes/auxiliary.gd").new()
+        add_child(native_window)
+    display.layout_changed.connect(func(_layout: String,_token: int) -> void:
+        if remap and remap.visible:
+            remap.open(display.primary.region))
+
+
+func load_layout(path: String) -> void:
+    preferences_file = path
+    var file := ConfigFile.new()
+    if file.load(path)==OK:
+        for key: String in session.hud.screen:
+            var value: Variant = file.get_value("display",key,session.hud.screen[key])
+            if key=="detail":
+                if value is int and value>=0 and value<=2:
+                    session.hud.screen[key] = value
+            elif value is bool:
+                session.hud.screen[key] = value
+
+
+func apply_layout(save: bool) -> void:
+    var config: Dictionary = session.hud.screen
+    if save and preferences_file!="":
+        var file := ConfigFile.new()
+        for key: String in config:
+            file.set_value("display",key,config[key])
+        if file.save(preferences_file)!=OK:
+            push_warning("无法保存双屏设置")
+    if (config.dual or config.simulation) and display==null:
+        install_display()
+    if display:
+        display.preferences(config.dual,config.swap,config.touch,config.simulation,config.detail)
+        if native_window:
+            native_window.configure(display,config)
+    session.refresh()
 
 
 func check_launch() -> void:
     if not session.sound.active or not is_instance_valid(remap) or session.mode!="menu":
         push_error("启动服务检查失败")
     else:
-        print("COA_LAUNCH_OK ",display.layout if display else "desktop")
+        print("COA_LAUNCH_OK ",display.layout if mobile else "desktop")
     session.hud.choose("quit")
 
 

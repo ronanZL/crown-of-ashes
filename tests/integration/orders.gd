@@ -16,7 +16,7 @@ func run() -> void:
     button("answer_close")
     check(game.mode=="idle" and game.snapshot()==saved,"手册关闭")
     tap(prince.pos)
-    check("weapons" in game.hud.active and "inspect" in game.hud.active and "bag" in game.hud.active,"序章指令")
+    check("weapons" in game.hud.active and "inspect" in game.hud.active and "bag" not in game.hud.active and "art" not in game.hud.active and "strike" not in game.hud.active,"序章指令及满血隐藏")
     for tick in 14:
         await process_frame
     game.hover(Vector2i(7,6))
@@ -42,6 +42,7 @@ func run() -> void:
     tap(prince.pos)
     check(game.selected==prince,"缩放后仍能选人")
     root.push_input(wheel,true)
+    game.pan_to(Vector2(game.board.position.x,0))
     var start_y: float = game.board.position.y
     game.instant = false
     game.press(Vector2i(7,6))

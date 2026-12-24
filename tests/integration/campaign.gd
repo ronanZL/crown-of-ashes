@@ -59,6 +59,8 @@ func click(pos: Vector2) -> void:
 func button(name: String) -> void:
     if failed:
         return
+    if game.mode=="idle" and game.confirmation=="" and name not in game.hud.active and "panel" in game.hud.active and not game.hud.floating.tray:
+        button("panel")
     var b: Button = game.hud.get_node_or_null(name)
     check(b != null and b.visible,"button " + name)
     if not failed:

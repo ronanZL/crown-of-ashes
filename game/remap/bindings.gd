@@ -16,7 +16,7 @@ const PAD_LABELS := ["上", "下", "左", "右", "确认", "返回", "上一人"
     "战场菜单", "详情", "威胁", "全览"]
 # Godot 南、东、西、北对应任天堂 B、A、Y、X。
 const FLIP := [JOY_BUTTON_B, JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_X]
-const LABELS := ["上", "下", "左", "右", "确认", "返回", "上一人", "下一人", "侧栏",
+const LABELS := ["上", "下", "左", "右", "确认", "返回", "上一人", "下一人", "战场菜单",
     "待机", "威胁", "结束回合", "上 · 副键", "下 · 副键", "左 · 副键", "右 · 副键", "确认 · 副键"]
 const ACTIONS := ["up", "down", "left", "right", "accept", "back", "prev", "next",
     "panel", "wait", "threat", "end_turn"]

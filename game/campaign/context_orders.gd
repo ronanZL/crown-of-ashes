@@ -149,6 +149,10 @@ static func _personal(game: Node) -> Dictionary:
     return info
 
 
+static func learned(u: Dictionary, spell: Dictionary) -> bool:
+    return spell.school == "staff" or spell.id == "bolt" or spell.id in u.get("spells",[])
+
+
 # 详情页按需查询全部失败原因。菜单只需找到每类首个合法选项。
 static func _skills(game: Node, explain: bool) -> Array:
     var result := []
@@ -161,7 +165,7 @@ static func _skills(game: Node, explain: bool) -> Array:
             result.append({"id":"art","text":"战技" if game.art_id == "" else "切换战技"})
             break
     for spell: Dictionary in Magic.actions(game.selected):
-        if spell.school != "staff" and spell.id != "bolt" and spell.id not in game.selected.get("spells",[]):
+        if not learned(game.selected,spell):
             continue
         spell.reason = _spell_reason(game,spell)
         if explain and spell.reason != "":

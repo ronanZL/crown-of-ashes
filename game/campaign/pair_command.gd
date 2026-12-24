@@ -13,7 +13,7 @@ static func choose(session: Node) -> void:
     var actors := {}
     for u: Dictionary in session.army:
         actors[u.id] = u
-    var options := Duos.options(a,session.army,camp)
+    var options := Duos.options(a,session.army,camp).filter(session.legal_duo)
     var pairs := []
     for item: Dictionary in options:
         var b: Dictionary = actors[item.partner]

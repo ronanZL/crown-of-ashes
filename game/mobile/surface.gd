@@ -80,7 +80,7 @@ func compose() -> void:
             heading = "覆盖已有存档？"
             note = v.slots.get(game.confirmation,"")
     elif game.mode in BATTLE:
-        area = Rect2(648,112,600,576)
+        area = Rect2(648,112,600,538)
         heading += "    /    第 %d 回合    ·    %s" % [v.turn,"我方" if v.team == 0 else "敌方"]
         note = v.get("brief","")
         if v.chapter == 0:
@@ -144,7 +144,7 @@ func target(p: Vector2) -> String:
     if page.has_point(p) and game.hud.visible:
         for key: String in game.hud.active:
             var b: Button = game.hud.buttons[key]
-            if b.visible and b.get_global_rect().has_point(p):
+            if b.visible and b.modulate.a>0 and b.get_global_rect().has_point(p):
                 return "@page"
     if map_box.has_point(p):
         return "@map"
@@ -253,6 +253,13 @@ func _draw() -> void:
         draw_line(Vector2(40,92),Vector2(1240,92),GOLD,2)
         if game.mode in BATTLE and game.confirmation == "":
             _battle(game.hud.view)
+            if game.hud.controls!="touch" and game.mode!="busy":
+                var prompts := [["accept","确定"],["back","取消"]]
+                if "weapon_next" in game.hud.active:
+                    prompts.append_array([["prev","上一把"],["next","下一把"]])
+                elif game.mode!="preview":
+                    prompts.append(["panel","指令"])
+                preload("res://ui/prompts.gd").strip(self,game.hud.bold,game.hud.bindings,game.hud.controls!="keys",prompts,Vector2(944,676),30,588)
         elif game.mode == "dialogue":
             draw_multiline_string(game.hud.regular,Vector2(104,202),note,HORIZONTAL_ALIGNMENT_LEFT,1072,36,6,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
         else:

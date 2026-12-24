@@ -1,0 +1,256 @@
+extends RefCounted
+
+const Cards = preload("res://ui/float_cards.gd")
+const Prompts = preload("res://ui/prompts.gd")
+const Orders = preload("res://campaign/orders.gd")
+const Guide = preload("res://guide/handbook.gd")
+const FULL := Rect2(0,0,1280,720)
+const OUT := Vector2i(-1,-1)
+const INK := Color("0c192af5")
+const GOLD := Color("efc677")
+var tray := false
+var menu := Rect2()
+var cards := {}
+var pins: Array[Vector2] = []
+var radius := 25.0
+var note_box := Rect2()
+var tips_center := Vector2(640,686)
+var last_page := ""
+var since := 0.0
+var quiet := 0.0
+var card_start := {}
+var last_places := {}
+var taught_art := false
+var unlock_seconds := 0.0
+
+func point(v: Dictionary, cell: Vector2i) -> Vector2:
+    return v.board_pos+(Vector2(cell)+Vector2(0.5,0.5))*v.tile_size
+
+
+func command_menu(h, entries: Array, anchor: Vector2) -> void:
+    var w := 168
+    var step := mini(44, floori(452.0/entries.size()))
+    var height := entries.size()*step+12
+    var y := clampf(anchor.y-height/2.0,115,640-height)
+    var v: Dictionary = h.view
+    var from_left := anchor.x<640
+    var best := INF
+    var zone := {}
+    for p: Vector2i in v.moves:
+        zone[p] = true
+    for p: Vector2i in v.attacks:
+        zone[p] = true
+    for p: Vector2i in v.get("markers",{}):
+        zone[p] = true
+    for u: Dictionary in v.units:
+        if u.hp>0:
+            zone[u.pos] = true
+    var avoid: Array[Vector2] = []
+    for p: Vector2i in zone:
+        avoid.append(point(v,p))
+    var x_list := [anchor.x+radius+18,anchor.x-radius-18-w]
+    if not from_left:
+        x_list.reverse()
+    x_list.append_array([1098.0,14.0])
+    for x: float in x_list:
+        if x<10 or x+w>1270:
+            continue
+        for dy: float in [0.0,78.0,-78.0,165.0,-165.0]:
+            var rect := Rect2(roundf(x),roundf(clampf(y+dy,115,640-height)),w,height)
+            var score := rect.get_center().distance_to(anchor)
+            var padded := rect.grow(radius+3)
+            for p: Vector2 in avoid:
+                if padded.has_point(p):
+                    score += 2000
+            if padded.has_point(anchor):
+                score += 100000
+            if score<best:
+                best = score
+                menu = rect
+    for i in entries.size():
+        var row: Dictionary = entries[i]
+        h.button(row.id,row.text,int(menu.position.x)+7,int(menu.position.y)+7+step*i,w-14,step-3,row.id=="strike")
+
+
+func place(kind: String, size: Vector2, options: Array) -> Rect2:
+    var best := INF
+    var answer := Rect2()
+    for candidate: Vector2 in options:
+        var zone := Rect2(candidate,size)
+        if not FULL.encloses(zone):
+            continue
+        var penalty := 0.0
+        for r: Rect2 in cards.values():
+            if zone.grow(6).intersects(r):
+                penalty += 1000000.0
+        if zone.grow(5).intersects(menu) and menu.has_area():
+            penalty += 1000000.0
+        for i in pins.size():
+            if zone.grow(radius).has_point(pins[i]):
+                penalty += 1000.0 if i<3 else 1.0
+        if penalty<best:
+            answer = zone
+            best = penalty
+        if penalty==0:
+            break
+    if best<1000000 and (best<1000 or kind=="forecast"):
+        cards[kind] = answer
+        if last_places.get(kind,Rect2())!=answer:
+            card_start[kind] = Time.get_ticks_msec()
+        last_places[kind] = answer
+        return answer
+    return Rect2()
+
+
+func prepare(h) -> void:
+    var v: Dictionary = h.view
+    var mode: String = v.mode
+    if mode=="idle" and v.get("chapter",-1)==2 and not taught_art and v.get("teaching",true):
+        taught_art = true
+        unlock_seconds = 6.0
+    var now := mode+str(v.get("chapter",-1))+str(tray)
+    if last_page!=now:
+        since = 0
+        quiet = 0
+        last_page = now
+    menu = Rect2()
+    cards.clear()
+    note_box = Rect2()
+    pins.clear()
+    radius = ceilf(v.tile_size*0.5)
+    if v.get("overview",false):
+        h.button("overview","返回战场",1100,656,160,46)
+        return
+    if mode=="busy":
+        return
+    for cell: Vector2i in [v.hover_cell,v.selected.get("pos",OUT),v.target.get("pos",OUT)]:
+        pins.append(point(v,cell))
+    for cell: Vector2i in v.path:
+        pins.append(point(v,cell))
+    for u: Dictionary in v.units:
+        if u.hp>0:
+            pins.append(point(v,u.pos))
+    if mode=="preview":
+        var spots := [Vector2(400,348),Vector2(400,20),Vector2(16,188),Vector2(784,188)]
+        var pos := place("forecast",Vector2(480,308),spots).position
+        var x := int(pos.x)
+        var y := int(pos.y)
+        h.button("cancel","取消",x+10,y+212,110,40)
+        h.button("attack","确认攻击",x+126,y+212,222,40,true)
+        h.button("menu","回主菜单",x+354,y+212,116,40)
+        if v.compare:
+            h.button("weapon_prev","‹ 上一把",x+10,y+258,134,40)
+            h.button("weapon_next","下一把 ›",x+336,y+258,134,40)
+        if v.can_assist:
+            h.button("assist","协攻  "+("开" if v.assist else "关"),x+150,y+258,180,40)
+        tips_center = Vector2(640,686)
+        return
+    var story: bool = v.get("chapter",-1)>=0
+    if mode=="idle":
+        if tray:
+            var list := []
+            if story:
+                list.append({"id":"save","text":"保存进度"})
+                if v.can_undo and v.remaining>0:
+                    list.append({"id":"undo","text":"回溯  %d"%v.remaining})
+            list.append({"id":"end_turn","text":"结束回合"})
+            list.append({"id":"overview","text":"战场全览"})
+            list.append({"id":"threat","text":"威胁  "+("开" if v.threat else "关")})
+            list.append({"id":"speed","text":"动画  "+("快速" if v.fast else "普通")})
+            if story:
+                list.append({"id":"handbook","text":"战场手册"})
+            list.append({"id":"menu","text":"回主菜单"})
+            list.append({"id":"panel","text":"返回战场"})
+            command_menu(h,list,Vector2(1260,360))
+        else:
+            h.button("panel","战场菜单",1102,650,162,50)
+            if story:
+                h.button("handbook","战场手册",1102,597,162,46)
+    else:
+        var entries: Array = v.commands.duplicate()
+        entries.append({"id":"cancel","text":"撤销移动" if mode=="moved" else "取消"})
+        command_menu(h,entries,point(v,v.selected.pos))
+    var shown: Dictionary = v.hover if not v.hover.is_empty() else v.selected
+    if not shown.is_empty():
+        place("unit",Vector2(300,104),[Vector2(14,14),Vector2(966,14),Vector2(14,532),Vector2(490,14)])
+    place("phase",Vector2(278,66),[Vector2(988,14),Vector2(14,14),Vector2(501,14),Vector2(14,120)])
+    if v.hover_cell!=OUT or not v.selected.is_empty():
+        place("tile",Vector2(222,64),[Vector2(14,642),Vector2(14,572),Vector2(528,14),Vector2(14,128)])
+    tips_center = Vector2(643,684)
+    if Rect2(257,660,772,48).grow(radius).has_point(pins[0]):
+        tips_center.y = 38
+    note_box = place("notice",Vector2(506,42),[Vector2(387,14),Vector2(387,606),Vector2(387,124)])
+    if tips_center.y==38 and (note_box.position.y==14 or Rect2(253,13,780,52).intersects(cards.get("phase",Rect2()))):
+        tips_center.y = 684
+
+
+func draw(h) -> void:
+    var v: Dictionary = h.view
+    var mode: String = v.mode
+    if v.get("overview",false):
+        return
+    if mode=="busy":
+        if v.team==1:
+            h.draw_rect(Rect2(538,14,204,36),Color("441c2be8"))
+            h.label("敌 方 阶 段",538,39,204,18,h.RED,h.CENTER,true)
+        return
+    var detail: int = h.screen.detail if h.dual_active else 2
+    var frame_time := Time.get_ticks_msec()
+    var card_view := v.duplicate()
+    card_view.card_unit = v.hover if not v.hover.is_empty() else v.selected
+    for kind: String in cards:
+        if kind=="notice" or (detail<2 and (detail==0 or kind!="phase")):
+            continue
+        var box: Rect2 = cards[kind]
+        var progress := 1.0 if v.get("reduced",false) else clampf((frame_time-card_start.get(kind,0))/135.0,0,1)
+        if kind=="forecast":
+            h.draw_rect(box,INK)
+            h.draw_rect(box,GOLD,false,2)
+            box.size.y = 206
+        elif progress<1:
+            box.position.x += roundf((-15 if box.position.x<600 else 15)*(1-progress)*(1-progress))
+        Cards.draw(h,kind,box,card_view)
+    if detail<2:
+        return
+    if menu.has_area():
+        h.draw_rect(menu.grow(3),Color("060c16b5"))
+        h.draw_rect(menu,INK)
+        h.draw_rect(menu,GOLD,false,2)
+    var message := ""
+    if mode!="preview":
+        message = Orders.path_info(v)
+        if message=="" and mode=="idle" and v.report!="":
+            message = v.report
+        if message=="" and mode in ["moved","selected"] and (v.get("special",false) or v.pending_weapon>=0):
+            message = v.art_name+"  ·  "+v.selected.weapon+"　选择目标"
+        if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2:
+            message = "战技已开放　装备主动战技后，射程内有目标时可选用"
+        if message=="" and v.get("teaching",true):
+            message = Guide.tip(v)
+        if message!="" and note_box.has_area() and tips_center.y>100:
+            var rect := note_box
+            if message.length()>32:
+                rect.size.y = 74
+                h.draw_rect(rect,INK)
+                h.draw_multiline_string(h.regular,rect.position+Vector2(12,20),message,h.CENTER,482,15,3,GOLD,TextServer.BREAK_GRAPHEME_BOUND)
+            else:
+                h.draw_rect(rect,Color("081524e8"))
+                h.label(message,int(rect.position.x)+9,int(rect.position.y)+28,488,17,GOLD,h.CENTER)
+    if h.controls=="touch":
+        return
+    var pad: bool = h.controls!="keys"
+    var pairs := [["accept","确定"],["back","取消"]]
+    if mode=="preview":
+        if v.compare:
+            pairs.append_array([["prev","上一把"],["next","下一把"]])
+    elif not tray:
+        if pad and ("inspect" in h.active or (mode=="idle" and not v.hover.is_empty())):
+            pairs.append(["inspect","详情"])
+        pairs.append(["threat","威胁"])
+        pairs.append(["panel","菜单" if mode=="idle" else "指令"])
+        if mode=="idle":
+            pairs.append(["prev","上一人"])
+            pairs.append(["next","下一人"])
+    var strip := Prompts.strip(h,h.bold,h.bindings,pad,pairs,tips_center,26,780)
+    if h.bindings and not v.get("reduced",false) and quiet>3.0:
+        h.draw_rect(strip,Color(0.03,0.07,0.13,smoothstep(3.0,3.45,quiet)*0.46))

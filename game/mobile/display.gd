@@ -245,7 +245,7 @@ func _input(event: InputEvent) -> void:
             var tap := InputEventScreenTouch.new()
             tap.position = event.position
             tap.pressed = event.pressed
-            touch(tap)
+            touch(tap,false,true)
         elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
             var drag := InputEventScreenDrag.new()
             drag.position = event.position
@@ -294,7 +294,7 @@ func secondary_touch(event: InputEvent, token: int) -> void:
         touch(event,true)
 
 
-func touch(event: InputEvent, external: bool = false) -> void:
+func touch(event: InputEvent, external: bool = false, mouse_input := false) -> void:
     if not _focused or not _resumed or not (event is InputEventScreenTouch or event is InputEventScreenDrag):
         return
     _compose()
@@ -325,7 +325,7 @@ func touch(event: InputEvent, external: bool = false) -> void:
                 nav.panel = false
                 nav.state = ""
                 game.hud.focus_action("")
-                game.hud.controls = ""
+                game.hud.controls = "" if mouse_input else "touch"
                 game.hud.queue_redraw()
             game.hub.release()
         else:
@@ -391,6 +391,7 @@ func _activate(key: String, p: Vector2) -> void:
         "@speed": game.duel.speed = 1.65 if game.duel.speed < 1.5 else 1.0
         "@skip": game.duel.skip()
         "@map","@page":
+            var source: String = game.hud.controls
             var move := InputEventMouseMotion.new()
             move.position = p
             move.global_position = p
@@ -402,6 +403,7 @@ func _activate(key: String, p: Vector2) -> void:
                 mouse.button_index = MOUSE_BUTTON_LEFT
                 mouse.pressed = down
                 scene.push_input(mouse,true)
+            game.hud.controls = source
         _:
             if key.begins_with("@row") and game.mode == "camp":
                 var index := key.trim_prefix("@row").to_int()

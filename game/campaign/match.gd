@@ -70,7 +70,16 @@ var show_bars := false
 var teaching := true
 var skill_hint := ""
 var last_tick := 0
-const BOUNDS := Rect2(32,36,810,648)
+const BOUNDS := Rect2(0,0,1280,720)
+const ContextOrders = preload("res://campaign/context_orders.gd")
+var horizon := preload("res://ui/horizon.gd").new()
+var order_list: Array = []
+var overview := false
+var old_zoom := 0
+var old_pos := Vector2.ZERO
+var old_scale := Vector2.ONE
+var can_compare := false
+var can_assist := false
 var zoom := 0
 var viewport_map := Control.new()
 
@@ -87,6 +96,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     viewport_map.size = BOUNDS.size
     viewport_map.clip_contents = true
     viewport_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(horizon)
     add_child(viewport_map)
     viewport_map.add_child(board)
     board.position = Vector2.ZERO
@@ -120,6 +130,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(ending)
     ending.closed.connect(func() -> void: action("menu"))
     ending.new_cycle.connect(start_cycle)
+    position_board()
     refresh()
 
 
@@ -143,9 +154,12 @@ func refresh() -> void:
     hud.visible = not outside_hud()
     hub.visible = mode == "camp"
     if outside_hud():
+        horizon.hide()
         board.hide()
         return
+    horizon.visible = mode!="menu"
     var view := {
+        "commands":order_list, "overview":overview, "compare":can_compare, "can_assist":can_assist,
         "levels":sound.levels, "show_bars":show_bars, "teaching":teaching,
         "special":art_id!="", "extra_reach":extra_reach, "skills":skill_hint,
         "bounds":BOUNDS, "board_pos":board.global_position, "tile_size":board.scale.x*32.0,
@@ -195,6 +209,7 @@ func refresh() -> void:
 
 
 func clear_selection() -> void:
+    order_list = []
     pending_weapon = -1
     extra_reach = []
     skill_hint = ""
@@ -237,7 +252,8 @@ func leave_campaign() -> void:
 
 func position_board() -> void:
     var dims := Vector2(rows[0].length(),rows.size())
-    var pixels := minf(810.0/dims.x,648.0/dims.y)
+    var pixels := minf(BOUNDS.size.x/dims.x,BOUNDS.size.y/dims.y)
+    overview = false
     zoom = 0
     board.scale = Vector2.ONE * pixels / 32.0
     board.position = ((BOUNDS.size - dims*pixels)*0.5).round()
@@ -246,6 +262,38 @@ func position_board() -> void:
         painter.chapter = campaign.chapter
         painter.route = campaign.route()
     duel.set_stage(campaign.chapter,campaign.route())
+    sync_horizon()
+
+
+func sync_horizon() -> void:
+    horizon.fit(duel.backdrop,Rect2(board.position,Vector2(rows[0].length(),rows.size())*board.scale*32))
+
+
+func legal_spell(row: Dictionary) -> bool:
+    return ContextOrders.learned(selected,row) and ContextOrders._spell_reason(self,row)==""
+
+
+func legal_duo(row: Dictionary) -> bool:
+    return ContextOrders._duo_reason(self,row)==""
+
+
+func toggle_overview() -> void:
+    if mode not in ["idle","selected","moved"] or confirmation!="":
+        return
+    overview = not overview
+    if overview:
+        old_zoom = zoom
+        old_pos = board.position
+        old_scale = board.scale
+        zoom = 0
+        var size_cells := Vector2(rows[0].length(),rows.size())
+        board.scale = Vector2.ONE*minf(BOUNDS.size.x/size_cells.x,BOUNDS.size.y/size_cells.y)/32.0
+        pan_to(Vector2.ZERO)
+    else:
+        zoom = old_zoom
+        board.scale = old_scale
+        pan_to(old_pos)
+    refresh()
 
 
 func pan_to(offset: Vector2) -> void:
@@ -253,6 +301,7 @@ func pan_to(offset: Vector2) -> void:
     for axis in 2:
         offset[axis] = limit[axis]*0.5 if limit[axis]>=0 else clampf(offset[axis],limit[axis],0.0)
     board.position = offset.round()
+    sync_horizon()
 
 
 func focus_cell(cell: Vector2i) -> void:
@@ -275,7 +324,9 @@ func follow_actor(cell: Vector2) -> void:
 
 func zoom_map(step: int, anchor: Vector2) -> void:
     var dims := Vector2(rows[0].length(),rows.size())
-    var fit := minf(810.0/dims.x,648.0/dims.y)/32.0
+    if overview:
+        return
+    var fit := minf(BOUNDS.size.x/dims.x,BOUNDS.size.y/dims.y)/32.0
     var at_pixel := board.to_local(anchor)
     zoom = clampi(zoom+step,0,2)
     board.scale = Vector2.ONE*(fit if zoom==0 else floorf(fit)+zoom)
@@ -722,12 +773,12 @@ func update_range() -> void:
     for cell: Vector2i in moves:
         fringe.erase(cell)
     extra_reach = fringe.keys()
+    order_list = ContextOrders.entries(self)
 
 
 func cycle_art() -> void:
     var available := [{"id":"","description":"普通攻击，可触发追击或协攻。","reason":""}]
-    for item: Dictionary in Run.Magic.art_actions(selected):
-        available.append(item)
+    available.append_array(ContextOrders.available_arts(self))
     var index := 0
     for i in available.size():
         if available[i].id == art_id:
@@ -747,14 +798,14 @@ func cycle_art() -> void:
     update_range()
 
 
-func predict(unit: Dictionary, slot: int) -> Dictionary:
+func predict(unit: Dictionary, slot: int, technique: String = art_id) -> Dictionary:
     var actor := Orders.compare(selected,slot).duplicate(true)
     if campaign.chapter < 2:
         return combat.preview(actor,unit,rows)
     var copy := army.duplicate(true)
     copy[army.find(selected)] = actor
     actor.battle.moved = moved
-    return Run.Magic.preview(actor,copy[army.find(unit)],rows,copy,art_id,assist,campaign.flags.get("spell_field",{}))
+    return Run.Magic.preview(actor,copy[army.find(unit)],rows,copy,technique,assist,campaign.flags.get("spell_field",{}))
 
 
 func forecast(unit: Dictionary) -> void:
@@ -765,6 +816,9 @@ func forecast(unit: Dictionary) -> void:
 
 
 func press(cell: Vector2i) -> void:
+    if overview:
+        toggle_overview()
+        return
     if not confirmation.is_empty() or team != 0 or mode not in ["idle", "selected", "moved"]:
         return
     var unit := at(cell)
@@ -775,6 +829,8 @@ func press(cell: Vector2i) -> void:
         forecast(unit)
         if not preview.is_empty():
             previous = mode
+            can_compare = campaign.chapter>=0 and art_id=="" and Orders.can_cycle(self,unit)
+            can_assist = preview.has("assist")
             mode = "preview"
             target = unit
             path = []
@@ -794,7 +850,7 @@ func press(cell: Vector2i) -> void:
         update_range()
         message = "可取消这次移动。"
         if campaign.chapter>=0:
-            message = "点射程内敌人看预测，或用「攻击」挑选武器。"
+            message = "选择指令，或返回重新移动。"
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:
             message = "只有艾德里安能带队撤离，请为他留出南门。"
     elif not unit.is_empty() and unit.team == 1:
@@ -882,7 +938,13 @@ func action(key: String) -> void:
     elif key in ["weapon_prev","weapon_next"] and mode=="preview" and art_id=="" and campaign.chapter>=0:
         Orders.cycle(self,-1 if key=="weapon_prev" else 1)
         return
-    elif key in ["weapons","strike","inspect","bag","art"] and mode in ["selected","moved"] and campaign.chapter>=0:
+    elif key=="overview":
+        toggle_overview()
+        return
+    elif key=="inspect" and mode=="idle" and not at(hover_cell).is_empty():
+        await Orders.inspect_unit(self,at(hover_cell))
+        return
+    elif key in ["weapons","strike","inspect","bag","heal","magic","duo","personal","art"] and mode in ["selected","moved"]:
         if pending_weapon>=0 and key!="inspect":
             pending_weapon = -1
             update_range()
@@ -890,16 +952,24 @@ func action(key: String) -> void:
             await Orders.inspect_unit(self)
             return
         if key in ["weapons","strike"]:
+            if campaign.chapter<0:
+                message = "选择射程内的敌军。"
+                refresh()
+                return
             await Orders.choose(self,key=="strike")
             return
-        if key=="art":
-            if campaign.chapter>=2:
+        match key:
+            "art":
                 cycle_art()
-            else:
-                message = "第一章胜利后可配置特技，第二章起可用战技。"
-            refresh()
-            return
-        await field_kit()
+                refresh()
+            "magic":
+                await SpellCommands.choose(self)
+            "duo":
+                await PairCommand.choose(self)
+            "personal":
+                await MapCommands.choose(self)
+            "bag","heal":
+                await field_kit(key)
         return
     elif key == "assist" and mode == "preview" and campaign.chapter >= 2:
         assist = not assist
@@ -974,6 +1044,7 @@ func action(key: String) -> void:
                 target = {}
                 preview = {}
                 mode = previous
+                update_range()
                 message = "选择目标或待机。"
             "moved":
                 selected.pos = origin
@@ -1046,7 +1117,13 @@ func _unhandled_input(event: InputEvent) -> void:
             get_viewport().set_input_as_handled()
             return
     if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
-        if not confirmation.is_empty():
+        if overview:
+            toggle_overview()
+            get_viewport().set_input_as_handled()
+        elif hud.floating.tray:
+            hud.choose("panel")
+            get_viewport().set_input_as_handled()
+        elif not confirmation.is_empty():
             request("dismiss")
             get_viewport().set_input_as_handled()
         elif mode=="choice" and not prompt.is_empty():
@@ -1162,39 +1239,22 @@ func ask(title: String, body: String, options: Array) -> String:
     return answer
 
 
-func field_kit() -> void:
+func field_kit(key: String) -> void:
     var prior := mode
-    var options := Kit.options(selected,army,campaign.chapter,campaign.flags)
-    var star := MapCommands.entry(self) if campaign.chapter>=2 else {}
-    if not star.is_empty():
-        options.insert(options.size()-1,star)
-    if campaign.chapter>=2 and not Run.Magic.actions(selected).is_empty():
-        options.insert(0,{"id":"magic","text":"法术与杖","impact":"切换法术、支援或改变地形"})
-    if campaign.contemporary() and not PairCommand.Duos.options(selected,army,campaign.company.camp).is_empty():
-        options.insert(0,{"id":"duo","text":"双人战技","impact":"选择一名支援伙伴共同出击"})
+    var options := ContextOrders.items(self) if key=="bag" else ContextOrders.heals(self)
     var answer := ""
     var page := 0
-    var back: Dictionary = options.pop_back()
     while true:
         var shown := options.slice(page*7,page*7+7)
         if options.size()>7:
             shown.append({"id":"next","text":"下一页","impact":"查看更多操作"})
-        shown.append(back)
-        answer = await ask(selected.name+"    /    随身行囊",
-            "当前装备　%s　耐久 %d / %d" % [selected.weapon,selected.durability,selected.max_durability],shown)
+        shown.append({"id":"return","text":"返回","impact":"不消耗行动"})
+        answer = await ask(selected.name+("    /    道具" if key=="bag" else "    /    治疗"),
+            "选择使用对象或物品，使用后结束本次行动。",shown)
         if answer!="next":
             break
         page = (page+1)%ceili(options.size()/7.0)
     mode = prior
-    if answer=="personal":
-        await MapCommands.choose(self)
-        return
-    if answer=="magic":
-        await SpellCommands.choose(self)
-        return
-    if answer=="duo":
-        await PairCommand.choose(self)
-        return
     message = "选择目标或待机。"
     for item: Dictionary in options:
         if item.id != answer or answer == "return":

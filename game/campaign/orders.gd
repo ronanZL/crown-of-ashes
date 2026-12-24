@@ -52,6 +52,10 @@ static func choose(game, attack: bool) -> void:
     for i in slots(u):
         var w: Dictionary = u if i<0 else u.bag[i]
         var reason := usable(u,i)
+        if reason!="":
+            continue
+        if attack and not has_target(game,i):
+            continue
         var line := "威力 %d　命中 %d　射程 %d–%d　耐久 %d" % [w.mt,w.hit,w.min_range,w.max_range,w.get("durability",0)]
         if w.get("durability",0)==0:
             line = "耐久 0　仍可普攻，无法消耗耐久发动战技"
@@ -81,6 +85,27 @@ static func choose(game, attack: bool) -> void:
     game.refresh()
 
 
+static func has_target(game, i: int) -> bool:
+    var actor := compare(game.selected,i)
+    var cells: Array = game.AI.range_cells(actor,game.rows)
+    for enemy: Dictionary in game.army:
+        if enemy.team!=actor.team and enemy.hp>0 and enemy.pos in cells and not game.predict(enemy,i,"").is_empty():
+            return true
+    return false
+
+
+static func can_cycle(game, target: Dictionary) -> bool:
+    for i in slots(game.selected):
+        if i==game.pending_weapon or usable(game.selected,i)!="":
+            continue
+        var w := compare(game.selected,i)
+        var delta: Vector2i = w.pos-target.pos
+        var distance := absi(delta.x)+absi(delta.y)
+        if distance>=w.min_range and distance<=w.max_range and not game.predict(target,i).is_empty():
+            return true
+    return false
+
+
 static func cycle(game, step: int) -> void:
     var u: Dictionary = game.selected
     var indices := slots(u)
@@ -98,6 +123,7 @@ static func cycle(game, step: int) -> void:
         if not result.is_empty():
             game.pending_weapon = i
             game.preview = result
+            game.can_assist = result.has("assist") or not game.assist
             game.message = "确认攻击时装备%s，取消则保持原装备。" % w.weapon
             game.sound.cue("equip")
             game.refresh()
@@ -124,20 +150,32 @@ static func path_info(view: Dictionary) -> String:
     return line
 
 
-static func inspect_unit(game) -> void:
-    var u: Dictionary = game.selected
+static func inspect_unit(game, subject: Dictionary = {}) -> void:
+    var u: Dictionary = subject if not subject.is_empty() else game.selected
     var prior: String = game.mode
     var list := [
         {"id":"stats","text":"战斗属性","impact":"力 %d　魔 %d　技 %d　速 %d　幸 %d" % [u.str,u.get("mag",0),u.skl,u.spd,u.luck]},
         {"id":"guard","text":"防御与移动","impact":"防 %d　抗 %d　体格 %d　移动 %d" % [u.def,u.get("res",0),u.get("con",0),u.mov]},
         {"id":"weapon","text":u.weapon,"impact":"威力 %d　命中 %d　重量 %d　射程 %d–%d" % [u.mt,u.hit,u.wt,u.min_range,u.max_range]},
-        {"id":"arts","text":"已装特技","impact":skill_names(u,game.campaign.skill_chapter())},
+        {"id":"arts","text":"已装特技","impact":skill_names(u,game.campaign.skill_chapter()) if u.has("arts") and u.team==0 else ""},
         {"id":"return","text":"返回战场","impact":"保留本次选人和移动"}]
     var descriptions := {"stats":"力量与魔力影响伤害，技巧影响命中，速度影响追击。",
         "guard":"物理攻击看防御，魔法攻击看魔抗。过重的武器影响攻速。",
         "weapon":"换装不耗行动。攻击预测可比较伤害、命中、暴击与反击。",
         "arts":"第一章后在整备中配置。第二章起可切换主动战技，被动自动生效。"}
-    var note := "%s　生命 %d / %d　武器耐久 %d / %d" % [u.role,u.hp,u.max_hp,u.durability,u.max_durability]
+    if game.campaign.skill_chapter()<2 or u.team!=0 or not u.has("arts"):
+        list.remove_at(3)
+    var note := "%s　生命 %d / %d" % [u.role,u.hp,u.max_hp]
+    if u.has("durability"):
+        note += "　耐久 %d / %d" % [u.durability,u.max_durability]
+    if u.team==0 and game.campaign.skill_chapter()>=2 and u.has("arts"):
+        var disabled := PackedStringArray()
+        var reasons: Array = game.ContextOrders.unavailable(game) if is_same(u,game.selected) else game.Run.Magic.art_actions(u.duplicate(true))
+        for entry: Dictionary in reasons:
+            if entry.reason!="":
+                disabled.append(entry.get("name",entry.get("text","技能"))+" · "+entry.reason)
+        if not disabled.is_empty():
+            descriptions.arts = "　".join(disabled)
     while true:
         var answer: String = await game.ask(u.name+"   /   角色详情",note,list)
         if answer=="return":
@@ -149,7 +187,7 @@ static func inspect_unit(game) -> void:
 
 static func skill_names(u: Dictionary, chapter: int) -> String:
     if chapter<2:
-        return "特技 · 第一章胜利后可配置"
+        return ""
     var names := PackedStringArray()
     for opt: Dictionary in Arts.options(u.duplicate(true),chapter):
         if opt.equipped:

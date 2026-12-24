@@ -197,6 +197,8 @@ static func choose(session: Object) -> void:
     var hint := "攻击法术切换后回到战场，地图法术需确认目标。"
     while true:
         var actions := G.actions(u)
+        if session.has_method("legal_spell"):
+            actions = actions.filter(session.legal_spell)
         if actions.is_empty():
             _restore(session,prior,"当前职业没有可用的法术或杖指令。")
             return

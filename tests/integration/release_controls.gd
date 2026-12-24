@@ -60,14 +60,21 @@ func run() -> void:
     if "--mobile" in OS.get_cmdline_user_args():
         check(main.display!=null and main.display.game==game,"移动主场景")
         main.display.configure({"external":Vector2i(1280,720)})
+        check(main.display.layout=="single","默认忽略外屏")
+        main.preferences_file = folder.path_join("screens.cfg")
+        game.hud.choose("screen_dual")
+        await process_frame
         check(main.display.layout=="external","独立双屏")
         main.display.configure()
         check(main.display.layout=="single","拔出副屏")
-        game.hud.choose("layout")
+        game.hud.choose("screen_swap")
+        await process_frame
         check(main.display.swapped,"交换画面")
-        game.hud.choose("layout")
+        game.hud.choose("screen_dual")
+        await process_frame
         check(main.display.force_single,"手动单屏")
-        game.hud.choose("layout")
+        game.hud.choose("screen_simulation")
+        await process_frame
         check(main.display.layout=="fold","强制上下分区")
     game.action("answer_return")
     for player: AudioStreamPlayer in game.sound.players.values():
