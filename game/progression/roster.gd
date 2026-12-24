@@ -89,6 +89,30 @@ static func rates_for(id: int, level: int, role: String) -> Array:
     return rates
 
 
+static func core_slots(level: int) -> int:
+    return 1 + int(level >= 5) + int(level >= 15) + int(level >= 25) + int(level >= 35)
+
+
+# 职业界面和战场可能先后读取旧档，两个入口必须补出相同的永久数据。
+static func fill_missing(u: Dictionary) -> void:
+    var template := make(u.id, u.get("pos", Vector2i.ZERO))
+    if u.id == 29:
+        var level: int = u.get("level", 1)
+        template.core_slots = core_slots(level)
+        for i in STATS.size():
+            template.growth_points[i] = ((level - 1) * Data.MEMBERS[29].personal[i]) % 100
+    template.hp = u.get("max_hp", template.max_hp)
+    template.durability = u.get("max_durability", template.max_durability)
+    u.merge(template)
+
+
+static func caps_for(id: int) -> Array:
+    var caps := REFERENCE_CAPS.duplicate()
+    for i in STATS.size():
+        caps[i] += Data.MEMBERS[id].cap_modifiers[i]
+    return caps
+
+
 static func profile(id: int) -> Dictionary:
     if not Data.MEMBERS.has(id):
         return {}
@@ -100,9 +124,7 @@ static func profile(id: int) -> Dictionary:
     p.rates = rates_for(id, p.initial.level, p.role)
     p.fixed = id == 29
     p.class_rates = Data.CLASSES.get(p.role, []).duplicate()
-    p.caps = REFERENCE_CAPS.duplicate()
-    for i in STATS.size():
-        p.caps[i] += p.cap_modifiers[i]
+    p.caps = caps_for(id)
     p.pending = ["职业上限暂按 HP 80、其余 40 加个人修正。", "初始配装暂定。"]
     if p.class_rates.is_empty() and not p.fixed:
         p.pending.append("职业逐项成长未定，暂只计个人成长。")

@@ -2,6 +2,7 @@ extends RefCounted
 
 const MAX_LEVEL := 40
 const Roster = preload("res://progression/roster.gd")
+const Careers = preload("res://progression/careers.gd")
 const STATS := Roster.STATS
 const PERSONAL := ["level", "xp", "con", "mov"] + STATS
 const PROGRESS := [
@@ -31,16 +32,7 @@ static func _player(u: Dictionary) -> bool:
 
 static func _defaults(u: Dictionary) -> void:
     if _player(u):
-        var template: Dictionary = Roster.make(u.id, u.get("pos", Vector2i.ZERO))
-        if u.id == 29:
-            # 旧档没有累加器时按已升等级还原余数，不重发属性。
-            var level: int = u.get("level", 1)
-            template.core_slots = _slots(level)
-            for i in STATS.size():
-                template.growth_points[i] = ((level - 1) * RATES[29][i]) % 100
-        template.hp = u.get("max_hp", template.max_hp)
-        template.durability = u.get("max_durability", template.max_durability)
-        u.merge(template)
+        Careers.prepare(u)
     u.merge({"level": 1, "xp": 0, "mag": 0, "res": 0, "rank": "normal"})
 
 
@@ -133,12 +125,8 @@ static func _grow(u: Dictionary, seed_value: int, changes: Dictionary) -> void:
         _increase(u, STATS[rng.rand_weighted(weights)], 1, changes)
 
 
-static func _slots(level: int) -> int:
-    return 1 + int(level >= 5) + int(level >= 15) + int(level >= 25) + int(level >= 35)
-
-
 static func _fixed_growth(u: Dictionary, changes: Dictionary) -> void:
-    u.core_slots = _slots(u.level)
+    u.core_slots = Roster.core_slots(u.level)
     for i in STATS.size():
         var key: String = STATS[i]
         var points: int = u.growth_points[i] + RATES[29][i]
@@ -168,9 +156,14 @@ static func carry(previous: Array, fresh: Array) -> Array:
         u.erase("battle")
         u.acted = false
         var keys: Array = PERSONAL + PROGRESS
-        if u.id == 29 and not old.is_empty():
-            _defaults(old)
-        if not old.has("weapon") or not u.has("weapon") or old.weapon == u.weapon:
+        if not old.is_empty():
+            Careers.prepare(old)
+            keys += Careers.CARRY
+        if old.get("career", {}).get("changed", false):
+            for field: String in Careers.Weapons.FIELDS:
+                u.erase(field)
+            keys += Careers.Weapons.FIELDS
+        elif not old.has("weapon") or not u.has("weapon") or old.weapon == u.weapon:
             keys += WEAPON_PROGRESS
             if old.has("forge") or old.has("forge_level"):
                 keys += ["mt", "hit", "wt", "crit"]
