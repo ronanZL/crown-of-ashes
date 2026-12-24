@@ -77,6 +77,27 @@ func _ready() -> void:
     session.press(Vector2i(6,4))
     session.action("wait")
     ok = ok and session.army.back().id == 4 and book.load_slot("auto_2").get("chapter",-1) == 1
+    session.begin_chapter(2)
+    session.action("skip_lines")
+    session.press(session.army[0].pos)
+    session.press(Match.Run.Frontier.CROSSING)
+    session.action("wait")
+    ok = ok and session.mode == "choice"
+    session.action("answer_cut")
+    ok = ok and Art.Frontier.field(session.rows) == Art.Frontier.BROKEN
+    session.action("undo")
+    ok = ok and Art.Frontier.field(session.rows) == Art.Frontier.BRIDGE
+    session.begin_chapter(3)
+    session.action("skip_lines")
+    ok = ok and session.army[0].temporary and session.army[0].id == 21
+    session.campaign.settle(session.army)
+    session.enter_camp()
+    ok = ok and session.hub.visible and session.campaign.company.members.has(31)
+    session.camp_command("depart",0)
+    session.action("skip_lines")
+    session.action("answer_accept")
+    ok = ok and session.mode == "idle" and session.campaign.flags.get("joined_07",false)
+    ok = ok and session.duel.backdrop == Art.Frontier.backdrop(4)
     for entry: String in DirAccess.get_files_at(book.folder):
         DirAccess.remove_absolute(book.folder.path_join(entry))
     DirAccess.remove_absolute(book.folder)
@@ -84,6 +105,7 @@ func _ready() -> void:
         push_error("Campaign start, rescue, rewind, recruitment or save failed")
         get_tree().quit(1)
         return
+    print("COA_FRONTIER_OK")
     print("COA_CAMPAIGN_OK")
     print("COA_SMOKE_OK ", DisplayServer.get_name(), " ", RenderingServer.get_video_adapter_name())
     get_tree().quit()

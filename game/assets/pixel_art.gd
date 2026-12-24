@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Trial = preload("res://core/contracts/trial.gd")
+const Frontier = preload("res://assets/frontier/atlas.gd")
 const Atlas = preload("res://assets/campaign/atlas.gd")
 const FIELD: Texture2D = preload("res://assets/ford.png")
 const ARMY: Texture2D = preload("res://assets/army.png")
@@ -14,6 +15,8 @@ const SAMPLES := {".": Vector2(96, 0), "f": Vector2(0, 0), "r": Vector2(224, 0),
 
 func draw_field(canvas: CanvasItem, rows: Array) -> void:
     var stage := Atlas.field(rows)
+    if not stage:
+        stage = Frontier.field(rows)
     if stage:
         canvas.draw_texture(stage, Vector2.ZERO)
         return
@@ -28,7 +31,28 @@ func draw_field(canvas: CanvasItem, rows: Array) -> void:
                 Rect2(tile, Vector2(32, 32)))
 
 
+func draw_convoy(canvas: CanvasItem, view: Dictionary) -> void:
+    if view.get("chapter",-1) != 3:
+        return
+    var step: int = view.flags.get("cart_steps",0)
+    var intact: bool = view.flags.get("cart_hp",3) > 0
+    if step == 0 and intact:
+        return
+    # 马车与雪道来自同一张原画。起点还原为邻格雪道，粮仓保留原有图标。
+    var start := Vector2(Frontier.Maps.CART)*32.0
+    var rect := Rect2(start,Vector2(32,32))
+    canvas.draw_texture_rect_region(Frontier.NORTH,rect,Rect2(start+Vector2(32,0),rect.size))
+    if intact and step < 15:
+        canvas.draw_texture_rect_region(Frontier.NORTH,Rect2(start+Vector2(step*32,0),rect.size),rect)
+
+
 func draw_unit(canvas: CanvasItem, unit: Dictionary, center: Vector2, pose: String, phase: float) -> void:
+    if unit.team == 0 and unit.get("id",-1) in [41,42,43,44] and unit.get("temporary",false):
+        var guard := unit.duplicate()
+        guard.sprite = {41:"hero_06",42:"hero_13",43:"lia",44:"hero_11"}[unit.id]
+        unit = guard
+    if Frontier.draw_actor(canvas,unit,center,pose,phase):
+        return
     if unit.sprite in Atlas.ROWS:
         Atlas.draw_recruit(canvas,unit,center,pose,phase)
         return

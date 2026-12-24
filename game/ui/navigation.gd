@@ -46,7 +46,8 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
-    if game.duel.visible:
+    if game.mode == "camp" or game.duel.visible:
+        state = ""
         release()
         return
     if active:
@@ -59,6 +60,10 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+    if game.mode == "camp":
+        state = ""
+        release()
+        return
     if event is InputEventMouse:
         if game.duel.visible:
             if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and game.duel.SKIP.has_point(event.position):
@@ -138,11 +143,11 @@ func sync() -> void:
     state = page
     panel = false
     var choice := ""
-    if game.mode == "busy":
+    if game.mode in ["busy","camp"]:
         held = ""
         if game.team == 0 and not game.selected.is_empty():
             cursor = game.selected.pos
-    elif game.confirmation != "" or game.mode in ["menu", "victory", "defeat","dialogue","slots"]:
+    elif game.confirmation != "" or game.mode in ["menu", "victory", "defeat","dialogue","slots","choice","skills"]:
         choice = hud.active.front()
         if game.mode in ["menu","dialogue","slots","defeat"]:
             cursor = Match.NONE
@@ -165,6 +170,8 @@ func navigate(op: String) -> void:
     if op == "back":
         if game.confirmation != "":
             game.request("dismiss")
+        elif game.mode == "skills":
+            game.request("close_skills")
         elif game.mode == "slots":
             game.request("close_slots")
         elif game.mode == "dialogue":

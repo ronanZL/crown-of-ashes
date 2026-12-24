@@ -1,5 +1,8 @@
 extends Node
 
+signal decided(answer: String)
+const Hub = preload("res://camp/hub.gd")
+const Arts = Run.Arts
 const Trial = preload("res://core/contracts/trial.gd")
 const AI = preload("res://ai/tactics.gd")
 const Duel = preload("res://battle/duel/duel.gd")
@@ -35,6 +38,13 @@ var previous := ""
 var confirmation := ""
 var rows: Array = Trial.ROWS
 var campaign := Run.new()
+var hub := Hub.new()
+var skill_unit: Dictionary = {}
+var skill_page := 0
+var choices: Array = []
+var art_id := ""
+var assist := true
+var moved := 0
 
 
 func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> void:
@@ -53,6 +63,9 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     hud.connect("action", request)
     add_child(duel)
     duel.sidebar = hud
+    hub.hide()
+    add_child(hub)
+    hub.command.connect(camp_command)
     refresh()
 
 
@@ -64,7 +77,15 @@ func at(cell: Vector2i) -> Dictionary:
 
 
 func refresh() -> void:
+    hud.visible = mode != "camp"
+    hub.visible = mode == "camp"
+    if mode == "camp":
+        board.hide()
+        return
     var view := {
+        "brief":campaign.data.get("brief",""), "location":campaign.data.get("location",""),
+        "choices":choices, "skill_page":skill_page, "skill_unit":skill_unit,
+        "assist":assist, "art_name":Arts.Catalog.entry(art_id)[0] if art_id != "" else "普通攻击",
         "mode": mode, "units": army, "rows": rows, "team": team, "turn": turn,
         "confirmation": confirmation,
         "chapter":campaign.chapter, "title":campaign.data.get("title","白榆河渡口"),
@@ -77,6 +98,8 @@ func refresh() -> void:
         "danger": danger if threat and team == 0 and mode != "busy" else [],
         "message": message, "path": path, "fast": fast, "threat": threat,
     }
+    if mode == "skills":
+        view.options = Arts.options(skill_unit,campaign.chapter+1)
     if mode == "dialogue":
         view.opening = campaign.opening
         view.speech = campaign.lines[campaign.line]
@@ -88,6 +111,9 @@ func refresh() -> void:
 
 
 func clear_selection() -> void:
+    art_id = ""
+    assist = true
+    moved = 0
     selected = {}
     target = {}
     preview = {}
@@ -110,6 +136,7 @@ func start() -> void:
 
 
 func leave_campaign() -> void:
+    campaign.at_camp = false
     campaign.chapter = -1
     campaign.company.reset()
     campaign.data = {}
@@ -169,19 +196,91 @@ func restore(saved: Dictionary, note: String) -> void:
     team = 0
     turn = saved.turn
     campaign.serial += 1
+    clear_selection()
+    if campaign.at_camp:
+        enter_camp()
+        return
+    if campaign.chapter >= 2:
+        Arts.prepare(army,campaign.chapter)
+        if saved.get("enter",false) or campaign.flags.has("operation_pending"):
+            if await ended("enter"):
+                return
     ready_for_input(note)
+
+
+func enter_camp() -> void:
+    mode = "camp"
+    clear_selection()
+    campaign.serial += 1
+    hub.open(campaign.chapter,campaign.company.members,campaign.company.camp,campaign.flags,campaign.make_unit)
+    refresh()
+
+
+func camp_command(key: String, id: int) -> void:
+    if mode != "camp":
+        return
+    match key:
+        "depart":
+            if campaign.chapter < Run.Memory.LAST_CHAPTER:
+                begin_chapter(campaign.chapter+1)
+            return
+        "menu":
+            action("menu")
+            return
+        "save":
+            campaign.inspect_slots(true)
+            mode = "slots"
+            message = ""
+        "skills":
+            skill_unit = campaign.company.members[id]
+            Arts.prepare([skill_unit],campaign.chapter+1)
+            skill_unit.erase("battle")
+            skill_page = 0
+            mode = "skills"
+            message = "先卸下已装备的项目，便可腾出对应槽位。"
+    refresh()
+
+
+func return_camp(note: String = "") -> void:
+    mode = "camp"
+    campaign.serial += 1
+    hub.note = note
+    hub.refresh()
+    refresh()
+
+
+func skill_action(key: String) -> void:
+    if key == "close_skills":
+        return_camp()
+        return
+    if key in ["earlier","later"]:
+        var pages := ceili(Arts.options(skill_unit,campaign.chapter+1).size()/8.0)
+        skill_page = posmod(skill_page + (1 if key == "later" else -1),pages)
+        message = ""
+    elif key.begins_with("equip_"):
+        message = Arts.toggle(skill_unit,key.trim_prefix("equip_"),campaign.chapter+1)
+        if message == "":
+            message = "已更新装备。"
+    refresh()
+
+
+func finish_save(note: String) -> void:
+    if campaign.at_camp:
+        return_camp(note)
+    else:
+        ready_for_input(note)
 
 
 func manage_slot(key: String) -> void:
     if key == "close_slots":
         if campaign.saving:
-            ready_for_input("选择下一名同伴。")
+            finish_save("选择下一名同伴。")
         else:
             mode = "menu"
             refresh()
     elif campaign.saving:
         if campaign.book.save_slot(key,snapshot()) == OK:
-            ready_for_input("进度已保存至手动槽 " + key.right(2))
+            finish_save("进度已保存至手动槽 " + key.right(2))
         else:
             message = campaign.book.last_error
             refresh()
@@ -218,9 +317,50 @@ func select(u: Dictionary) -> void:
     selected = u
     origin = u.pos
     moves = board_script.reachable(u, army, rows)
-    attacks = AI.range_cells(u, rows)
+    update_range()
     message = "%s  ·  右键 / Esc / B 取消选择" % u.name
     refresh()
+
+
+func update_range() -> void:
+    var reach := Arts.range_for(selected,art_id)
+    var source := selected.duplicate()
+    source.min_range = reach.x
+    source.max_range = reach.y
+    attacks = AI.range_cells(source,rows)
+
+
+func cycle_art() -> void:
+    var available := [{"id":"","description":"普通攻击，可触发追击或协攻。","reason":""}]
+    for item: Dictionary in Arts.actions(selected):
+        available.append(item)
+    var index := 0
+    for i in available.size():
+        if available[i].id == art_id:
+            index = (i+1) % available.size()
+            break
+    var next: Dictionary = available[index]
+    if next.reason != "":
+        message = next.name + " · " + next.reason
+        # 不能使用的项目仍显示原因，也能继续切到其他战技。
+        for step in available.size():
+            next = available[(index+step)%available.size()]
+            if next.reason == "":
+                break
+    else:
+        message = next.description
+    art_id = next.id
+    update_range()
+
+
+func forecast(unit: Dictionary) -> void:
+    if campaign.chapter < 2:
+        preview = combat.preview(selected,unit,rows)
+        return
+    var copy := army.duplicate(true)
+    var actor: Dictionary = copy[army.find(selected)]
+    actor.battle.moved = moved
+    preview = Arts.preview(actor,copy[army.find(unit)],rows,copy,art_id,assist)
 
 
 func press(cell: Vector2i) -> void:
@@ -231,7 +371,7 @@ func press(cell: Vector2i) -> void:
         select(unit)
         return
     if not selected.is_empty() and not unit.is_empty() and unit.team == 1 and cell in attacks:
-        preview = combat.preview(selected, unit, rows)
+        forecast(unit)
         if not preview.is_empty():
             previous = mode
             mode = "preview"
@@ -249,7 +389,7 @@ func press(cell: Vector2i) -> void:
         await travel(selected, cell)
         mode = "moved"
         hover_cell = NONE
-        attacks = AI.range_cells(selected, rows)
+        update_range()
         message = "右键 / Esc / B 可撤销移动。"
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:
             message = "只有艾德里安能带队撤离，请为他留出南门。"
@@ -283,6 +423,17 @@ func request(key: String) -> void:
 func action(key: String) -> void:
     if duel.visible:
         return
+    if mode == "choice":
+        for item: Dictionary in choices:
+            if key == "answer_" + item.id:
+                choices = []
+                mode = "busy"
+                decided.emit(item.id)
+                return
+        return
+    if mode == "skills":
+        skill_action(key)
+        return
     if key.begins_with("demo_") and mode == "menu":
         showcase(key.trim_prefix("demo_"))
         return
@@ -306,13 +457,25 @@ func action(key: String) -> void:
     elif key == "campaign" and mode == "menu":
         begin_chapter(0)
         return
-    elif key == "progress" and mode == "victory" and campaign.chapter == 0:
-        begin_chapter(1)
+    elif key == "art" and mode in ["selected","moved"] and campaign.chapter >= 2:
+        cycle_art()
+    elif key == "assist" and mode == "preview" and campaign.chapter >= 2:
+        assist = not assist
+        forecast(target)
+    elif key == "progress" and mode == "victory" and campaign.chapter >= 0:
+        if campaign.chapter == 0:
+            begin_chapter(1)
+        else:
+            campaign.settle(army)
+            enter_camp()
         return
     elif key in ["advance","skip_lines"] and mode == "dialogue":
         campaign.line += 1
         if key == "advance" and campaign.line < campaign.lines.size():
             refresh()
+        elif campaign.opening and campaign.chapter >= 2:
+            if not await ended("enter"):
+                ready_for_input(campaign.data.objective)
         elif campaign.opening:
             ready_for_input("在地标上待机或攻击即可触发事件。" if campaign.chapter == 0 else "到铁匠铺和猎屋结束行动，邀请同伴加入。")
         else:
@@ -422,6 +585,11 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
     if route.size() < 2:
         refresh()
         return
+    if campaign.chapter >= 2:
+        if team == 0:
+            moved = route.size()-1
+        else:
+            u.battle.moved = route.size()-1
     var seconds := minf(0.72, 0.115 * (route.size() - 1)) * (0.4 if fast else 1.0)
     u.pos = dest
     refresh()
@@ -430,7 +598,13 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
 
 
 func fight(a: Dictionary, d: Dictionary) -> void:
-    var events: Array = combat.resolve(a, d, rows, rng)
+    var events: Array
+    if campaign.chapter >= 2:
+        if team == 0:
+            a.battle.moved = moved
+        events = Arts.resolve(a,d,rows,army,rng,art_id if team == 0 else "",assist if team == 0 else true)
+    else:
+        events = combat.resolve(a,d,rows,rng)
     await present_exchange(a,d,events)
 
 
@@ -460,17 +634,45 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         var seconds := 0.28 if fast else 0.72
         board.call("play_strike", event, 0.0 if instant else seconds)
         await delay(seconds)
+    if campaign.chapter >= 2:
+        Arts.commit(army,events)
+        for event: Dictionary in events:
+            if event.get("assist",false) and actors[event.source].team == 0:
+                campaign.grant(actors[event.source],actors[event.target],events)
+                break
     if campaign.chapter >= 0:
         campaign.grant(a,d,events)
     if staged:
         refresh()
 
 
-func ended() -> bool:
+func operation(phase: String) -> Dictionary:
+    var answer := ""
+    while true:
+        var result := Run.Operations.event(campaign.chapter,phase,selected,army,campaign.flags,turn,campaign.make_unit,answer)
+        rows = Run.Operations.rows(campaign.chapter,campaign.flags)
+        Arts.prepare(army,campaign.chapter)
+        if result.choices.is_empty():
+            return result
+        mode = "choice"
+        choices = result.choices
+        message = result.message
+        campaign.serial += 1
+        refresh()
+        answer = await decided
+        phase = "choice"
+    return {}
+
+
+func ended(phase: String = "action") -> bool:
     if campaign.chapter >= 0:
-        var outcome := Run.Chapters.after_action(campaign.chapter,selected,army,campaign.flags)
-        if not outcome.recruit.is_empty():
-            army.append(outcome.recruit)
+        var outcome: Dictionary
+        if campaign.chapter >= 2:
+            outcome = await operation(phase)
+        else:
+            outcome = Run.Chapters.after_action(campaign.chapter,selected,army,campaign.flags)
+            if not outcome.recruit.is_empty():
+                army.append(outcome.recruit)
         if not outcome.message.is_empty():
             campaign.report = outcome.message
         if outcome.result.is_empty():
@@ -498,7 +700,9 @@ func ended() -> bool:
 
 func finish_unit() -> void:
     selected.acted = true
-    if ended():
+    if campaign.chapter >= 2:
+        selected.battle.moved = moved
+    if await ended():
         return
     if army.any(func(u: Dictionary) -> bool: return u.team == 0 and u.hp > 0 and not u.acted):
         ready_for_input("轮到下一名同伴。")
@@ -511,12 +715,14 @@ func enemy_phase() -> void:
     team = 1
     mode = "busy"
     message = "敌军阶段"
+    if campaign.chapter >= 2:
+        Arts.reset_phase(army,1)
     for u: Dictionary in army:
         if u.team == 1:
             u.acted = false
     refresh()
     await delay(0.25 if fast else 0.65)
-    for u: Dictionary in army:
+    for u: Dictionary in army.duplicate():
         if u.team != 1 or u.hp <= 0:
             continue
         selected = u
@@ -530,16 +736,28 @@ func enemy_phase() -> void:
                 for cell: Vector2i in route:
                     if cell in stops:
                         decision.dest = cell
+        if campaign.chapter >= 2 and decision.victim.is_empty():
+            var goal := Run.Operations.enemy_goal(campaign.chapter,u,campaign.flags,turn)
+            if goal != NONE:
+                var steps: Array = board_script.reachable(u,army,rows)
+                for point: Vector2i in board_script.path_to(u,goal,army,rows):
+                    if point in steps:
+                        decision.dest = point
         message = "%s 正在行动" % u.name
         await travel(u, decision.dest)
         if not decision.victim.is_empty():
             target = decision.victim
             await fight(u, target)
             target = {}
-        if ended():
+        if await ended():
             return
         u.acted = true
         await delay(0.06 if fast else 0.18)
+    if campaign.chapter >= 2:
+        clear_selection()
+        if await ended("round"):
+            return
+        Arts.reset_phase(army,0)
     team = 0
     turn += 1
     for u: Dictionary in army:

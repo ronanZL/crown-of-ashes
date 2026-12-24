@@ -94,7 +94,7 @@ func refresh(data: Dictionary) -> void:
     view = data
     mode = view.mode
     var confirming: bool = view.get("confirmation","") != ""
-    var modal := mode in ["menu","victory","defeat","slots","dialogue"] or confirming
+    var modal := mode in ["menu","victory","defeat","slots","dialogue","choice","skills"] or confirming
     var story: bool = view.get("chapter",-1) >= 0
     mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
     if mode != "menu":
@@ -129,6 +129,20 @@ func refresh(data: Dictionary) -> void:
     elif confirming:
         button("dismiss","取消" if mode == "slots" else "继续作战",449,403,182,52)
         button("confirm","确认",649,403,182,52,true)
+    elif mode == "choice":
+        for i in view.choices.size():
+            var item: Dictionary = view.choices[i]
+            button("answer_"+item.id,item.text,265,303+i*76,260,52)
+    elif mode == "skills":
+        for i in 8:
+            var index: int = 8*view.skill_page+i
+            if index >= view.options.size():
+                break
+            var opt: Dictionary = view.options[index]
+            button("equip_"+opt.id,("◆  " if opt.equipped else "◇  ")+opt.name,154,150+i*51,218,43)
+        button("earlier","上一页",154,605,166,46)
+        button("later","下一页",334,605,166,46)
+        button("close_skills","返回整备",905,605,210,46,true)
     elif mode == "slots":
         var i := 0
         var half := 6 if view.saving else 8
@@ -140,8 +154,10 @@ func refresh(data: Dictionary) -> void:
         button("advance","继续   ›",954,590,190,52,true)
         button("skip_lines","跳过本段",758,590,172,52)
     elif modal:
-        if mode == "victory" and view.get("chapter",-1) == 0:
-            button("progress","前往第一章",449,436,182,52,true)
+        if mode == "victory" and story:
+            button("progress","前往第一章" if view.chapter==0 else "进入整备",449,436,182,52,true)
+            if view.chapter > 0:
+                button("retry","重新挑战",519,505,242,44)
         else:
             button("retry","重新挑战",449,436,182,52,true)
         button("menu","回主菜单",649,436,182,52)
@@ -160,7 +176,12 @@ func refresh(data: Dictionary) -> void:
         if mode == "idle" and story:
             button("save","保存进度",882,494,170,46)
             button("undo","回溯  %d" % view.remaining,1064,494,170,46)
-        if mode != "preview":
+        if view.get("chapter",-1) >= 2 and mode in ["selected","moved"]:
+            button("art","切换 · " + view.art_name,882,550,170,44)
+            button("end_turn","结束回合",1064,550,170,44)
+        elif mode == "preview" and view.get("chapter",-1) >= 2 and view.art_name == "普通攻击":
+            button("assist","允许协攻    " + ("开" if view.assist else "关"),882,550,352,44)
+        elif mode != "preview":
             button("end_turn","结束回合",882,550,352,44)
         button("speed",speed,882,604,170,40)
         button("threat",threat,1064,604,170,40)
@@ -228,7 +249,7 @@ func menu() -> void:
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
     label("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜",152,620,300,19,IVORY,CENTER,true)
-    label("固定演示  ·  不影响实战" if gallery else "序章  /  第一章     ·     战役试玩",152,651,300,16,MUTED,CENTER)
+    label("固定演示  ·  不影响实战" if gallery else "序章 至 第四章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:
     var won := mode == "victory"
@@ -244,8 +265,8 @@ func result() -> void:
         note = view.message
         if won and view.chapter == 0:
             note = "南门撤离成功   ·   " + ("平民已获救" if view.flags.get("civilian_saved",false) else "未救出平民")
-        elif won:
-            note = "民居安全   ·   招募 %d / 2   ·   战役试玩完成" % (int(view.flags.get("bruno_recruited",false))+int(view.flags.get("lia_recruited",false)))
+        elif won and view.chapter == 1:
+            note = "民居安全   ·   招募 %d / 2" % (int(view.flags.get("bruno_recruited",false))+int(view.flags.get("lia_recruited",false)))
     label(note,384,400,512,20,IVORY,CENTER)
 
 func unit_info() -> void:
@@ -327,6 +348,13 @@ func chapter_card() -> void:
     box(877,44,350,352,NIGHT)
     frame(Rect2(877,44,350,352),EDGE)
     crown(1052,76)
+    if view.chapter >= 2:
+        label(view.location,900,182,304,18,GOLD,CENTER,true)
+        label(view.title,900,231,304,29,IVORY,CENTER,true)
+        box(932,253,240,1,EDGE)
+        label(view.brief if view.opening else "作战结束",896,301,312,21,BLUE,CENTER,true)
+        label("在地标处结束行动触发事件" if view.opening else "第 %d 回合" % view.turn,896,344,312,17,MUTED,CENTER)
+        return
     label("序 章" if palace else "第 一 章",900,182,304,18,GOLD,CENTER,true)
     label("王冠坠落之夜" if palace else "无旗之军",900,231,304,32,IVORY,CENTER,true)
     box(932,253,240,1,EDGE)
@@ -368,6 +396,33 @@ func draw_page() -> void:
             note = "将覆盖中断存档并返回，未提交的移动会撤销。"
         label(note,380,359,520,19,IVORY,CENTER)
         return
+    if mode == "choice":
+        box(0,0,1280,720,Color("040c1cb0"))
+        var height: int = 196+view.choices.size()*76
+        box(217,168,846,height,NIGHT)
+        frame(Rect2(217,168,846,height),GOLD)
+        label("军 议    /    "+view.title,265,220,750,20,GOLD)
+        label(view.message,265,271,750,22)
+        for i in view.choices.size():
+            label(view.choices[i].impact,554,337+i*76,460,18,MUTED)
+        return
+    if mode == "skills":
+        box(0,0,1280,720,NIGHT)
+        frame(Rect2(114,43,1052,634),GOLD)
+        label(view.skill_unit.name + "    /    战技与被动",154,103,580,28,GOLD)
+        label("◆ 已装备     ·     第 %d / %d 页" % [view.skill_page+1,ceili(view.options.size()/8.0)],765,104,350,18,MUTED,RIGHT)
+        box(154,124,961,1,EDGE)
+        for i in 8:
+            var index: int = view.skill_page*8+i
+            if index >= view.options.size():
+                break
+            var opt: Dictionary = view.options[index]
+            var y := 178+i*51
+            label("战技" if opt.active else "被动",398,y,60,17,GOLD if opt.active else BLUE)
+            label(opt.description,465,y,480,17)
+            label("已装备" if opt.equipped else opt.reason,950,y,165,16,BLUE if opt.equipped else MUTED,RIGHT)
+        label(view.message,155,584,960,17,GOLD)
+        return
     if mode == "slots":
         box(0,0,1280,720,Color("070d1be8"))
         box(211,47,858,632,NIGHT)
@@ -381,7 +436,7 @@ func draw_page() -> void:
         box(90,432,1100,238,NIGHT)
         frame(Rect2(90,432,1100,238),GOLD)
         label(view.speech.speaker,134,492,380,28,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-        label("王都  ·  庆典之夜" if view.chapter == 0 else "边境  ·  无名村落",654,489,488,20,MUTED,RIGHT)
+        label(view.location if view.chapter >= 2 else ("王都  ·  庆典之夜" if view.chapter == 0 else "边境  ·  无名村落"),654,489,488,20,MUTED,RIGHT)
         draw_multiline_string(regular,Vector2(134,544),view.speech.text,HORIZONTAL_ALIGNMENT_LEFT,1000,23,2,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
         label(view.page,134,623,260,18,MUTED)
         return
@@ -400,6 +455,14 @@ func draw_page() -> void:
         goal = "王子抵达南门  ·  " + ("已救出平民" if view.flags.get("civilian_saved",false) else "可救平民")
     elif chapter == 1:
         goal = "全灭山贼  ·  守住民居  ·  到访招募"
+    elif chapter >= 2:
+        goal = view.brief
+        if chapter == 2:
+            goal += "  ·  余 %d 队" % view.flags.get("refugee_groups",3)
+        if chapter == 3:
+            goal += "  ·  粮 %d / 3" % view.flags.get("cart_hp",3)
+        if chapter == 4:
+            goal += "  ·  %d / 8" % view.flags.get("round_4",0)
     label(goal,882,96,352,17)
     box(882,112,352,32,Color("1a334e") if view.team==0 else Color("492739"))
     label("我 方 阶 段" if view.team==0 else "敌 军 阶 段",882,134,352,17,BLUE if view.team==0 else RED,CENTER,true)
@@ -415,8 +478,12 @@ func draw_page() -> void:
             hint = "A 确认    B 返回" if controls == "pad" else "Enter 确认    Esc 返回"
     if mode == "idle" and chapter >= 0 and view.report != "":
         hint = view.report
+    if mode == "preview" and chapter >= 2:
+        hint = view.art_name + "    ·    全中无暴击估算"
     label(hint,882,421,352,17,GOLD)
     var msg: String = view.message.strip_edges().replace("\n"," ")
+    if mode == "preview" and view.preview.get("note","") != "":
+        msg = view.preview.note
     var px := 16
     while px>12 and regular.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>695:
         px -= 1
@@ -426,5 +493,5 @@ func draw_page() -> void:
         if controls != "":
             tip = "LB / RB 切人    Y 威胁范围" if controls == "pad" else "空格 切人    T 威胁范围    E 结束回合"
         label(tip,882,522,352,16,MUTED,CENTER)
-    elif mode=="preview":
+    elif mode=="preview" and (chapter < 2 or view.art_name != "普通攻击"):
         label("预计生命按全部命中、无暴击计算",882,579,352,16,MUTED,CENTER)

@@ -10,7 +10,7 @@ const MAGIC := 0x414F4343
 const SCHEMA := 1
 const CONTENT := 1
 const BUILD := 3
-const LAST_CHAPTER := 1
+const LAST_CHAPTER := 4
 const HEADER := 16
 const DIGEST := 32
 const MAX_BYTES := 32 * 1024 * 1024
@@ -83,6 +83,8 @@ func summary(slot: String) -> String:
         return "无法读取" if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak") else "空"
     var state: Dictionary = data.current
     var title := "序章" if state.chapter == 0 else "第 %d 章" % state.chapter
+    if state.get("at_camp",false):
+        return title + " · 章后整备"
     return "%s · 第 %d 回合" % [title,state.turn]
 
 
@@ -224,6 +226,10 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
     for key: String in ["chapter", "turn", "rng_state", "seed_value", "average"]:
         if not snapshot.get(key) is int:
             return false
+    if not snapshot.get("at_camp",false) is bool:
+        return false
+    if snapshot.get("at_camp",false) and (not snapshot.has("company") or snapshot.chapter < 1):
+        return false
     if snapshot.has("company"):
         if not snapshot.company is Dictionary:
             return false

@@ -120,7 +120,7 @@ func stage(tag: String) -> void:
     game.duel.skip()
 
 
-func run() -> void:
+func through_village() -> void:
     boot()
     await process_frame
     await capture("menu")
@@ -228,6 +228,10 @@ func run() -> void:
     button("skip_lines")
     check(game.mode == "victory","final win")
     await capture("victory")
+
+
+func run() -> void:
+    await through_village()
     button("retry")
     check(game.campaign.chapter == 1 and game.army.size() == 9 and game.turn == 1,"chapter retry")
     button("menu")
@@ -235,9 +239,13 @@ func run() -> void:
     button("load")
     button("suspend")
     check(game.campaign.chapter == 1 and game.army.size() == 9 and game.mode == "idle","resume")
+    finish_suite("CAMPAIGN_OK")
+
+
+func finish_suite(marker: String) -> void:
     for file: String in DirAccess.get_files_at(folder):
         DirAccess.remove_absolute(folder.path_join(file))
     DirAccess.remove_absolute(folder)
     if not failed:
-        print("CAMPAIGN_OK")
+        print(marker)
     quit(int(failed))

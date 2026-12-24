@@ -223,6 +223,8 @@ func _draw_field(canvas: Node2D) -> void:
     var rows: Array = _view.rows
     if _art:
         _art.draw_field(canvas, rows)
+        if _art.has_method("draw_convoy"):
+            _art.draw_convoy(canvas,_view)
     for y in rows.size():
         for x in rows[y].length():
             var box := Rect2(x * TILE, y * TILE, TILE, TILE)

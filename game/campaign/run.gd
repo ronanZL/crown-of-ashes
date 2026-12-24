@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Operations = preload("res://content/frontier/operations.gd")
+const Arts = preload("res://skills/arts.gd")
+const Roster = preload("res://progression/roster.gd")
 const Chapters = preload("res://content/chapters.gd")
 const Maps = preload("res://core/contracts/campaign_maps.gd")
 const Memory = preload("res://memory/chronicle.gd")
@@ -7,6 +10,7 @@ const Growth = preload("res://progression/growth.gd")
 const Company = preload("res://campaign/company.gd")
 const Frontier = preload("res://core/contracts/frontier.gd")
 
+var at_camp := false
 var company := Company.new()
 var chapter := -1
 var data: Dictionary = {}
@@ -27,10 +31,11 @@ var serial := 0
 func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     if index == 0:
         company.reset()
-    else:
+    elif not at_camp:
         company.commit_party(chapter,previous)
+    at_camp = false
     chapter = index
-    data = Chapters.chapter(index)
+    data = scenario()
     if chapter == 0:
         rng.randomize()
         seed_value = rng.seed
@@ -41,16 +46,48 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
             u.temporary = true
         u.acted = false
     average = Growth.prepare(army)
+    if chapter >= 2:
+        Arts.prepare(army,chapter)
+        Arts.reset_phase(army,0)
     book.reset()
     initial = {}
     initial = snapshot(army,1,rng.state)
+    if chapter >= 2:
+        initial.enter = true
     return army
+
+
+func scenario() -> Dictionary:
+    if chapter < 2:
+        return Chapters.chapter(chapter)
+    return Operations.chapter(chapter,company.party(),flags,make_unit)
+
+
+func make_unit(id: int, pos: Vector2i) -> Dictionary:
+    var unit := Roster.make(id,pos)
+    if id == 7 and chapter >= 3:
+        while unit.level < 3:
+            unit.level += 1
+            Growth._grow(unit,seed_value,{})
+    return unit
+
+
+func settle(army: Array) -> void:
+    company.commit_party(chapter,army)
+    company.camp.seed_value = seed_value
+    company.camp.deployed = []
+    if chapter not in Frontier.SPECIAL:
+        for u: Dictionary in army:
+            if u.team == 0 and company.members.has(u.id):
+                company.camp.deployed.append(u.id)
+    at_camp = true
+    book.reset()
 
 
 func snapshot(army: Array, turn: int, state: int) -> Dictionary:
     var saved := {"chapter":chapter, "turn":turn, "rng_state":state, "army":army.duplicate(true),
         "flags":flags.duplicate(true), "seed_value":seed_value, "average":average,
-        "company":company.snapshot()}
+        "company":company.snapshot(), "at_camp":at_camp}
     if not initial.is_empty():
         saved.initial = initial
     return saved
@@ -58,10 +95,12 @@ func snapshot(army: Array, turn: int, state: int) -> Dictionary:
 
 func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
     chapter = saved.chapter
-    data = Chapters.chapter(chapter)
+    at_camp = saved.get("at_camp",false)
     initial = saved.get("initial",saved).duplicate(true)
     flags = saved.flags.duplicate(true)
     company.restore(saved.get("company",{}))
+    # 重新生成说明与地形，保留存档中的招募和分歧原值。
+    data = Chapters.chapter(chapter) if chapter < 2 else Operations.chapter(chapter,company.party(),flags.duplicate(true),make_unit)
     average = saved.average
     seed_value = saved.seed_value
     rng.seed = seed_value
@@ -70,6 +109,8 @@ func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
 
 
 func markers() -> Dictionary:
+    if chapter >= 2:
+        return Operations.markers(chapter,flags)
     var labels: Dictionary = data.get("markers",{}).duplicate()
     if flags.get("civilian_saved",false) and chapter == 0:
         labels.erase(Maps.CIVILIAN)

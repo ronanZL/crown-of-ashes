@@ -46,7 +46,8 @@ func _ready() -> void:
 
 func set_stage(chapter: int) -> void:
     if not stages.has(chapter):
-        stages[chapter] = Locations.new().landscape(chapter)
+        var scene := Art.Frontier.backdrop(chapter)
+        stages[chapter] = scene if scene else Locations.new().landscape(chapter)
     backdrop = stages[chapter]
 
 
