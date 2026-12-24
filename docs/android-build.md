@@ -1,5 +1,11 @@
 # Android 本地调试包
 
+## M14 手柄与双屏体验版
+
+[M14 调试包](../builds/CrownOfAshes-M14-debug.apk) 使用游戏提交 `059fac4`，执行 `python -X utf8 tools/android/build.py --bridge`，沿用原包标识 `org.crownofashes.m11.debug`。复制后执行 `python -X utf8 tools/android/build.py --bridge --verify builds/CrownOfAshes-M14-debug.apk`。复核 537 个条目和 210 个必需文件，v2/v3 签名验证及两个打包测试通过。最低 API 24，目标 API 36。
+
+默认单屏。仅在开启双屏、关闭分区模拟且系统提供独立副屏时启用原生投送。主屏会保留可操作的全套界面，直到副屏首次有效触摸。Android 下屏回读目标约每秒 15 帧，实际延迟、功耗、折叠铰链信息、热插拔及实体手柄需在设备验证。操作与桌面回归见 [M14](m14.md)。
+
 ## M13 战场体验版
 
 [M13 调试包](../builds/CrownOfAshes-M13-debug.apk) 基于 `48c7e84`。执行 `python -X utf8 tools/android/build.py --bridge` 后单独复制生成的 APK 至 builds，保留原包标识。复制后用 `python -X utf8 tools/android/build.py --bridge --verify builds/CrownOfAshes-M13-debug.apk` 复核，523 个条目、203 个必需文件和 v2/v3 签名均通过。横竖屏、上下分区、独立下屏的主场景回归见 [M13 触控](../tests/m13_touch/README.md)。真机安装、物理输入、热插拔与原生副屏延迟仍待验证。
