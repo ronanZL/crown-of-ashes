@@ -78,6 +78,10 @@ def main():
             ("duel15", "m15_duel/check.gd", "M15_DUEL_OK"),
             ("status15", "m15_status/check.gd", "M15_STATUS_OK"),
             ("actors15", "m15_actors/check.gd", "M15_ACTORS_OK"),
+            ("direction15", "integration/m15_direction.gd", "M15_DIRECTION_OK"),
+            ("environment15", "m15_environment/check.gd", "M15_ENVIRONMENT_PASS"),
+            ("director15", "m15_director/check.gd", "M15_DIRECTOR_PASS"),
+            ("story15", "integration/m15_story.gd", "M15_STORY_OK"),
             ("growth15", "m15_growth/check.gd", "M15_GROWTH PASS"),
             ("m15_orders", "integration/m15_orders.gd", "M15_ORDERS_OK"),
             ("handheld", "integration/handheld.gd", "HANDHELD_OK"),
@@ -141,6 +145,8 @@ def main():
             ("roster", "company_roster/test_roster.gd", "0 failures"),
         ]:
             run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "3600"], marker)
+        run("platform15", cmd + ["--headless", "--fixed-fps", "60", "--script",
+            "../tests/m15_platform/check.gd", "--quit-after", "1900", "--", "--mobile", "--test-settings"], "M15_PLATFORM_OK")
         run("mobile_scene", cmd + ["--headless", "--fixed-fps", "60", "--script",
             "../tests/integration/release_controls.gd", "--quit-after", "300", "--", "--mobile"], "RELEASE_CONTROLS_OK")
         run("m13_touch", cmd + ["--headless", "--fixed-fps", "60", "--script",

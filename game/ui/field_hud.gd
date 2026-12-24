@@ -198,6 +198,9 @@ func draw(h) -> void:
         if v.team==1:
             h.draw_rect(Rect2(538,14,204,36),Color("441c2be8"))
             h.label("敌 方 阶 段",538,39,204,18,h.RED,h.CENTER,true)
+            if h.controls in ["keys","pad"]:
+                h.draw_rect(Rect2(526,656,228,40),INK)
+                h.label("长按 "+h.bindings.hint("next",h.controls=="pad")+" 加速",526,683,228,16,GOLD,h.CENTER,true)
         return
     var detail: int = h.screen.detail if h.dual_active else 2
     var frame_time := Time.get_ticks_msec()

@@ -120,7 +120,9 @@ func button(key: String) -> void:
     var box: Rect2
     if display.layout == "single":
         check(key in game.hud.active, "主屏 " + key)
-        box = display.primary.transform * game.hud.buttons[key].get_global_rect()
+        box = display.primary.transform * display.primary.buttons.get(key,game.hud.buttons[key].get_global_rect())
+        if root.size==Vector2i(450,800) and key.begins_with("weapon_"):
+            check(box.size.y>=48 and display.primary.available.encloses(box),"竖屏触控区尺寸")
     else:
         check(key in display.secondary.buttons, "下屏 " + key)
         if key not in display.secondary.buttons:

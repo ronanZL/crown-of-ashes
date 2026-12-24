@@ -57,6 +57,8 @@ var cinematic := true
 var duel := Duel.new()
 var hidden_ids: Array = []
 var threat := false
+var director := preload("res://direction/director.gd").new()
+var rushing := false
 var status_screen := preload("res://status/panel.gd").new()
 var status_reasons: Array = []
 var celebration := preload("res://celebration/panel.gd").new()
@@ -146,6 +148,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(ending)
     ending.closed.connect(func() -> void: action("menu"))
     ending.new_cycle.connect(start_cycle)
+    add_child(director)
     add_child(status_screen)
     add_child(celebration)
     careers.promoted.connect(celebrate.bind("career"))
@@ -241,6 +244,8 @@ func update_intel(view: Dictionary) -> void:
         overlay = {}
     if overlay.is_empty():
         overlay = intel.overlay(pins,threat)
+        danger = overlay.heat.keys() if threat else []
+    view.danger = danger
     view.heat = overlay.heat
     view.pinned_moves = overlay.moves
     view.pins = pins
@@ -769,7 +774,7 @@ func ready_for_input(hint: String) -> void:
     intel_dirty = true
     message = hint
     clear_selection()
-    danger = AI.threat(army, rows, board_script) if threat else []
+    danger = []
     refresh()
 
 
@@ -963,7 +968,7 @@ func inspect_unit(unit: Dictionary) -> void:
 
 
 func request(key: String) -> void:
-    if mode in ["status","reward"]:
+    if director.visible or mode in ["status","reward"]:
         return
     sound.cue("dismiss" if key in ["cancel","dismiss","answer_return"] else "button")
     if not confirmation.is_empty():
@@ -1035,7 +1040,7 @@ func action(key: String) -> void:
     elif key == "threat":
         overlay = {}
         threat = not threat
-        danger = AI.threat(army, rows, board_script) if threat and not army.is_empty() else []
+        danger = []
     elif key == "quit":
         sound.shutdown()
         return
@@ -1116,11 +1121,14 @@ func action(key: String) -> void:
         campaign.line += 1
         if key == "advance" and campaign.line < campaign.lines.size():
             refresh()
-        elif campaign.opening and campaign.chapter >= 2:
-            if not await ended("enter"):
-                ready_for_input(campaign.data.objective)
         elif campaign.opening:
-            ready_for_input("在地标上待机或攻击即可触发事件。" if campaign.chapter == 0 else "到铁匠铺和猎屋结束行动，邀请同伴加入。")
+            if key=="advance":
+                await direct("prologue" if campaign.chapter==0 else "chapter")
+            if campaign.chapter>=2:
+                if not await ended("enter"):
+                    ready_for_input(campaign.data.objective)
+            else:
+                ready_for_input("在地标上待机或攻击即可触发事件。" if campaign.chapter == 0 else "到铁匠铺和猎屋结束行动，邀请同伴加入。")
         else:
             mode = "victory"
             refresh()
@@ -1265,9 +1273,18 @@ func _unhandled_input(event: InputEvent) -> void:
             get_viewport().set_input_as_handled()
 
 
+func direct(kind: String, data: Dictionary = {}) -> void:
+    if instant or fast or rushing:
+        return
+    mode = "busy"
+    hover_cell = NONE
+    refresh()
+    await director.play(self,kind,data)
+
+
 func delay(seconds: float) -> void:
     if not instant:
-        await get_tree().create_timer(seconds).timeout
+        await get_tree().create_timer(seconds * (0.4 if rushing else 1.0)).timeout
 
 
 func travel(u: Dictionary, dest: Vector2i, via: Array = [], speed_factor := 1.0) -> void:
@@ -1294,7 +1311,7 @@ func travel(u: Dictionary, dest: Vector2i, via: Array = [], speed_factor := 1.0)
     focus_cell(dest if instant else u.pos)
     u.pos = dest
     refresh()
-    board.call("play_move", u.id, route, 0.0 if instant else seconds)
+    board.call("play_move", u.id, route, 0.0 if instant else seconds * (0.4 if rushing else 1.0))
     await delay(seconds)
     focus_cell(dest)
 
@@ -1317,7 +1334,7 @@ func celebrate(before: Dictionary, after: Dictionary, kind: String) -> void:
     mode = "reward"
     careers.hide()
     hud.hide()
-    await celebration.play(before,after,kind,fast,duel.reduced)
+    await celebration.play(before,after,kind,fast or rushing,duel.reduced)
     mode = prior
     refresh()
 
@@ -1447,8 +1464,12 @@ func operation(phase: String) -> Dictionary:
 func ended(phase: String = "action") -> bool:
     if campaign.chapter >= 0:
         var outcome: Dictionary
+        var present := {}
+        if not instant and phase!="enter":
+            for u: Dictionary in army:
+                present[u.id] = true
         var site := ""
-        if phase=="action" and campaign.contemporary() and team==0 and not selected.is_empty():
+        if phase=="action" and team==0 and not selected.is_empty():
             site = campaign.markers().get(selected.pos,"")
         if campaign.chapter >= 2:
             outcome = await operation(phase)
@@ -1462,13 +1483,23 @@ func ended(phase: String = "action") -> bool:
             Run.Bonds.bind(campaign.company.camp,army)
         if not outcome.message.is_empty():
             campaign.report = outcome.message
-        if site!="" and outcome.result!="defeat" and (outcome.result=="victory" or campaign.markers().get(selected.pos,"")!=site):
+        if campaign.contemporary() and site!="" and outcome.result!="defeat" and (outcome.result=="victory" or campaign.markers().get(selected.pos,"")!=site):
             var claimed: Dictionary = campaign.flags.get_or_add("site_rewards",{})
             if not claimed.has(selected.pos):
                 claimed[selected.pos] = selected.id
                 campaign.report += campaign.grant_objective(selected,20)
                 await present_growth()
         if outcome.result.is_empty():
+            if not present.is_empty():
+                var arrivals := army.filter(func(u): return u.hp>0 and not present.has(u.id))
+                if not arrivals.is_empty():
+                    var newcomer: Dictionary = arrivals.front()
+                    var title: String = ("我方援军" if newcomer.team==0 else "敌方增援")+"　"+newcomer.name
+                    if arrivals.size()>1:
+                        title += "等 %d 人"%arrivals.size()
+                    await direct("event",{"cell":newcomer.pos,"text":title})
+                elif site!="" and outcome.message!="":
+                    await direct("event",{"cell":selected.pos,"text":outcome.message})
             return false
         clear_selection()
         message = outcome.message
@@ -1532,7 +1563,10 @@ func enemy_phase() -> void:
         if u.team == 1:
             u.acted = false
     refresh()
-    await delay(0.25 if fast else 0.65)
+    if not instant and not fast and not rushing:
+        await direct("phase")
+    else:
+        await delay(0.25)
     for u: Dictionary in army.duplicate():
         if not army.has(u) or u.team != 1 or u.hp <= 0:
             continue
@@ -1582,6 +1616,9 @@ func enemy_phase() -> void:
         phase_start(0,turn+1)
     team = 0
     turn += 1
+    rushing = false
+    duel.boost = false
+    await direct("phase")
     for u: Dictionary in army:
         u.acted = false
     ready_for_input("第 %d 回合 · 我方行动" % turn)

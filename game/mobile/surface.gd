@@ -20,6 +20,7 @@ var map_box := Rect2()
 var page := Rect2()
 var buttons: Dictionary = {}
 var captions: Dictionary = {}
+var vertical_forecast := false
 var heading := ""
 var note := ""
 
@@ -50,6 +51,25 @@ func compose() -> void:
     page = FULL if role != "panel" else Rect2()
     map_box = Rect2()
     queue_redraw()
+    var portrait: bool = role=="all" and available.size.y>=available.size.x*1.24 and game.mode=="preview" and game.hud.visible and game.hud.floating.cards.has("forecast")
+    if portrait!=vertical_forecast or portrait:
+        vertical_forecast = portrait
+        if portrait:
+            region = fit(Vector2(560,820),available)
+            position = region.position
+            scale = region.size/Vector2(560,820)
+        else:
+            place(available,role)
+    if vertical_forecast:
+        page = Rect2()
+        button("cancel","取消",Rect2(15,712,175,82))
+        button("attack","确认攻击",Rect2(202,712,343,82))
+        if "weapon_prev" in game.hud.active:
+            button("weapon_prev","上一把",Rect2(15,624,165,74))
+            button("weapon_next","下一把",Rect2(380,624,165,74))
+        if "assist" in game.hud.active:
+            button("assist",game.hud.buttons.assist.text,Rect2(192,624,176,74))
+        return
     if game.duel.visible:
         if role != "map":
             button("@speed","快速播放" if game.duel.speed < 1.5 else "普通播放",Rect2(48,646,234,64))
@@ -255,10 +275,36 @@ func _battle(v: Dictionary) -> void:
     text_line(hint,Rect2(44,587,552,70),22,IVORY)
 
 
+func draw_forecast() -> void:
+    draw_rect(Rect2(0,0,560,820),INK)
+    var card: Rect2 = game.hud.floating.cards.forecast
+    var v: Dictionary = game.hud.view
+    # 从场景纹理采样同一张预测卡，保留武器差量和协防顺序。
+    draw_texture_rect_region(source,Rect2(15,284,530,316),Rect2(card.position,Vector2(530,316)))
+    var center := Vector2.ZERO
+    for actor: Dictionary in [v.selected,v.target]:
+        center += v.board_pos+(Vector2(actor.pos)+Vector2(0.5,0.5))*v.tile_size*0.5
+    var origin := center-Vector2(265,122)
+    origin.x = clampf(origin.x,0,750)
+    origin.y = clampf(origin.y,0,476)
+    if card.position.x<30:
+        origin.x = maxf(origin.x,card.end.x+3)
+    elif card.position.x>720:
+        origin.x = minf(origin.x,card.position.x-533)
+    elif card.position.y>100:
+        origin.y = 0
+    else:
+        origin.y = 476
+    draw_texture_rect_region(source,Rect2(15,20,530,244),Rect2(origin.round(),Vector2(530,244)))
+    draw_rect(Rect2(15,20,530,244),GOLD,false,2)
+
+
 func _draw() -> void:
     if not visible:
         return
-    if role != "panel":
+    if vertical_forecast:
+        draw_forecast()
+    elif role != "panel":
         draw_texture_rect(source,FULL,false)
     elif game.duel.visible:
         draw_rect(FULL,INK)

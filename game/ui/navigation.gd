@@ -49,6 +49,9 @@ func connection_changed(_device: int, _connected: bool) -> void:
 
 
 func release() -> void:
+    if game:
+        game.rushing = false
+        game.duel.boost = false
     held = ""
     stick = Vector2.ZERO
     pan = Vector2.ZERO
@@ -56,6 +59,9 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
+    if game.rushing and game.team==1:
+        held = ""
+        return
     if game.outside_hud() or game.duel.visible:
         if not game.duel.visible or not hud.gallery:
             state = ""
@@ -79,6 +85,16 @@ func can_move_camera() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+    var rush_key: bool = (event is InputEventKey and event.keycode==KEY_SPACE) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_RIGHT_SHOULDER)
+    if rush_key and game.team==1 and (game.mode=="busy" or game.rushing):
+        game.rushing = event.is_pressed()
+        game.duel.boost = game.rushing
+        if game.rushing and game.director.visible:
+            game.director.skip()
+        get_viewport().set_input_as_handled()
+        return
+    if game.director.visible:
+        return
     if event is InputEventKey or event is InputEventJoypadButton:
         hud.controls = "pad" if event is InputEventJoypadButton else "keys"
     if event is InputEventScreenTouch:

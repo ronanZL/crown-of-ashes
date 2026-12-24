@@ -32,6 +32,7 @@ var exchange: Array = []
 var speech_time := 0.0
 var elapsed := 0.0
 var speed := 1.0
+var boost := false
 var map_scale := 1.0
 var beats: Array[Rhythm] = []
 var ending := 0.0
@@ -112,7 +113,7 @@ func skip() -> void:
 
 func _process(delta: float) -> void:
     var before := elapsed
-    elapsed += delta * speed
+    elapsed += delta * (maxf(2.4,speed) if boost else speed)
     if not exchange.is_empty() and elapsed>=ENTER:
         # 固定在双方落地的一帧，避免提前触发暴击与打击音效。
         speech_time += elapsed-ENTER
