@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -33,7 +34,42 @@ def run(work, label, cmd, marker="", **kwargs):
     print("PASS", label, marker, flush=True)
 
 
-def export(work):
+def bridge_library(work, url, digest):
+    target = HOME / url.split("/")[-1]
+    if not target.exists():
+        download = work / target.name
+        with urllib.request.urlopen(url, timeout=120) as response, download.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        if not setup.matches(download, digest):
+            raise SystemExit(f"Invalid SHA-256: {download}")
+        download.replace(target)
+    if not setup.matches(target, digest):
+        raise SystemExit(f"Invalid SHA-256: {target}")
+    return target
+
+
+def add_bridge(work):
+    android = bridge_library(work,
+        "https://repo.maven.apache.org/maven2/org/robolectric/android-all/"
+        "7.0.0_r1-robolectric-0/android-all-7.0.0_r1-robolectric-0.jar",
+        "4c2d4363f6655bc6d6f15991e8e30a0b00bb528dd7b6f6df348165a070e235a6")
+    r8 = bridge_library(work,
+        "https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.13.25/r8-8.13.25.jar",
+        "0d4f2f68c4fcbc9434eff122f41feb6fb1d98efd2faa530cec1abacab1cea03d")
+    classes = work / "classes"
+    run(work, "javac", [JAVA / "javac.exe", "--release", "8", "-cp", android,
+                        "-d", classes, HERE / "SecondScreen.java"])
+    run(work, "dex", [JAVA / "java.exe", "-cp", r8, "com.android.tools.r8.D8",
+                      "--min-api", "24", "--lib", android, "--output", work,
+                      *sorted(classes.rglob("*.class"))])
+    with zipfile.ZipFile(work / "unsigned.apk", "a") as package:
+        index = 2
+        while f"classes{index}.dex" in package.namelist():
+            index += 1
+        package.write(work / "classes.dex", f"classes{index}.dex", zipfile.ZIP_DEFLATED)
+
+
+def export(work, bridge=False):
     engine = setup.EXE["godot"]
     for exe in (engine, engine.with_name(engine.stem + "_console.exe")):
         shutil.copy2(exe, work)
@@ -66,6 +102,8 @@ window/handheld/orientation=0
 pointing/emulate_mouse_from_touch=true
 pointing/emulate_touch_from_mouse=false
 """)
+        if bridge:
+            out.write("\n[coa]\npresentation=true\n")
     cmd = [work / engine.name, "--headless", "--path", game]
     run(work, "import", cmd + ["--import"], "4.8.stable.official.6b1d9928d")
     shutil.copy2(ROOT / "tests/integration/controls.gd", work)
@@ -109,7 +147,7 @@ def sign(work, apk, verify_only=False):
     print((work / "signature.log").read_text())
 
 
-def check_contents(apk):
+def check_contents(apk, bridge=False):
     with zipfile.ZipFile(apk) as package:
         names = set(package.namelist())
         if len(names) != len(package.infolist()) or package.testzip():
@@ -119,6 +157,12 @@ def check_contents(apk):
                     "assets/assets/army.png.import"}
         for abi in ("arm64-v8a", "x86_64"):
             required.add(f"lib/{abi}/libgodot_android.so")
+        if bridge:
+            required.add("assets/mobile/android_bridge.gdc")
+            if b"coa/presentation" not in package.read("assets/project.binary") or not any(
+                    b"Lorg/crownofashes/mobile/SecondScreen;" in package.read(name)
+                    for name in names if re.fullmatch(r"classes[0-9]+\.dex", name)):
+                raise ValueError("Missing Presentation bridge")
         for name in names:
             if name.startswith("assets/") and name.endswith((".import", ".remap")):
                 paths = re.findall(rb'^path[^=]*="res://([^"]+)"', package.read(name), re.M)
@@ -137,15 +181,18 @@ def check_contents(apk):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", type=Path, help="check an existing local debug APK")
+    parser.add_argument("--bridge", action="store_true", help="include or require Android Presentation")
     args = parser.parse_args()
     HOME.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=HOME))
     print(work, flush=True)
     apk = args.verify.resolve() if args.verify else work / "debug.apk"
     if not args.verify:
-        export(work)
+        export(work, args.bridge)
+        if args.bridge:
+            add_bridge(work)
     sign(work, apk, bool(args.verify))
-    check_contents(apk)
+    check_contents(apk, args.bridge)
     with apk.open("rb") as stream:
         print("SHA256", hashlib.file_digest(stream, "sha256").hexdigest())
     if not args.verify:

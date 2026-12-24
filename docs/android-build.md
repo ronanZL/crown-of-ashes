@@ -20,4 +20,52 @@ python tests/android_build/test_apk.py
 
 保留 1280×720、canvas_items 和 Compatibility。启用触摸模拟鼠标，关闭反向模拟。保留现有 Joypad 输入，不额外映射，避免重复指令。桌面无头手柄模拟无法覆盖 Android 输入分发。中文依赖系统字体回退，部分界面只列出 Windows 字体。未嵌入字体，须在非中文系统检查缺字、裁切与字重，必要时统一配置有明确再分发许可的中文字体。
 
-未安装或启动到设备。按 TDD Q302–303 另验离线首启、触控单独完成胜败与重试、实体按键、USB 和蓝牙手柄断连、焦点与前后台恢复、安全区、折叠与独立双屏切换。大屏横屏实际行为也需实测。发布签名、商店交付和双屏实现不在本脚本范围内。
+未安装或启动到设备。按 TDD Q302–303 另验离线首启、触控单独完成胜败与重试、实体按键、USB 和蓝牙手柄断连、焦点与前后台恢复、安全区、折叠与独立双屏切换。大屏横屏实际行为也需实测。发布签名、商店交付不在本脚本范围内。
+
+## 可选独立副屏
+
+主控在 `start.gd` 完成 session.setup 和 Navigation 后，仅在 Android 且没有 `--smoke` 时调用一次 `enable_mobile.call_deferred()`。若已有 Display，只追加最后三行。桥接脚本与 Display 同级，共用一个战局。
+
+```gdscript
+const MobileDisplay = preload("res://mobile/display.gd")
+const AndroidBridge = preload("res://mobile/android_bridge.gd")
+
+func enable_mobile() -> void:
+    get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+    get_tree().quit_on_go_back = false
+    Input.emulate_mouse_from_touch = false
+    var display := MobileDisplay.new()
+    add_child(display)
+    display.attach(session)
+    var bridge := AndroidBridge.new()
+    add_child(bridge)
+    bridge.attach(display)
+```
+
+主控整合入口后用以下命令生成和检查同名调试包。默认不加 `--bridge` 时不下载桥接工具、不加载 Java 类，`attach` 返回 false，Display 仍可独立运行。
+
+```powershell
+python tools/android/build.py --bridge
+python tools/android/build.py --bridge --verify D:/develop/game-tools/android/CrownOfAshes-M11-debug.apk
+```
+
+开启后仅在临时项目写入 `coa/presentation=true`。首次构建从 Maven Central 下载 [Robolectric android-all API 24](https://repo.maven.apache.org/maven2/org/robolectric/android-all/7.0.0_r1-robolectric-0/)，从 Google Maven 下载 [R8 8.13.25](https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.13.25/r8-8.13.25.pom)。两个 JAR 都按 build.py 中固定的 SHA-256 校验，缓存于 COA_TOOLS/android，可离线预放。前者只提供编译类路径，后者提供 D8。只将本项目 Java 生成的下一编号 classesN.dex 追加到未签名 APK，沿用原签名步骤。无需 SDK、Gradle、额外权限或许可代签。
+
+### 行为与边界
+
+- 通过 Godot JavaClassWrapper 和 AndroidRuntime 获取当前 Activity。Android UI 线程监听 DisplayManager，选择第一个可用且不同于宿主的 PRESENTATION 显示器，创建[原生 Presentation](https://developer.android.com/reference/android/app/Presentation)。窗口不抢键盘焦点。没有合适的显示器、显示器被移除或窗口创建失败时沿用本机布局。镜像模式、仅厂商私有接口的副屏和折叠铰链识别不在此桥范围。
+- 副屏等比居中，按同一矩形反算触点，黑边按下无效。默认主屏保留完整操作，收到副屏首次有效按下时切到双触控并转发该次点击。系统必须把 MotionEvent 路由到副屏。若触控中途失效，用 `display.set_layout(true)` 退回单屏，`display.set_layout(false, true)` 恢复并交换地图与面板。当前没有选择多个外屏的 UI。可通过 `bridge.attach(display, options)` 传入固定的基础布局快照，动态折叠信息需另行集成。
+- Godot 在 frame_post_draw 回读 1280×720 RGBA8，约每 66 毫秒最多提交一帧，UI 队列最多挂起一帧。触控每个游戏帧独立读取，按窗口序号和显示布局代号隔离。取消和队列溢出中止手势。布局代号不区分同布局内的战局变化，副屏存在视觉延迟。需上机评估 GPU 同步、内存带宽、色彩、功耗和快速连按。
+
+### 独立复现
+
+```powershell
+$godot = "D:/develop/game-tools/godot-4.8/Godot_v4.8-stable_win64_console.exe"
+& $godot --headless --path game --import
+& $godot --headless --path game --script ../tests/android_bridge/check.gd --quit-after 300
+python tests/android_bridge/test_package.py
+```
+
+检查退出码 0、无 ERROR 且对应输出 ANDROID_BRIDGE_OK 与 BRIDGE_APK_OK。前者在桌面向真实 Display 注入模拟队列，检查单屏、首次点击、旧代号、多指缩放、取消、断开与重连。后者临时导出，检查 Java 编译、DEX、启动资源、项目开关和签名，自动清理测试包，不覆盖主控 APK。两者都无法验证设备上的 Java 调用、窗口可见性和系统触控分发。
+
+真机待验。无外屏启动并操作，再接入支持扩展模式的显示器，确认副屏显示操作区。先用主屏独立操作，再触摸下屏、交换布局、双指缩放。预测中按住下屏拔线，核对主屏仍在原步骤且没有执行攻击。重接、切后台再恢复，检查窗口数量、系统遮挡、手柄焦点和是否重复结算。
