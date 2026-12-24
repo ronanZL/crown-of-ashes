@@ -44,6 +44,7 @@ static func ranges(canvas: Node2D, view: Dictionary) -> void:
     var attacks := area(canvas, view.attacks, Color(tint,0.24), tint, moves)
     moves.merge(attacks)
     area(canvas, view.get("extra_reach",[]), Color(tint,0.12), Color(tint,0.76), moves)
+    area(canvas, view.get("healing_cells",[]), Color(GREEN,0.19), GREEN)
 
 
 static func route(canvas: Node2D, path: Array) -> void:
@@ -75,6 +76,8 @@ static func brackets(canvas: Node2D, cell: Vector2i, tint: Color, radius: float)
 
 static func cursor(canvas: Node2D, view: Dictionary, elapsed: float) -> void:
     var pulse := sin(elapsed*6)
+    for point: Vector2i in view.get("projected_targets",[]):
+        brackets(canvas,point,action_color(view),13+pulse)
     var cell: Vector2i = view.hover_cell
     var selected: Vector2i = view.selected.get("pos",OUT)
     var target: Vector2i = view.target.get("pos",OUT)

@@ -5,6 +5,7 @@ const Movement = preload("res://core/contracts/movement.gd")
 const Overlay = preload("res://battle/map/m13/overlay.gd")
 
 signal footstep(unit: Dictionary, cell: Vector2i)
+signal walking_at(cell: Vector2)
 signal cell_pressed(cell: Vector2i)
 signal cell_hovered(cell: Vector2i)
 
@@ -164,7 +165,7 @@ func refresh(view: Dictionary) -> void:
             _terrain_key = key
             _field.queue_redraw()
             _tracks.clear()
-        var areas := [view.moves,view.attacks,view.danger,view.get("extra_reach",[]),Overlay.action_color(view)]
+        var areas := [view.moves,view.attacks,view.danger,view.get("extra_reach",[]),view.get("healing_cells",[]),Overlay.action_color(view)]
         if areas != _range_key:
             _range_key = areas.duplicate(true)
             _ranges.queue_redraw()
@@ -252,7 +253,11 @@ func _begin(seconds: float) -> void:
 func _process(delta: float) -> void:
     _phase += delta / _duration
     if _walker >= 0:
-        var reached := mini(floori(_phase * (_path.size()-1)),_path.size()-1)
+        var step := minf(1.0,_phase) * (_path.size()-1)
+        var reached := floori(step)
+        if walking_at.has_connections():
+            var next := mini(reached+1,_path.size()-1)
+            walking_at.emit(Vector2(_path[reached]).lerp(Vector2(_path[next]),step-reached))
         if reached > _last_step:
             _steps(reached)
     if _phase >= 1.0:

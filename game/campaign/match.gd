@@ -94,6 +94,8 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     board.set("scenery",preload("res://assets/scenery/scenery.gd").new())
     if board.has_signal("footstep"):
         board.connect("footstep",sound.footstep)
+    if board.has_signal("walking_at"):
+        board.connect("walking_at",follow_actor)
     board.call("set_art", art)
     board.connect("cell_pressed", press)
     board.connect("cell_hovered", hover)
@@ -165,6 +167,19 @@ func refresh() -> void:
     }
     if pending_weapon>=0:
         view.selected = Orders.compare(selected,pending_weapon)
+    if mode in ["selected","moved"] and campaign.chapter>=0:
+        view.healing_cells = []
+        if selected.has("staff") or selected.kind=="staff":
+            for item: Dictionary in Kit.options(selected,army,campaign.chapter,campaign.flags):
+                if item.has("target") and item.reason=="":
+                    view.healing_cells.append(item.target.pos)
+        if mode=="selected" and path.size()>1:
+            var projected := attack_source(view.selected)
+            projected.pos = path.back()
+            view.projected_targets = []
+            for point: Vector2i in AI.range_cells(projected,rows):
+                if at(point).get("team",-1)==1:
+                    view.projected_targets.append(point)
     if mode == "slots":
         view.archive = campaign.book.archive_exists()
     if mode == "skills":
@@ -243,9 +258,19 @@ func pan_to(offset: Vector2) -> void:
 func focus_cell(cell: Vector2i) -> void:
     if zoom==0 or cell==NONE:
         return
-    var local := board.position+(Vector2(cell)+Vector2(0.5,0.5))*32.0*board.scale
+    follow_actor(Vector2(cell))
+
+
+func follow_actor(cell: Vector2) -> void:
+    if zoom==0:
+        return
+    var local := board.position+(cell+Vector2(0.5,0.5))*32.0*board.scale
     var edge := Vector2.ONE*board.scale.x*36.0
+    var before: Vector2 = board.position
     pan_to(board.position+local.clamp(edge,BOUNDS.size-edge)-local)
+    if board.position!=before:
+        hud.view.board_pos = board.global_position
+        hud.queue_redraw()
 
 
 func zoom_map(step: int, anchor: Vector2) -> void:
@@ -677,18 +702,23 @@ func update_terrain() -> void:
             rows[y] = rows[y].left(x)+"f"+rows[y].substr(x+1)
 
 
-func update_range() -> void:
-    var equipped := Orders.compare(selected,pending_weapon)
+func attack_source(equipped: Dictionary) -> Dictionary:
     var reach := Run.Magic.range_for(equipped,art_id) if campaign.chapter>=2 else Arts.range_for(equipped,art_id)
     var source := equipped.duplicate()
     source.min_range = reach.x
     source.max_range = reach.y
+    return source
+
+
+func update_range() -> void:
+    var source := attack_source(Orders.compare(selected,pending_weapon))
     attacks = AI.range_cells(source,rows)
     var fringe := {}
     for cell: Vector2i in moves:
         source.pos = cell
         for point: Vector2i in AI.range_cells(source,rows):
-            fringe[point] = true
+            if rows[point.y][point.x]!="#":
+                fringe[point] = true
     for cell: Vector2i in moves:
         fringe.erase(cell)
     extra_reach = fringe.keys()
@@ -763,6 +793,8 @@ func press(cell: Vector2i) -> void:
         hover_cell = NONE
         update_range()
         message = "右键或返回键可撤销移动。"
+        if campaign.chapter>=0:
+            message = "点射程内敌人看预测，或用「攻击」挑选武器。"
         if campaign.chapter == 0 and cell == Run.Maps.EXIT and selected.id != 1:
             message = "只有艾德里安能带队撤离，请为他留出南门。"
     elif not unit.is_empty() and unit.team == 1:
@@ -945,6 +977,7 @@ func action(key: String) -> void:
                 message = "选择目标或待机。"
             "moved":
                 selected.pos = origin
+                focus_cell(origin)
                 select(selected)
                 return
             "selected":
@@ -1032,6 +1065,7 @@ func delay(seconds: float) -> void:
 func travel(u: Dictionary, dest: Vector2i) -> void:
     var route: Array = board_script.path_to(u, dest, army, rows)
     if route.size() < 2:
+        focus_cell(u.pos)
         refresh()
         return
     if campaign.chapter >= 2:
@@ -1049,11 +1083,12 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
     elif u.role in ["盗贼","剑士","刺客","王族剑士"]:
         pace = 0.135
     var seconds := pace * (route.size()-1) * (0.4 if fast else 1.0)
+    focus_cell(dest if instant else u.pos)
     u.pos = dest
-    focus_cell(dest)
     refresh()
     board.call("play_move", u.id, route, 0.0 if instant else seconds)
     await delay(seconds)
+    focus_cell(dest)
 
 
 func fight(a: Dictionary, d: Dictionary) -> void:

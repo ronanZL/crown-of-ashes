@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
 & $godot --audio-driver Dummy --path game --script ../tests/m13_replay/replay.gd
 ```
 
-通过要求为退出码 0、输出 M13_REPLAY_OK 且无 ERROR。基线 751933d 导入成功，无头和实窗均退出 1，保留以下两项失败供主控修复。
+通过要求为退出码 0、输出 M13_REPLAY_OK 且无 ERROR。基线 751933d 暴露下述两项失败。集成版已去掉选武阶段的耐久拦截，保留装备资格检查与战技费用检查。
 
 第二章断桥，王子装备青铜剑，背包第 0 格晨誓耐久置零。预移动后点击攻击选晨誓，出现“耐久已耗尽”。直接点敌军进入普攻预测，再点下一把，出现“没有其他可攻击该目标的随身武器”。同一把剑经行囊换装可正常普攻，不能发动精准斩。docs/equipment.md 第 43 行允许零耐久普攻。game/campaign/orders.gd 的 usable 同时影响 choose 和 cycle，建议保留职业、绑定与熟练度检查，由战技费用逻辑检查耐久。
 

@@ -33,7 +33,8 @@ static func usable(u: Dictionary, i: int) -> String:
     if i < 0:
         return ""
     var w: Dictionary = u.bag[i]
-    return "耐久已耗尽" if w.durability<=0 else Gear.reason(u,w)
+    # 普攻不耗耐久，战技与杖指令在各自入口检查费用。
+    return Gear.reason(u,w)
 
 
 static func compare(u: Dictionary, i: int) -> Dictionary:
@@ -52,6 +53,8 @@ static func choose(game, attack: bool) -> void:
         var w: Dictionary = u if i<0 else u.bag[i]
         var reason := usable(u,i)
         var line := "威力 %d　命中 %d　射程 %d–%d　耐久 %d" % [w.mt,w.hit,w.min_range,w.max_range,w.get("durability",0)]
+        if w.get("durability",0)==0:
+            line = "耐久 0　仍可普攻，无法消耗耐久发动战技"
         list.append({"id":"w%d"%i, "text":("◆ " if i<0 else "◇ ")+w.weapon,
             "reason":reason,"impact":line if reason.is_empty() else reason})
     list.append({"id":"return","text":"返回","impact":"保持原装备"})
@@ -114,6 +117,8 @@ static func path_info(view: Dictionary) -> String:
         cost += maxi(1,Movement.cost(u,view.rows[cell.y][cell.x]))
     var end: Vector2i = route.back()
     var line := "消耗 %d　剩余 %d" % [cost,maxi(0,mini(u.mov,u.get("battle",{}).get("move_limit",u.mov))-cost)]
+    if not view.get("projected_targets",[]).is_empty():
+        line += "　射程内 %d 敌" % view.projected_targets.size()
     if end in view.danger:
         line += "　敌军射程内"
     return line
@@ -144,7 +149,7 @@ static func inspect_unit(game) -> void:
 
 static func skill_names(u: Dictionary, chapter: int) -> String:
     if chapter<2:
-        return "第一章结束后可配置"
+        return "特技 · 第一章胜利后可配置"
     var names := PackedStringArray()
     for opt: Dictionary in Arts.options(u.duplicate(true),chapter):
         if opt.equipped:

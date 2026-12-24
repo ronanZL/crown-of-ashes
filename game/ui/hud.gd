@@ -90,6 +90,8 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
     if b == null:
         b = Button.new()
         b.name = key
+        b.icon = preload("res://ui/order_icons.gd").make(key)
+        b.add_theme_constant_override("h_separation",6)
         b.focus_mode = FOCUS_NONE
         b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
         b.pressed.connect(choose.bind(key))
@@ -100,11 +102,14 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
         b.add_theme_stylebox_override("normal",style(GOLD if primary else Color("192940"),Color("bf9253") if primary else EDGE))
         b.add_theme_stylebox_override("hover",style(IVORY if primary else Color("304969"),GOLD))
         b.add_theme_stylebox_override("pressed",style(Color("d49c56") if primary else Color("0c1527"),EDGE,true))
+        if b.icon:
+            for state in ["normal","hover","pressed"]:
+                b.get_theme_stylebox(state).content_margin_left = 9
         add_child(b)
         buttons[key] = b
     active.append(key)
     var font_size := 21 if h>=52 else 17
-    while font_size>12 and bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>w-12:
+    while font_size>12 and bold.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>w-12-(36 if b.icon else 0):
         font_size -= 1
     b.add_theme_font_size_override("font_size",font_size)
     b.text = caption
@@ -284,7 +289,7 @@ func battle_buttons() -> void:
     if mode=="moved" and not view.mobile:
         quick = find_room(u.pos)
     var names := ["strike","art","weapons","bag","inspect","wait"]
-    var captions := ["攻击",title,"武器","行囊 / 治疗","角色详情",action_name]
+    var captions := ["攻击" if view.art_name=="普通攻击" else "普通攻击",title,"武器","行囊 / 治疗","角色详情",action_name]
     for i in 6:
         if quick.has_area():
             button(names[i],captions[i],int(quick.position.x)+7,int(quick.position.y)+7+i*40,142,37,i==0)
@@ -308,8 +313,8 @@ func find_room(cell: Vector2i) -> Rect2:
             blocked.append(unit.pos)
     blocked.append_array(view.markers.keys())
     blocked.append_array(view.attacks)
-    for shift in [0,1,-1,2,-2,3,-3]:
-        for side in [1,-1]:
+    for shift in [0,1,-1,2,-2,3,-3,4,-4]:
+        for side in [1.0,-1.0,1.32,-1.32]:
             var origin := Vector2(center.x+side*(1.85*t+78),clampf(center.y+shift*t,167,553))
             var rect := Rect2(origin.round()-Vector2(78,126),Vector2(156,252))
             if rect.position.x<34 or rect.end.x>840:
@@ -476,11 +481,15 @@ func forecast() -> void:
         var color := BLUE if u.team==0 else RED
         label(u.name,x,184,140,21,color,CENTER,true)
         label(u.weapon,x,211,140,16,MUTED,CENTER)
+        var capacity := maxi(1,u.get("max_hp",u.hp))
+        box(x+6,219,128,5,Color("#34475c"))
+        box(x+6,219,roundi(128.0*u.hp/capacity),5,GOLD)
+        box(x+6,219,roundi(128.0*maxi(0,p.remaining_hp)/capacity),5,color)
         var values := ["%d → %d" % [u.hp,p.remaining_hp],str(p.damage),"%d%%" % p.hit,"%d%%" % p.crit]
         if p.count==2:
             values[1] += " + %d" % p.follow_damage
         for j in 4:
-            label("—" if j>0 and p.count==0 else values[j],x,250+j*31,140,18,IVORY,CENTER)
+            label("—" if j>0 and p.count==0 else values[j],x,250+j*31,140,18,RED if j==0 and p.remaining_hp<=0 else IVORY,CENTER)
         label(["无法反击","先攻" if i==0 else "反击","可追击"][p.count],x,375,140,16,color,CENTER)
     label("预测",1020,192,76,17,GOLD,CENTER,true)
     for j in 4:

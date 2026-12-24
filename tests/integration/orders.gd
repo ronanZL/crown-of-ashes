@@ -33,12 +33,30 @@ func run() -> void:
     button("undo")
     check(game.snapshot()==saved,"换装回溯")
     prince = game.army[0]
-    game.zoom_map(1,game.board.to_global(Vector2(prince.pos)*32+Vector2(16,16)))
+    var wheel := InputEventMouseButton.new()
+    wheel.position = game.board.to_global(Vector2(prince.pos)*32+Vector2(16,16))
+    wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+    wheel.pressed = true
+    root.push_input(wheel,true)
     check(game.board.scale==Vector2(2,2),"整数放大")
     tap(prince.pos)
     check(game.selected==prince,"缩放后仍能选人")
+    root.push_input(wheel,true)
+    var start_y: float = game.board.position.y
+    game.instant = false
+    game.press(Vector2i(7,6))
+    for tick in 100:
+        if game.mode!="busy":
+            break
+        await process_frame
+    game.instant = true
+    check(game.mode=="moved" and game.board.position.y<start_y,"放大地图跟随行进")
+    check(game.hud.view.board_pos==game.board.global_position,"地标随镜头移动")
+    button("cancel")
+    check(game.BOUNDS.has_point(game.board.to_global(Vector2(prince.pos)*32+Vector2(16,16))),"撤销后镜头回到原单位")
     game.focus_cell(Vector2i(7,11))
     check(game.BOUNDS.has_point(game.board.to_global(Vector2(7,11)*32+Vector2(16,16))),"镜头跟随")
+    game.zoom_map(-1,Vector2(437,360))
     game.zoom_map(-1,Vector2(437,360))
     button("cancel")
     move(1,Maps.CIVILIAN)
@@ -58,6 +76,8 @@ func run() -> void:
     game.refresh()
     saved = game.snapshot()
     tap(prince.pos)
+    game.hover(Vector2i(7,3))
+    check(enemy.pos in game.hud.view.projected_targets and game.snapshot()==saved,"预移动标示射程，不消耗行动或随机数")
     tap(Vector2i(7,3))
     check(game.mode=="moved","预移动")
     await capture("m13-moved")
