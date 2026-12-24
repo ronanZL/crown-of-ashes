@@ -111,6 +111,7 @@ func start() -> void:
 
 func leave_campaign() -> void:
     campaign.chapter = -1
+    campaign.company.reset()
     campaign.data = {}
     campaign.flags = {}
     campaign.report = ""

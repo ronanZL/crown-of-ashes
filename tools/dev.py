@@ -65,6 +65,7 @@ def main():
             ("growth", "progression/test_growth.gd", "0 failures"),
             ("campaign_art", "campaign_art/check.gd", "Checked both fields"),
             ("campaign", "integration/campaign.gd", "CAMPAIGN_OK"),
+            ("company", "integration/company.gd", "COMPANY_OK"),
         ]:
             run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "600"], marker)
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]

@@ -4,7 +4,10 @@ const Chapters = preload("res://content/chapters.gd")
 const Maps = preload("res://core/contracts/campaign_maps.gd")
 const Memory = preload("res://memory/chronicle.gd")
 const Growth = preload("res://progression/growth.gd")
+const Company = preload("res://campaign/company.gd")
+const Frontier = preload("res://core/contracts/frontier.gd")
 
+var company := Company.new()
 var chapter := -1
 var data: Dictionary = {}
 var flags: Dictionary = {}
@@ -22,13 +25,17 @@ var serial := 0
 
 
 func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
+    if index == 0:
+        company.reset()
+    else:
+        company.commit_party(chapter,previous)
     chapter = index
     data = Chapters.chapter(index)
     if chapter == 0:
         rng.randomize()
         seed_value = rng.seed
         flags = {}
-    var army := Growth.carry(previous, data.army)
+    var army := Growth.carry([] if index in Frontier.SPECIAL else company.party(), data.army)
     for u: Dictionary in army:
         u.acted = false
     average = Growth.prepare(army)
@@ -40,7 +47,8 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
 
 func snapshot(army: Array, turn: int, state: int) -> Dictionary:
     var saved := {"chapter":chapter, "turn":turn, "rng_state":state, "army":army.duplicate(true),
-        "flags":flags.duplicate(), "seed_value":seed_value, "average":average}
+        "flags":flags.duplicate(true), "seed_value":seed_value, "average":average,
+        "company":company.snapshot()}
     if not initial.is_empty():
         saved.initial = initial
     return saved
@@ -50,7 +58,8 @@ func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
     chapter = saved.chapter
     data = Chapters.chapter(chapter)
     initial = saved.get("initial",saved).duplicate(true)
-    flags = saved.flags.duplicate()
+    flags = saved.flags.duplicate(true)
+    company.restore(saved.get("company",{}))
     average = saved.average
     seed_value = saved.seed_value
     rng.seed = seed_value
