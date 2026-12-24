@@ -4,6 +4,8 @@
 
 **M16 战场、部署与同伴故事体验版 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，选「开启战役」或按 Enter / 手柄 A。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
 
+下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
+
 - [Windows x64 解压包](builds/CrownOfAshes-M16-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
 - [Android 调试包](builds/CrownOfAshes-M16-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
