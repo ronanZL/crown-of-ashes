@@ -6,7 +6,7 @@ const TARGETS := {
     11:{1:[Vector2i(5,7),Vector2i(17,7)],2:[Vector2i(5,4),Vector2i(11,4)],3:[Vector2i(11,10)]},
     12:{1:[Vector2i(9,7),Vector2i(17,7)],2:[Vector2i(5,4),Vector2i(11,4)],3:[Vector2i(5,10),Vector2i(11,10)]},
     13:{1:[Vector2i(10,7),Vector2i(16,7)],18:[Vector2i(5,4)],2:[Vector2i(2,3)],
-        3:[Vector2i(13,4)],4:[Vector2i(13,10)]},
+        9:[Vector2i(13,4)],4:[Vector2i(13,10)]},
     14:{1:[Vector2i(5,7),Vector2i(11,7),Vector2i(17,7)],2:[Vector2i(5,3),Vector2i(7,4),Vector2i(12,3)],
         3:[Vector2i(5,11),Vector2i(7,10),Vector2i(13,11)]},
     15:{41:[Vector2i(10,7),Vector2i(16,7),Vector2i(18,7)],
@@ -98,11 +98,14 @@ func play(ch: int) -> void:
             if ch == 12 and u.id == 1 and turn <= 2:
                 plan = {"dest":u.pos,"victim":{}}
             # 战术选择可能让友军挡住任务格，主动给王子让路。
-            if ch==12 and u.id!=1 and plan.dest==Vector2i(9,7):
+            if ch in [12,13] and u.id != 1 and plan.dest == TARGETS[ch][1][0]:
                 for p: Vector2i in game.board_script.reachable(u,game.army,game.rows):
-                    if p!=Vector2i(9,7):
+                    if p != TARGETS[ch][1][0]:
                         plan = {"dest":p,"victim":{}}
                         break
+            # 赫克托护送北侧证人时提前一格停下，把署名留到议会补查。
+            if ch == 13 and u.id == 9 and plan.dest == Vector2i(11,4):
+                plan = {"dest":Vector2i(10,4),"victim":{}}
             move(game.army.find(u),plan.dest,plan.victim.get("pos",Match.NONE))
             if game.mode == "choice":
                 var key: String = game.campaign.flags.operation_pending
