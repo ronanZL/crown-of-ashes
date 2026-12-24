@@ -209,7 +209,7 @@ func refresh() -> void:
     }
     if tactical and mode=="idle" and view.hover.get("team",-1)==1 and not view.hover.get("hidden",false):
         var foe: Dictionary = view.hover
-        var goal := campaign.operations().enemy_goal(campaign.chapter,foe,campaign.flags,turn) if campaign.chapter>=2 else NONE
+        var goal: Vector2i = campaign.operations().enemy_goal(campaign.chapter,foe,campaign.flags,turn) if campaign.chapter>=2 else NONE
         view.intent = "奉命前往任务点" if goal!=NONE or (campaign.chapter==1 and foe.id==101) else AI.intent(foe)
     update_intel(view)
     if pending_weapon>=0:
