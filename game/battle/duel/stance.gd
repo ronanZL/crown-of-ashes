@@ -129,3 +129,19 @@ func crest(canvas: Node2D, center: Vector2, strength: float) -> void:
                 for k in 3:
                     var tip := center+Vector2(j*(radius-7*k),-radius+16*k)
                     canvas.draw_line(center+Vector2(j*15,9+9*k),tip,ink,5-k)
+
+
+func tier() -> int:
+    if awake or mark == "boss":
+        return 3
+    return 2 if relic or mark != "" else 1
+
+
+func quote(kind: String) -> String:
+    match mark:
+        "dawn": return "我会带大家回去！"
+        "oath": return "到我身后去！"
+        "rose": return "跟紧我，冲过去！"
+        "boss": return "到此为止了！"
+    return {"sword":"看剑！","lance":"破阵！","axe":"接我这一斧！","bow":"风停了。",
+        "fist":"露出破绽了！","magic":"星火，听我召唤！","staff":"愿光指引我。","dragon":"听这声龙吟！"}.get(kind,"就是现在！")

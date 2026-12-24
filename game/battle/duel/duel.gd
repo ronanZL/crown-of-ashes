@@ -18,6 +18,7 @@ const GOLD := Color("ffd686")
 const CREAM := Color("fff3d9")
 const SKIP := Rect2(1000, 668, 280, 52)
 
+var foreground := preload("res://battle/duel/foreground.gd").new()
 var puppet := Puppet.new()
 var art := Art.new()
 var font := SystemFont.new()
@@ -54,6 +55,8 @@ func _ready() -> void:
 
 
 func set_stage(chapter: int, route: String = "") -> void:
+    foreground.chapter = chapter
+    foreground.route = route
     if chapter >= 100:
         backdrop = Art.Extra.backdrop(chapter)
         return
@@ -73,6 +76,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     field = board
     original = board.transform
     units.assign([a, b] if a.team == 0 else [b, a])
+    foreground.prepare(board,units,demo)
     actors = {a.id:a,b.id:b}
     for participant: Dictionary in participants:
         actors[participant.id] = participant
@@ -83,9 +87,20 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     records = events
     beats.clear()
     ending = ENTER if not demo else 0.0
+    var remaining := {}
     for event: Dictionary in events:
         var source: Dictionary = actors[event.source]
-        var beat := Rhythm.new(source.kind, event, ending)
+        var beat := Rhythm.new(source.kind, event, ending, Puppet.Stance.new(source).tier())
+        # 只读演出账本。已结算事件不再扣减，零耐久也不移除武器。
+        var uses: int = remaining.get(source.id,source.get("durability",-1))
+        beat.exhausted = event.get("weapon_broken",false)
+        if not event.get("committed",false) and uses > 0:
+            for key in ["art_fee","cost"]:
+                var fee: Dictionary = event.get(key,{})
+                if fee.get("key","") == "durability" and (key == "cost" or event.get("payer",source.id) == source.id):
+                    uses = maxi(0,uses-int(fee.amount))
+                    remaining[source.id] = uses
+                    if uses == 0: beat.exhausted = true
         beats.append(beat)
         ending = beat.end
     speech_time = 0.0
@@ -214,14 +229,16 @@ func glint(pos: Vector2, size: float, color: Color) -> void:
 
 
 func critical_cue(beat: Rhythm, attacker: int, u: Dictionary) -> void:
-    var p := (elapsed - beat.start) / Rhythm.REVEAL
+    var p := inverse_lerp(beat.start,beat.cue,elapsed)
+    var style := Puppet.Stance.new(u)
     var a := smoothstep(0, 0.20, p) * (1.0 - smoothstep(0.78, 1, p))
     if a <= 0.001:
         return
     var d := 1 if attacker == 0 else -1
     var x := 640 - d * 260
-    var light := Color(GOLD, a)
-    draw_rect(Rect2(0,114,1280,557), Color(INK, 0.75 * a))
+    var hue := GOLD if beat.tier == 1 else style.hue
+    var light := Color(hue, a)
+    draw_rect(Rect2(0,114,1280,557), Color(INK, 0.94 * a))
     # A gilt diagonal band wipes in from the attacker's side.
     var origin := Vector2(x, 365)
     var offset := (1.0 - a) * d * -1320 if not reduced else 0.0
@@ -234,6 +251,10 @@ func critical_cue(beat: Rhythm, attacker: int, u: Dictionary) -> void:
         draw_line(Vector2(-720,side * 128),Vector2(720,side * 128),light,5)
         draw_line(Vector2(-720,side * 136),Vector2(720,side * 136),light,1)
     draw_set_transform(Vector2.ZERO)
+    if beat.tier == 3:
+        draw_set_transform(origin+Vector2(offset,0),0,Vector2.ONE*3.4)
+        style.crest(self,Vector2.ZERO,a)
+        draw_set_transform(Vector2.ZERO)
     if a > 0.02:
         var portrait := Portraits.portrait(u.id,"resolve") if u.team == 0 else null
         if portrait:
@@ -244,11 +265,13 @@ func critical_cue(beat: Rhythm, attacker: int, u: Dictionary) -> void:
             puppet.draw(self,u,origin + Vector2(offset,168),1.34,"idle",0.0,a)
         draw_set_transform(Vector2.ZERO)
     var title_x := 640 + d * 180
-    caption(u.name + "   /   " + u.weapon, title_x, 316, 22, Color(CREAM, a))
-    caption("暴  击", title_x, 416, 88, light)
-    for i in 12:
-        var axis := Vector2.RIGHT.rotated(TAU * i / 12)
-        var center := Vector2(title_x,364) + axis * Vector2(208,105) * (1.0 if reduced else 0.96 + 0.14 * p)
+    caption(u.name + "   /   " + u.weapon, title_x, 297, 22, Color(CREAM, a))
+    caption(["","暴  击","破 阵 暴 击","极 意 暴 击"][beat.tier], title_x, 389, 63, light)
+    caption(style.quote(u.kind),title_x,448,27,Color(CREAM,a))
+    var stars := 4 * beat.tier
+    for i in stars:
+        var axis := Vector2.RIGHT.rotated(TAU * i / stars)
+        var center := Vector2(title_x,364) + axis * Vector2(233,122) * (1.0 if reduced else 0.96 + 0.14 * p)
         glint(center, 7 + 8 * sin(PI*p), Color(CREAM, a))
 
 
@@ -272,7 +295,7 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
     var k := clampf(p / (0.62 if event.crit else 0.43), 0, 1)
     if event.hit and k < 1.0:
         var fade := 1.0 - k
-        var power := 1.32 if event.crit else 1.0
+        var power := 1.0 + beat.tier*0.15
         var contact := pos - Vector2(22*d,0)
         var hot := Color(tint, fade)
         if not reduced:
@@ -319,7 +342,7 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
             var reach := (36 + sqrt(k) * (60 + i*17%58)) * power
             var start := contact + ray * reach
             draw_line(start, start + ray * fade * (22 if beat.kind == "bow" else 46), hot, 5 * fade)
-            if event.crit and not reduced:
+            if beat.tier > 0 and not reduced:
                 glint(start,14 * fade,hot)
     if not event.hit and not reduced and p < 0.42:
         var slip := p/0.42
@@ -354,7 +377,7 @@ func _draw() -> void:
     var ranged := bow or casting
     var landed: bool = event.hit and t >= IMPACT
     var victim: Dictionary = actors[event.target]
-    var dead: bool = landed and event.damage >= hp_before(index, victim)
+    var knocked_down: bool = landed and event.damage >= hp_before(index, victim)
     var severe: bool = event.hit and event.damage > 0 and (event.crit or event.damage*3 >= victim.max_hp)
     var kick := beat.impulse(t) if landed else 0.0
     if severe and not event.crit and not reduced: kick *= 1.32
@@ -369,7 +392,7 @@ func _draw() -> void:
     if not demo:
         draw_rect(Rect2(0,0,1280,720),Color(INK,0.42 * sin(PI * zoom)))
     draw_texture_rect(backdrop, Rect2(shake, Vector2(1280,720)).grow(0 if reduced else 15 * blend), false, Color(Color.WHITE,blend))
-    if event.crit and not reduced:
+    if beat.tier > 0 and not reduced:
         draw_rect(Rect2(0,114,1280,557),Color(INK,0.45 * smoothstep(0.05,0.34,t) * (1.0-smoothstep(IMPACT,0.65,t))))
         if t > 0.30 and t < 0.60:
             var pulse := smoothstep(0.30,IMPACT,t) * (1.0-smoothstep(IMPACT,0.60,t))
@@ -386,18 +409,22 @@ func _draw() -> void:
         var actor := striker if i == attacker else victim
         var home := Vector2(640 + side * 315,565)
         var cell := field.to_global(Vector2(units[i].pos)*32 + Vector2(16,16))
-        var closeup := smoothstep(0.23,0.85,zoom)
+        var closeup := smoothstep(0.10,0.92,zoom)
         var arc := sin(PI*closeup) if not reduced else 0.0
         var pos := (cell+Vector2(0,11*field.global_scale.x)).lerp(home,closeup) + shake
         pos.y -= (62+side*32)*arc
         var size := lerpf(map_scale*0.10 if reduced else field.global_scale.x*0.10,1.0,closeup)
-        var opacity := smoothstep(0.29,0.36,zoom)
+        var opacity := smoothstep(0.24,0.32,zoom)
         var alive := hp_before(index,units[i]) > 0
-        var defeated: bool = i != attacker and dead and actor.id == units[i].id
+        var defeated: bool = i != attacker and knocked_down and actor.id == units[i].id
         # 地图图块跟随实际棋盘相机，仅在离开格子时切换到战斗骨架。
-        if zoom < 0.32 and alive and not defeated:
+        if zoom < 0.27 and alive and not defeated:
             draw_set_transform(pos-Vector2(0,110*size),0,Vector2.ONE*size*10)
-            art.draw_unit(self,units[i],Vector2.ZERO,"idle",elapsed)
+            if field.get("actors") and field.get("_view") is Dictionary:
+                field.get("actors").draw(self,art,units[i],Vector2.ZERO,"idle",fmod(elapsed,1.0),
+                    Vector2i.RIGHT if i == 0 else Vector2i.LEFT,field.get("_view"))
+            else:
+                art.draw_unit(self,units[i],Vector2.ZERO,"idle",elapsed)
             draw_set_transform(Vector2.ZERO)
         if opacity <= 0:
             continue
@@ -410,9 +437,13 @@ func _draw() -> void:
                 puppet.draw(self,units[i],pos+Vector2(side*160,-25)*step,size*(1.0-0.26*step),
                     "idle",phase,opacity)
             pos.x += side*550*(1.0-step)
+        var ground := pos.y
         if i == attacker:
             var load := smoothstep(0.03,0.20,t) - smoothstep(0.22,0.36,t)
-            var dash := smoothstep(0.23 if heavy else 0.15, IMPACT,t) - smoothstep(0.69,0.97,t)
+            var launch := 0.23 if heavy else (0.12 if beat.kind == "fist" else 0.15)
+            var advance := smoothstep(launch,IMPACT,t)
+            var return_step := smoothstep(0.69,0.97,t)
+            var dash := advance-return_step
             var distance := beat.distance
             if not ranged and Puppet.mount_id(striker) >= 0:
                 distance *= 0.78
@@ -424,21 +455,23 @@ func _draw() -> void:
             if t > 0 and t < Puppet.RECOVER:
                 pose = "critical" if event.crit else "attack"
                 phase = t/Puppet.RECOVER
-                if not ranged and t >= 0.15 and t < 0.40:
-                    stride = inverse_lerp(0.15,0.40,t)
+                if not ranged and t >= launch and t < 0.41:
+                    stride = inverse_lerp(launch,0.41,t)
             if not ranged and t >= Puppet.RECOVER and t < 0.98:
                 pose = "return"
                 phase = inverse_lerp(0.70,0.98,t)
+                if not reduced:
+                    pos.y -= 21*sin(PI*return_step)
             if not ranged and not reduced and dash > 0.02 and dash < 0.98:
                 for j in 5:
                     var dust := fmod(t*7+j*0.2,1.0)
                     var trail := Vector2(d*(-1 if t<0.5 else 1)*(48+100*dust),-dust*32)
                     draw_rect(Rect2(pos+trail,Vector2(17,7)),Color(GOLD,0.48*(1.0-dust)))
         elif event.hit:
-            var guarding: bool = event.damage == 0 or event.has("guard_id") or event.has("covered")
+            var guarding: bool = event.damage == 0 or event.has("guard_id") or event.has("covered") or event.has("save_id")
             recoil = Vector2(d*kick*beat.recoil*(0.35 if guarding else 1.0),kick*(12 if heavy else -7))
             pos += recoil
-            if dead:
+            if knocked_down:
                 pose = "defeat"
                 phase = inverse_lerp(IMPACT,0.97,t)
                 if not reduced:
@@ -465,11 +498,12 @@ func _draw() -> void:
         elif index > 0 and records[index-1].target == actor.id:
             ready = 1.0-smoothstep(0,0.18,t)
         puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
-            hp,ready,1.0 if severe else 0.0)
+            hp,ready,1.0 if severe else 0.0,ground)
         if i == attacker:
             missile = puppet.missile_origin
+    foreground.draw(self,0.0 if reduced else elapsed,blend,shake)
     if casting:
-        spell(t,missile,hit_pos,landed,beat.kind == "dragon")
+        spell(t,missile,hit_pos+shake,landed,beat.kind)
     if bow and t >= 0.28:
         var flight := inverse_lerp(0.28, IMPACT, t)
         if flight < 1.0 or (not event.hit and flight < 1.85):
@@ -482,7 +516,8 @@ func _draw() -> void:
             var tip := hit_pos + shake + recoil - Vector2(26*d,0)
             arrow(tip, Vector2(d,0.31+vibration),1.0-smoothstep(0.67,0.82,t),true)
     effects(event,beat,t,hit_pos + shake,d)
-    if elapsed < beat.cue and event.crit:
+    feedback(event,beat,t,hit_pos,d,knocked_down)
+    if elapsed < beat.cue and beat.tier > 0:
         critical_cue(beat,attacker,striker)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
     if not exchange.is_empty() and speech_time>0:
@@ -494,10 +529,20 @@ func _draw() -> void:
         draw_string(font,Vector2(266,616),line[1],HORIZONTAL_ALIGNMENT_LEFT,750,23,CREAM)
 
 
-func spell(t: float, hand: Vector2, target: Vector2, hit: bool, fire: bool) -> void:
+func spell(t: float, hand: Vector2, target: Vector2, hit: bool, kind: String) -> void:
     if t < 0.09 or t >= 0.67:
         return
+    var fire := kind == "dragon"
     var tint := Color("ffad4f") if fire else Color("7fe5ff")
+    if kind == "staff":
+        var glow := smoothstep(0.10,0.31,t)*(1.0-smoothstep(IMPACT,0.67,t))
+        glint(hand,36*glow,Color(CREAM,glow))
+        var pillar := target if hit or t <= IMPACT else target+Vector2(0,130*smoothstep(IMPACT,0.67,t))
+        for j in range(-2,3):
+            var top := Vector2(pillar.x+j*26,114)
+            var length := smoothstep(0.26+abs(j)*0.03,IMPACT,t)
+            draw_line(top,top.lerp(pillar+Vector2(j*18,18),length),Color("a1ffdb",glow*0.50),12)
+        return
     var origin := hand + Vector2(0,-15)
     var windup := smoothstep(0.09,0.27,t)
     var fade := 1.0 - smoothstep(0.31,0.45,t)
@@ -508,6 +553,28 @@ func spell(t: float, hand: Vector2, target: Vector2, hit: bool, fire: bool) -> v
     var flight := maxf(0.0,(t-0.28)/(IMPACT-0.28))
     if hit:
         flight = minf(flight,1.0)
+    if fire:
+        # 龙息自口部持续喷出，前端随飞行进度扩宽，闪避时越过原目标。
+        var strength := smoothstep(0.28,0.37,t)*(1.0-smoothstep(IMPACT,0.62,t))
+        if strength > 0:
+            var front := origin.lerp(target,flight)
+            var colors := [Color("ed5129"),Color("ffb238"),CREAM]
+            for layer in 3:
+                var outline := PackedVector2Array()
+                for i in 46:
+                    var j := i if i <= 22 else 45-i
+                    var f := j/22.0
+                    var at := origin.lerp(front,f)
+                    var sway := 0.0 if reduced else sin(f*12-t*34)
+                    at.y += sway*17*f
+                    var radius := strength*(9+f*37)*(1.0-layer*0.36)
+                    radius *= 0.84+0.16*sin(i*5.0+layer)
+                    at.y += radius*(-1 if i <= 22 else 1)
+                    outline.append(at.round())
+                if absf(front.x-origin.x) > 46 and strength > 0.28:
+                    draw_colored_polygon(outline,Color(colors[layer],strength*0.89))
+                draw_circle(front,(31-layer*11)*strength,Color(colors[layer],strength))
+        return
     for i in 13:
         var progress := maxf(0.0,flight-i*0.024)
         var point := origin.lerp(target,progress)
@@ -515,3 +582,39 @@ func spell(t: float, hand: Vector2, target: Vector2, hit: bool, fire: bool) -> v
         var power := windup * (1.0-i/13.0) * (1.0-smoothstep(IMPACT,0.62,t))
         draw_circle(point,26*power,Color(tint,0.54*power))
         draw_circle(point,14*power,Color(CREAM,power))
+
+
+func feedback(event: Dictionary, beat: Rhythm, t: float, target: Vector2, d: float, down: bool) -> void:
+    var fade := smoothstep(0.32,IMPACT,t)*(1.0-smoothstep(0.87,0.995,t))
+    if fade <= 0:
+        return
+    var guard: int = event.get("guard_id",event.get("save_id",-1))
+    if fade > 0.02 and (guard >= 0 or event.has("covered")):
+        var helper: Dictionary = actors.get(guard,{})
+        var label := "代承" if event.has("covered") else "协防"
+        if event.has("save_id"): label = "救援"
+        if event.has("prevented") and t >= IMPACT: label += "  减伤 %d" % event.prevented
+        if not helper.is_empty():
+            label = helper.name+"  "+label
+        caption(label,target.x,627,24,Color("a3eeff",fade))
+        var shield := PackedVector2Array()
+        for point in [Vector2(0,-86),Vector2(48,-62),Vector2(40,22),Vector2(0,73),
+                Vector2(-40,22),Vector2(-48,-62),Vector2(0,-86)]:
+            shield.append(target+Vector2(-d*83,0)+point*fade)
+        draw_colored_polygon(shield,Color("69c9ff",fade*0.23))
+        draw_polyline(shield,Color("a8f6ff",fade),4)
+    if t < IMPACT:
+        return
+    var source: Dictionary = actors[event.source]
+    if beat.exhausted or source.get("durability",-1) == 0:
+        var center := Vector2(640-315*d,590)
+        var scatter := smoothstep(IMPACT,0.79,t)
+        if beat.exhausted and not reduced:
+            for i in 7:
+                var chip := center+Vector2((i-3)*31,-64-i*37%53)*scatter
+                chip.y += 118*scatter*scatter
+                draw_rect(Rect2(chip,Vector2(7,4)),Color("ffbd85",1.0-scatter))
+        var notice := "武器损坏" if event.get("weapon_broken",false) else "耐久已耗尽"
+        caption(notice,640-315*d,626,24,Color("ffbc7e",fade))
+    if down:
+        caption("击 倒",target.x,181,35,Color(GOLD,smoothstep(0.63,0.71,t)*fade))

@@ -76,12 +76,13 @@ func chain(start: Vector2, end: Vector2, leg: bool, far: bool) -> void:
     var column := 4 if leg else 2
     piece(column,start,(joint-start).angle()-PI/2,GRIP,start.distance_to(joint)/segment,far)
     piece(column+1,joint,(end-joint).angle()-PI/2,GRIP,joint.distance_to(end)/segment,far)
-    piece(6 if leg else 7,end,0,GRIP,1,far)
+    var toe := clampf((-8-end.y)*0.032,0,0.46) if leg and start.y > -48 else 0.0
+    piece(6 if leg else 7,end,toe,GRIP,1,far)
 
 
 func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: String,
         progress: float, alpha: float, stride := -1.0, target_y := 425.0, reduced := false,
-        hp := -1, ready := 0.0, severity := 0.0) -> void:
+        hp := -1, ready := 0.0, severity := 0.0, ground := INF) -> void:
     canvas = node
     var beast := mount_id(u)
     var riding := beast >= 0
@@ -118,8 +119,19 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     row = costume(u)
     tint = Color(Color.WHITE,alpha*(1.0-smoothstep(0.70,1.0,fall)))
     base = Transform2D(0,Vector2(size*direction,size),0,foot.round())
-    canvas.draw_set_transform_matrix(base * Transform2D(0,Vector2(1,0.14),0,Vector2.ZERO))
-    canvas.draw_circle(Vector2.ZERO,49 if riding else 27,Color("0f1024",tint.a*0.46))
+    var lift := 0.0 if is_inf(ground) else (ground-foot.y)/size
+    var shade := 1.0-smoothstep(0,30,lift)*0.38
+    canvas.draw_set_transform_matrix(base * Transform2D(0,Vector2(shade,0.14),0,Vector2(0,lift)))
+    canvas.draw_circle(Vector2.ZERO,49 if riding else 27,Color("0f1024",tint.a*0.46*shade))
+    # 蓄力压住后脚，出手时重心过前膝，回步以脚尖先着地。
+    var weight := 1.0
+    match kind:
+        "axe": weight = 1.38
+        "lance": weight = 1.18
+        "fist": weight = 1.25
+        "bow": weight = 0.45
+        "magic","staff": weight = 0.25
+        "dragon": weight = 0.72
     var hip := Vector2(0,-34 + breathe*1.3)
     var back := Vector2(-13,-8)
     var front := Vector2(13,-8)
@@ -134,17 +146,25 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         back = hip+Vector2(5,25)
         front = hip+Vector2(2,24)
     elif running:
-        front = Vector2(17*wave,-8-12*maxf(0,breathe))
-        back = Vector2(-17*wave,-8-12*maxf(0,-breathe))
-        hip.y += 3*absf(wave)
+        var plant := 1.0
+        if action == "return":
+            plant = smoothstep(0.0,0.24,t)*(1.0-smoothstep(0.68,1.0,t))
+        elif stride >= 0:
+            plant = smoothstep(0,0.15,stride)*(1.0-smoothstep(0.76,1,stride))
+        front = front.lerp(Vector2(19*wave,-8-12*maxf(0,breathe)),plant)
+        back = back.lerp(Vector2(-19*wave,-8-12*maxf(0,-breathe)),plant)
+        hip.y += (4*absf(wave)-2)*plant
     else:
-        hip += Vector2(9*swing-5*load,5*load+4*swing+7*block+6*evade)
-        front.x += 6*swing
+        hip += Vector2(weight*(9*swing-5*load),weight*(5*load+4*swing)+7*block+6*evade)
+        front.x += 6*swing*weight
+        front.y -= 4*load*weight
+        back.y -= 4*swing*weight
+        hip.x += 5*finish*weight
         back.x -= 5*load
     hip += style.hips*stance + Vector2(-4*ready,5*ready+3*tired*stance+4*breath)
     hip += Vector2(-6,5)*severity*flinch
     hip += Vector2(-6*flinch-9*fall,4*flinch+(36 if riding else 22)*fall)
-    var lean := 0.09 + (0.27 if running else 0.0) + 0.31*swing - 0.19*load
+    var lean := 0.09 + (-0.15 if action == "return" else (0.27 if running else 0.0)) + weight*(0.31*swing - 0.19*load)
     lean += -0.52*flinch-0.56*evade+0.16*block-1.32*fall
     lean += style.lean*stance+0.19*ready+0.22*tired*stance+0.13*breath-0.32*severity*flinch
     if riding: lean += 0.08*breathe*(1.0-swing)
@@ -171,7 +191,16 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             wrist += Vector2(-5,-9)+Vector2(-11*load+15*swing,6*load-6*swing-14*finish)
             other += Vector2(4+7*jab,-12+4*jab)
             angle = -0.43+0.43*swing-0.62*finish
-        "magic","staff","dragon":
+        "staff":
+            # 杖首上举，空手下压收束光柱。
+            angle = -1.05-0.57*load-0.42*swing+0.29*finish
+            wrist += Vector2(2,-29)*load+Vector2(6,-10)*swing
+            other += Vector2(6,-19)*load+Vector2(10,3)*swing
+        "dragon":
+            angle = -0.82-0.76*load+0.81*swing
+            wrist += Vector2(-14,-18)*load+Vector2(6,1)*swing
+            other += Vector2(-2,-25)*load+Vector2(9,-14)*swing
+        "magic":
             angle = -1.14-0.37*load+0.81*swing-0.20*flourish
             wrist += Vector2(5*load+6*swing,-19*load-16*swing)
             other += Vector2(11*load,-22*load)
@@ -208,7 +237,11 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         other = wrist+Vector2(14 if kind == "lance" else 8,0).rotated(angle)
     if kind == "bow":
         missile_origin = base*(other+Vector2(11,0).rotated(angle))
-    elif kind in ["magic","staff","dragon"]:
+    elif kind == "dragon":
+        missile_origin = base*(neck+Vector2(12,-9))
+    elif kind == "staff":
+        missile_origin = base*(wrist+Vector2(42,0).rotated(angle))
+    elif kind == "magic":
         missile_origin = base*other
     if attacking and not reduced:
         windup(kind,wrist,other,angle,t,crit,style)
@@ -222,7 +255,10 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             canvas.draw_rect(Rect2(spark.round(),Vector2(2,3)),Color(aura,tint.a*(1-motes)))
     if crit and style.mark != "" and flourish > 0 and not reduced:
         style.crest(canvas,hip+Vector2(0,-14),flourish*tint.a)
-    var flutter := style.cloak*stance+0.09*breathe+0.22*flourish
+    # 披风和发梢滞后于肩部转动，随急停、后撤与受击反向摆动。
+    var drag := (0.32*finish-0.21*load-0.43*flinch+0.29*evade) if not reduced else 0.0
+    if action == "return": drag -= 0.76*sin(PI*t)
+    var flutter := drag+style.cloak*stance+0.09*breathe+0.22*flourish
     piece(10,neck,flutter+0.13*wave+(0.58 if running else 0.0)+0.44*swing-0.20*fall,Vector2(53,9))
     if kind == "bow":
         piece(11,shoulder+Vector2(-6,1),lean-0.52,Vector2(14,22))
@@ -235,7 +271,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     # 图集左端发梢沿发根摆动，脸和头冠仍锚定颈部。
     var head := base*Transform2D(lean*0.48+0.05*wave+0.15*breath,neck.round())
     var lock := Vector2(-11,-14)
-    canvas.draw_set_transform_matrix(head*Transform2D(-0.10*wave+0.14*load+0.12*evade,lock))
+    canvas.draw_set_transform_matrix(head*Transform2D(0.42*drag-0.10*wave+0.14*load+0.12*evade,lock))
     canvas.draw_texture_rect_region(Body,Rect2(-13,-16,14,64),Rect2(0,row*64,14,64),tint)
     canvas.draw_set_transform_matrix(head)
     canvas.draw_texture_rect_region(Body,Rect2(-11,-30,51,64),Rect2(13,row*64,51,64),tint)
