@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Forecast = preload("res://intel/forecast.gd")
 const Cards = preload("res://ui/float_cards.gd")
 const Prompts = preload("res://ui/prompts.gd")
 const Orders = preload("res://campaign/orders.gd")
@@ -131,17 +132,17 @@ func prepare(h) -> void:
         if u.hp>0:
             pins.append(point(v,u.pos))
     if mode=="preview":
-        var spots := [Vector2(400,348),Vector2(400,20),Vector2(16,188),Vector2(784,188)]
-        var pos := place("forecast",Vector2(480,308 if v.compare or v.can_assist else 262),spots).position
+        var spots := [Vector2(14,144),Vector2(736,144),Vector2(375,198),Vector2(375,64)]
+        var pos := place("forecast",Vector2(530,414 if v.compare or v.can_assist else 368),spots).position
         var x := int(pos.x)
-        var y := int(pos.y)
-        h.button("cancel","取消",x+10,y+212,150,40)
-        h.button("attack","确认攻击",x+170,y+212,300,40,true)
+        var y := int(pos.y)+322
+        h.button("cancel","取消",x+10,y,156,40)
+        h.button("attack","确认攻击",x+176,y,344,40,true)
         if v.compare:
-            h.button("weapon_prev","‹ 上一把",x+10,y+258,134,40)
-            h.button("weapon_next","下一把 ›",x+336,y+258,134,40)
+            h.button("weapon_prev","‹ 上一把",x+10,y+46,152,38)
+            h.button("weapon_next","下一把 ›",x+368,y+46,152,38)
         if v.can_assist:
-            h.button("assist","协攻  "+("开" if v.assist else "关"),x+150,y+258,180,40)
+            h.button("assist","协攻  "+("开" if v.assist else "关"),x+174,y+46,182,38)
         tips_center = Vector2(640,686)
         return
     var story: bool = v.get("chapter",-1)>=0
@@ -210,7 +211,9 @@ func draw(h) -> void:
         if kind=="forecast":
             h.draw_rect(box,INK)
             h.draw_rect(box,GOLD,false,2)
-            box.size.y = 206
+            box.size.y = 316
+            Forecast.draw(h,box,card_view)
+            continue
         elif progress<1:
             box.position.x += roundf((-15 if box.position.x<600 else 15)*(1-progress)*(1-progress))
         Cards.draw(h,kind,box,card_view)
@@ -232,7 +235,7 @@ func draw(h) -> void:
         elif mode=="selected" and v.get("waypoint",OUT)!=OUT and message=="":
             message = "已设途经点，选择落点或取消"
         if v.get("risk",{}).get("lethal",false) and not v.get("picking",false):
-            message = "⚠ "+message
+            message = "危险  "+message
         if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2 and (v.report=="" or v.report=="已保存章前进度"):
             message = "战技已开放　装备主动战技后，射程内有目标时可选用"
         if message=="" and mode=="idle" and v.report!="":
@@ -243,7 +246,7 @@ func draw(h) -> void:
             message = Guide.tip(v)
         if message!="" and note_box.has_area() and tips_center.y>100:
             var rect := note_box
-            if message.length()>32:
+            if h.regular.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>482:
                 rect.size.y = 74
                 h.draw_rect(rect,INK)
                 h.draw_multiline_string(h.regular,rect.position+Vector2(12,20),message,h.CENTER,482,15,3,GOLD,TextServer.BREAK_GRAPHEME_BOUND)

@@ -5,6 +5,7 @@ func run() -> void:
     boot()
     await process_frame
     var prefs := folder.path_join("options.cfg")
+    game.sound.levels.master = 0
     game.sound.configure(game,prefs)
     button("settings")
     button("auto_next")
@@ -42,6 +43,7 @@ func run() -> void:
     tap(enemy.pos)
     tap(game.army[4].pos)
     check(game.pins.size()==2 and game.snapshot()==before,"独立敌军多选")
+    check(not game.hud.view.heat.is_empty() and not game.hud.view.pinned_moves.is_empty(),"锁定威胁")
     await capture("m15-pins")
     tap(game.army[4].pos)
     check(game.pins==[enemy.id],"解除单人锁定")
@@ -51,6 +53,7 @@ func run() -> void:
     game.ready_for_input("")
     tap(prince.pos)
     game.hover(b)
+    check(game.hud.view.risk.count>0,"落点威胁")
     await capture("m15-risk")
     game.hover(prince.pos)
     pad(JOY_BUTTON_DPAD_DOWN)

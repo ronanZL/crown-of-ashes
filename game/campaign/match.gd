@@ -48,7 +48,7 @@ var previous_preview := {}
 var pins: Array = []
 var overlay := {}
 var intel_dirty := true
-var intel: RefCounted
+var intel := preload("res://intel/threat.gd").new()
 signal action_finished
 var origin := NONE
 var hover_cell := NONE
@@ -222,7 +222,7 @@ func refresh() -> void:
 
 func update_intel(view: Dictionary) -> void:
     view.pins = pins
-    if not intel or mode not in ["idle","selected","moved"] or team!=0:
+    if mode not in ["idle","selected","moved"] or team!=0:
         return
     if intel_dirty:
         intel.rebuild(army,rows,board_script,combat,campaign.flags.get("spell_field",{}))
@@ -1482,7 +1482,13 @@ func enemy_phase() -> void:
         if not army.has(u) or u.team != 1 or u.hp <= 0:
             continue
         selected = u
-        var decision := AI.choose(u, army, rows, board_script, combat)
+        var goal := NONE
+        if campaign.chapter>=2:
+            goal = campaign.operations().enemy_goal(campaign.chapter,u,campaign.flags,turn)
+        elif campaign.chapter==1 and u.id==101:
+            goal = Run.Maps.HOME
+        var field: Dictionary = campaign.flags.get("spell_field",{})
+        var decision := AI.tactical(u,army,rows,board_script,combat,goal,turn,field) if tactical else AI.choose(u,army,rows,board_script,combat)
         if campaign.chapter == 1 and at(Run.Maps.HOME).is_empty():
             if Run.Maps.HOME in board_script.reachable(u,army,rows):
                 decision = {"dest":Run.Maps.HOME,"victim":{}}
@@ -1491,9 +1497,8 @@ func enemy_phase() -> void:
                 var stops: Array = board_script.reachable(u,army,rows)
                 for cell: Vector2i in route:
                     if cell in stops:
-                        decision.dest = cell
-        if campaign.chapter >= 2 and decision.victim.is_empty():
-            var goal: Vector2i = campaign.operations().enemy_goal(campaign.chapter,u,campaign.flags,turn)
+                        decision = {"dest":cell,"victim":{}}
+        if campaign.chapter >= 2 and decision.victim.is_empty() and not decision.has("heal"):
             if goal != NONE:
                 var steps: Array = board_script.reachable(u,army,rows)
                 for point: Vector2i in board_script.path_to(u,goal,army,rows):
@@ -1501,7 +1506,13 @@ func enemy_phase() -> void:
                         decision.dest = point
         message = "%s 正在行动" % u.name
         await travel(u, decision.dest)
-        if not decision.victim.is_empty():
+        if decision.has("heal"):
+            var restored := AI.apply_heal(u,decision,army,rows,field)
+            if restored>0:
+                message = "%s 为%s恢复 %d 点生命" % [u.name,decision.heal.name,restored]
+                refresh()
+                await delay(0.3)
+        elif not decision.victim.is_empty():
             target = decision.victim
             await fight(u, target)
             target = {}
