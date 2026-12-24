@@ -4,8 +4,17 @@ const Council = preload("council_play.gd")
 const Finale = preload("finale_play.gd")
 
 
+var trial_seed := SEED
+var flank := "A"
+
+
 func run() -> void:
-    route = "A"
+    for arg in OS.get_cmdline_user_args():
+        if arg.begins_with("--seed="):
+            trial_seed = arg.trim_prefix("--seed=").to_int()
+        if arg=="--harbor":
+            flank = "B"
+    route = flank
     var branch := "A"
     for id: String in ["B","C","S"]:
         if "--branch-"+id in OS.get_cmdline_user_args():
@@ -15,13 +24,14 @@ func run() -> void:
                 finish_suite("FULL_RUN_OK")
                 return
             branch = id
-    print("雪堡 A → 议会 ",branch)
+    print("种子 ",trial_seed," 金港 B → 议会 " if flank=="B" else " 雪堡 A → 议会 ",branch)
     boot()
     await process_frame
     pad(JOY_BUTTON_A)
     # 新游戏会随机化种子，在首次行动前固定战斗与成长。
-    game.rng.seed = SEED
-    game.campaign.seed_value = SEED
+    game.rng.seed = trial_seed
+    game.campaign.seed_value = trial_seed
+    game.tactical = "--tactical" in OS.get_cmdline_user_args()
     button("skip_lines")
     move(1,Maps.CIVILIAN)
     move(0,Vector2i(7,6))
@@ -112,7 +122,7 @@ func record(ch: int) -> void:
     if failed:
         return
     var c := game.campaign
-    check(c.chapter == ch and c.seed_value == SEED,"章节与种子")
+    check(c.chapter == ch and c.seed_value == trial_seed,"章节与种子")
     check(game.mode == ("ending" if ch==19 else ("victory" if ch==0 else "camp")),"结算 %d" % ch)
     if ch == 19:
         check(game.ending.visible and game.ending.legacy.points==3,"结局回顾与通关积分")
@@ -143,7 +153,7 @@ func late(ch: int, rush := false) -> void:
         button("answer_"+route)
         check(Council.Ops.eligibility(game.campaign.flags)[route].eligible,"主动提案 "+route)
         button("answer_confirm")
-        check(game.campaign.flags.get("route") == route and game.campaign.flags.get("route9") == "A","路线确认")
+        check(game.campaign.flags.get("route") == route and game.campaign.flags.get("route9") == flank,"路线确认")
     else:
         var paths: Dictionary = Council.TARGETS[ch].duplicate(true) if ch < 16 else {1:Finale.Fields.SITES[str(ch)+route].duplicate()}
         if ch == 13:
@@ -179,6 +189,11 @@ func late(ch: int, rush := false) -> void:
                         plan = {"dest":dest,"victim":{}}
                     if ch < 16 and plan.dest == goal and path.size() > 1:
                         path.pop_front()
+                elif ch<=15 and turn>=(4 if ch==11 else 12) and u.pos in paths.get(41 if ch==15 else 1,[]) and plan.victim.is_empty():
+                    for free: Vector2i in game.board_script.reachable(u,game.army,game.rows):
+                        if free not in paths.get(41 if ch==15 else 1,[]) and not game.campaign.markers().has(free):
+                            plan = {"dest":free,"victim":{}}
+                            break
                 elif ch > 16:
                     # 罗兰可从断契点攻击，击败首领后让出该格。
                     var seal := Vector2i(17,7)
@@ -190,6 +205,8 @@ func late(ch: int, rush := false) -> void:
                         plan = {"dest":step(u,Vector2i(18,8)),"victim":{}}
                     elif hold or (reserved and not strike):
                         plan = {"dest":u.pos,"victim":{}}
+                if ch==14 and u.id==1 and turn>3 and not rush and not game.campaign.flags.get("autonomy_decided",false) and Vector2i(5,7) in game.board_script.reachable(u,game.army,game.rows):
+                    plan = {"dest":Vector2i(5,7),"victim":{}}
                 if u.id == 1 and ((ch == 12 and turn <= 2) or (ch >= 14 and not rush and turn <= 3)):
                     plan = {"dest":u.pos,"victim":{}}
                 # 圣门与断契点紧邻首领，先让罗兰接战。
@@ -215,6 +232,9 @@ func late(ch: int, rush := false) -> void:
 
 # 允许队友提前开锁，第五章不强制王子回溯。
 func fight(ch: int, lead: int) -> void:
+    if ch==9 and flank=="B":
+        super.fight(ch,lead)
+        return
     var path: Array = PATHS[ch].duplicate()
     for i in 40:
         if failed or game.mode != "idle":
@@ -228,11 +248,20 @@ func fight(ch: int, lead: int) -> void:
             var index := game.army.find(u)
             if u.id == lead:
                 var dest := step(u,path.front())
-                move(index,dest)
+                var trapped := Match.AI.choose(u,game.army,game.rows,game.board_script,game.combat)
+                if dest==u.pos and dest!=path.front() and turn>6 and game.at(path.front()).get("team",-1)==1:
+                    move(index,trapped.dest,trapped.victim.get("pos",Match.NONE))
+                else:
+                    move(index,dest)
                 if path.size() > 1 and dest == path.front():
                     path.pop_front()
             else:
                 var plan := Match.AI.choose(u,game.army,game.rows,game.board_script,game.combat)
+                if turn>=6 and u.pos in path and plan.victim.is_empty():
+                    for free: Vector2i in game.board_script.reachable(u,game.army,game.rows):
+                        if free not in path and not game.campaign.markers().has(free):
+                            plan = {"dest":free,"victim":{}}
+                            break
                 move(index,plan.dest,plan.victim.get("pos",Match.NONE))
             decide()
         if game.turn == turn and game.mode == "idle":
@@ -263,13 +292,16 @@ func prepare_s() -> void:
     button("answer_S")
     print("缺项 ",game.campaign.report)
     visit(Vector2i(5,4))
-    button("answer_eighth_archive")
+    button("answer_wait" if game.campaign.flags.get("eighth_archive",false) else "answer_eighth_archive")
     visit(Vector2i(10,4))
-    button("answer_charter")
+    if game.mode == "choice":
+        button("answer_charter")
+    else:
+        check("联邦保商路" in Council.Ops.checklist(game.campaign.flags).seals.done,"已有联邦支持")
     visit(Vector2i(10,10))
     button("answer_wait")
     visit(Vector2i(5,10))
-    button("answer_tower_abbey")
+    button("answer_wait" if game.campaign.flags.get("tower_abbey",false) else "answer_tower_abbey")
     var state := Council.Ops.checklist(game.campaign.flags)
     print("补查后 ",state)
     check(state.research_open and state.seals.met,"补查后开放研究并取得印信")
