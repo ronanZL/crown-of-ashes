@@ -36,7 +36,9 @@ func run() -> void:
     move(1,Maps.CIVILIAN)
     move(0,Vector2i(7,6))
     move(2,Vector2i(7,7))
-    move(1,Vector2i(6,8),Vector2i(7,8))
+    # 战术模式下，南门追兵有时已在敌方回合被反击击倒。
+    if game.at(Vector2i(7,8)).get("team",-1)==1:
+        move(1,Vector2i(6,8),Vector2i(7,8))
     move(0,Maps.EXIT)
     button("skip_lines")
     record(0)
@@ -205,6 +207,14 @@ func late(ch: int, rush := false) -> void:
                         plan = {"dest":step(u,Vector2i(18,8)),"victim":{}}
                     elif hold or (reserved and not strike):
                         plan = {"dest":u.pos,"victim":{}}
+                # 若负责南村的骑士倒下，转派后队救人，仍须在第八声号角前完成。
+                if ch==11 and u.id>=4 and turn>=4 and not game.campaign.flags.get("village_south",false):
+                    if not game.army.any(func(actor): return actor.id==3 and actor.hp>0):
+                        var south := Vector2i(11,10)
+                        if south in game.board_script.reachable(u,game.army,game.rows):
+                            plan = {"dest":south,"victim":{}}
+                        elif u.id in [6,9] and plan.victim.is_empty():
+                            plan.dest = step(u,south)
                 if ch==14 and u.id==1 and turn>3 and not rush and not game.campaign.flags.get("autonomy_decided",false) and Vector2i(5,7) in game.board_script.reachable(u,game.army,game.rows):
                     plan = {"dest":Vector2i(5,7),"victim":{}}
                 if u.id == 1 and ((ch == 12 and turn <= 2) or (ch >= 14 and not rush and turn <= 3)):
