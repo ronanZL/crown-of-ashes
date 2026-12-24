@@ -276,6 +276,13 @@ func late(ch: int, rush := false) -> void:
                             plan = {"dest":south,"victim":{}}
                         elif u.id in [6,9] and plan.victim.is_empty():
                             plan.dest = step(u,south)
+                # 护送结束后友军可能在中廊连成一排，挡住王子的全部合法落点。
+                if ch==13 and turn>=12 and u.id!=1 and u.pos.y==7 and game.campaign.flags.get("archive_safe",false) and not game.army.any(func(other: Dictionary) -> bool: return other.team==1 and other.hp>0):
+                    for side: Vector2i in game.board_script.reachable(u,game.army,game.rows):
+                        if side.y!=7 and not game.campaign.markers().has(side):
+                            plan = {"dest":side,"victim":{}}
+                            print("听证中廊让路 T",turn," ",u.name," ",side)
+                            break
                 if ch==14 and u.id==1 and turn>3 and not rush and not game.campaign.flags.get("autonomy_decided",false) and Vector2i(5,7) in game.board_script.reachable(u,game.army,game.rows):
                     plan = {"dest":Vector2i(5,7),"victim":{}}
                 if u.id == 1 and ((ch == 12 and turn <= 2) or (ch >= 14 and not rush and turn <= 3)):
