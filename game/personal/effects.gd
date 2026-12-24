@@ -29,7 +29,7 @@ static func _aura(u: Dictionary, army: Array, out: Dictionary) -> void:
                 if d == 1:
                     out.flat += 3 if s >= 2 else 2
             20:
-                if d <= 2 and s == 4 and u.get("escort", false):
+                if d <= 2 and s == 4 and (u.get("escort", false) or u.get("civilian", false)):
                     out.reduction = 30
             30:
                 var desperate: bool = s == 4 and a.hp * 2 < a.max_hp
@@ -181,7 +181,7 @@ static func modifiers(u: Dictionary, foe: Dictionary, army: Array, ctx: Dictiona
             if foe.get("flying", false):
                 out.hit += 10 if s >= 2 else 0
                 out.attack += 3 if s >= 3 and active else 0
-            if s == 4 and u.flying and foe.has("pos") and not _near(foe, army, 1):
+            if s == 4 and u.get("flying", false) and foe.has("pos") and not _near(foe, army, 1):
                 out.crit += 10
         16:
             out.gold_pct = 105 if ctx.get("eligible_gold", false) else 100
@@ -230,7 +230,7 @@ static func modifiers(u: Dictionary, foe: Dictionary, army: Array, ctx: Dictiona
         31:
             if ctx.get("weather") == "wind":
                 out.wind_discount = 1
-                out.ignore_wind = s >= 2 and u.flying
+                out.ignore_wind = s >= 2 and u.get("flying", false)
             if s >= 3 and ctx.get("weather") in ["wind", "rain", "snow"]:
                 out.hit += 5
                 out.avoid += 5

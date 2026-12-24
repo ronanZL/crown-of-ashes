@@ -24,7 +24,9 @@ static func command(u: Dictionary, actor: int) -> Dictionary:
     else:
         result.merge({"id": "star", "name": NAMES[u.id]})
     var p := read(u)
-    if actor != u.id or u.hp <= 0 or u.acted or u.team != 0 or p.get("phase_team", 0) != u.team:
+    if actor != u.id or u.hp <= 0 or u.get("acted",false) or u.team != 0 or p.get("phase_team", 0) != u.team or (
+            u.get("temporary",false) or u.get("rescued",false) or u.get("disabled",false)
+            or u.get("battle",{}).get("absent",false) or p.get("suppressed",false)):
         result.reason = "仅限本人行动结束前"
     elif p.get("star_used", false):
         result.reason = "本场已用"
@@ -46,7 +48,8 @@ static func use(army: Array, actor: int, targets: Array = [], context: Dictionar
         return {"ok": false, "message": info.get("reason", "没有可用的觉醒指令")}
     var friends := []
     for ally: Dictionary in army:
-        if ally.team == u.team and ally.hp > 0 and distance(u, ally) <= 3:
+        if ally.team == u.team and ally.hp > 0 and distance(u, ally) <= 3 and (
+                not ally.get("rescued",false) and not ally.get("battle",{}).get("absent",false)):
             friends.append(ally)
     var selected := []
     if info.id == "S" or actor in [13, 18]:
@@ -82,7 +85,7 @@ static func use(army: Array, actor: int, targets: Array = [], context: Dictionar
                 "C":
                     for ally: Dictionary in friends:
                         cleanse(ally)
-                        if not ally.acted:
+                        if not ally.get("acted",false):
                             edit(ally).command_c = true
                 "S":
                     for ally: Dictionary in selected:
@@ -167,9 +170,10 @@ static func lethal(target: Dictionary, army: Array, damage: int, ctx: Dictionary
         protector = target
     elif not elena.is_empty() and elena.team == target.team and distance(elena, target) == 1 and (
             elena.get("personal", {}).get("awakened", false) and not read(elena).get("star_used", false)
+            and not read(elena).get("suppressed", false)
             and ctx.get("elena_support", "") in ["A", "A★", "S"]):
         protector = elena
-    elif target.id == 11 and stage(target) == 4 and not read(target).get("lucky", false):
+    elif target.id == 11 and stage(target) == 4 and not read(target).get("lucky", false) and not read(target).get("suppressed",false):
         result.chance = mini(40, target.luck)
         if ctx.get("roll", 100) < result.chance:
             protector = target

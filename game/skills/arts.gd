@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Exchange = preload("res://personal/exchange.gd")
+const Relics = preload("res://personal/relics.gd")
 const Catalog = preload("res://skills/catalog.gd")
 const Bonds = preload("res://skills/bonds.gd")
 const Combat = preload("res://core/combat/combat.gd")
@@ -29,11 +31,21 @@ static func reset_phase(army: Array, team: int) -> void:
         if u.team == team:
             u.battle.assisted = false
             u.battle.covered = false
+            var personal: Dictionary = u.battle.get("personal", {})
+            if not personal.has("phase_id"):
+                personal.erase("round")
+                personal.erase("defended")
+                personal.erase("hurt")
+                personal.erase("exposed")
             u.battle.moved = 0
             u.battle.erase("duo_bonus")
         else:
             u.battle.erase("defended")
+            var extended: Array = u.battle.get("extended", [])
             u.battle.erase("ailments")
+            if not extended.is_empty():
+                u.battle.ailments = extended
+                u.battle.erase("extended")
             u.battle.erase("move_limit")
 
 
@@ -155,8 +167,23 @@ static func toggle(u: Dictionary, id: String, chapter: int) -> String:
     return "尚未解锁"
 
 
+static func art_name(u: Dictionary, id: String) -> String:
+    if id == "":
+        return "普通攻击"
+    if id == "relic":
+        return Relics.art(u).get("name","专武战技") if u.has("id") else "专武战技"
+    var entry := Catalog.entry(id)
+    return entry[0] if not entry.is_empty() else ""
+
+
 static func actions(u: Dictionary) -> Array:
     var result: Array = []
+    var special := Relics.art(u)
+    if not special.is_empty():
+        var desc := "射程%d，攻击%+d，命中%+d，%d击，耐久-%d" % [
+            special.max_range,special.attack,special.hit,special.hits,special.durability]
+        result.append({"id":"relic","name":special.name,"description":desc,
+            "reason":special.reason if Catalog.ready(u) else "无法行动"})
     for id: String in _equipped(u):
         var item := Catalog.entry(id)
         if item.size() != 5 or not Catalog.unlocked(id,_chapter(u)):
@@ -177,6 +204,9 @@ static func range_for(u: Dictionary, art_id: String) -> Vector2i:
         return r
     for action: Dictionary in actions(u):
         if action.id == art_id and action.reason == "":
+            if art_id == "relic":
+                var special := Relics.art(u)
+                return Vector2i(special.min_range,special.max_range)
             if art_id == "point_blank":
                 r.x = 1
             r.y += Catalog.entry(art_id)[2].get("reach", 0)
@@ -202,7 +232,6 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
     var wounded := false
     var flank := false
     var allies := []
-    var nearest := 999
     var battle: Dictionary = u.get("battle", {})
     for ally: Dictionary in army:
         if ally.id == u.id or ally.get("battle",{}).get("absent",false) or not Catalog.ready(ally) or not Combat._on_board(ally.pos, rows):
@@ -212,23 +241,10 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
             threats += int(distance == 1)
             continue
         allies.append(ally)
-        nearest = mini(nearest, distance)
         if distance == 1:
             friends += 1
             wounded = wounded or ally.hp * 2 <= ally.max_hp
         flank = flank or ally.pos == foe.pos * 2 - u.pos
-        if _chapter(u) < 2 or u.team != 0:
-            continue
-        var level: int = ally.get("level", 1)
-        if ally.id == 2 and distance == 1 and level >= 5:
-            mods.guard = 3 if level >= 15 else 2
-            notes.append("最后的守护者·受伤-%d" % mods.guard)
-        if ally.id == 1 and level >= 5 and distance <= 1 + int(level >= 15) + int(level >= 35):
-            var bonus := 10 if level >= 15 else 5
-            _add(mods, {"hit":bonus,"avoid":bonus})
-            if level >= 25:
-                _add(mods, {"atk":2,"def":2})
-            notes.append("王之誓约·命避+%d" % bonus)
     _add(mods, Bonds.aura(u,allies,notes))
     var passive := {}
     var names: Array[String] = []
@@ -250,35 +266,6 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
         mods.factor = passive.factor
         passive.erase("factor")
     _add(mods, passive)
-    if u.team == 0 and _chapter(u) >= 2:
-        var level: int = u.get("level", 1)
-        if level >= 5 and u.id == 3 and nearest <= (2 if level >= 25 else 1):
-            _add(mods, {"def":2, "res":2 if level >= 15 else 0})
-            if level >= 35:
-                _add(mods, {"hit":5,"avoid":5})
-            names.append("不离之誓")
-        if level >= 5 and u.id == 4:
-            _add(mods, {"weight":3 if level >= 15 else 2})
-            if level >= 25 and u.wt >= 10:
-                _add(mods, {"hit":5})
-            if level >= 35 and u.wt >= 12:
-                _add(mods, {"atk":2})
-            names.append("锻铁之心")
-        if level >= 5 and u.id == 6 and battle.get("moved", 0) == 0:
-            _add(mods, {"def":2,"res":2 if level >= 15 else 0})
-            names.append("寸步不让")
-        if level >= 5 and u.id == 8 and u.get("element", "") == "fire":
-            _add(mods, {"hit":10,"atk":2 if level >= 15 else 0})
-            if level >= 25 and foe.get("battle", {}).get("burning", false):
-                _add(mods, {"flat":3})
-            names.append("燃烧理论")
-        if level >= 5 and u.id == 21 and attack:
-            _add(mods, {"hit":10})
-            if level >= 15 and battle.get("moved", 0) >= 3:
-                _add(mods, {"atk":3})
-            if level >= 25 and battle.get("moved", 0) >= 5:
-                _add(mods, {"crit":10})
-            names.append("苍穹霸主")
     if not names.is_empty():
         notes.append(u.name + "·" + "、".join(names))
     for status: String in battle.get("ailments", []):
@@ -321,9 +308,7 @@ static func _support(a: Dictionary, d: Dictionary, rows: Array, army: Array, ctx
         support.partner = a.id
         if rank >= 4 and Bonds._tag(Bonds.key(a.id,u.id)) == "挚友":
             _add(support,{"hit":5})
-        var source := Combat.Combatant.new(u,rows,support)
-        source.prepare(Combat.Combatant.new(d,rows,ctx.defend),dist,false)
-        var expected := mini(d.hp, source.damage(false,false))
+        var expected := Exchange.new().estimate(a,d,u,rows,army,ctx,support)
         var score: int = int(preferred == u.id)*100000000 + Bonds.priority(a,u.id)*10000000
         score += expected*1000 + rank*100 - u.id
         if score > best:
@@ -331,27 +316,6 @@ static func _support(a: Dictionary, d: Dictionary, rows: Array, army: Array, ctx
             ctx.helper = u
             ctx.support = support
             ctx.grade = Bonds.RANK[rank]
-
-
-static func _protections(a: Dictionary, d: Dictionary, army: Array, rows: Array) -> Dictionary:
-    var plans := {}
-    var available := []
-    for u: Dictionary in army:
-        if Combat._on_board(u.pos,rows) and (_chapter(u) >= 2 or u.get("battle",{}).has("bonds")):
-            available.append(u)
-    for target: Dictionary in [a,d]:
-        var plan := Bonds.defense(target,available)
-        plans[target.id] = plan
-        if plan.has("cover"):
-            var ally: Dictionary = plan.cover
-            var mods := _effects(ally,d if target.id == a.id else a,false,rows,army,[])
-            if ally.get("level",1) >= 35:
-                _add(mods,{"reduce":30})
-            plan.body = Combat.Combatant.new(ally,rows,mods)
-            plans[ally.id] = Bonds.defense(ally,available)
-            if ally.get("arts",{}).get("awakened",false) and not ally.get("battle",{}).get("saved",false):
-                plans[ally.id].save = ally.id
-    return plans
 
 
 static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: RandomNumberGenerator,
@@ -362,6 +326,8 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         return {}
     if a.get("battle",{}).get("absent",false) or d.get("battle",{}).get("absent",false):
         return {}
+    if a.team == d.team or d.hp <= 0:
+        return {}
     var actor := Later.source(a,d,art_id) if Later.BOOK.has(art_id) and a.has("battle") else a
     var notes: Array[String] = []
     var attack := _effects(actor, d, true, rows, army, notes)
@@ -370,16 +336,16 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         defend.block = 1
     if "chain" in d.get("battle",{}).get("ailments",[]):
         attack.block = 1
-    var ctx := {"attack":attack, "defend":defend, "plans":_protections(a,d,army,rows)}
+    var ctx := {"attack":attack, "defend":defend, "art":art_name(a,art_id)}
+    var cover := Exchange.cover_for(army, rows)
+    if not cover.is_empty():
+        ctx.body = _effects(cover, d if a.team == cover.team else actor, false, rows, army, [])
     var fee := {}
     if not duo.is_empty():
         _add(attack,duo.mods)
         attack.active = true
         attack.erase("cost")
-        for plan: Dictionary in ctx.plans.values():
-            for guard: Dictionary in plan.guards.duplicate():
-                if guard.id == duo.partner:
-                    plan.guards.erase(guard)
+        ctx.partner = duo.partner
         if duo.has("helper"):
             ctx.helper = duo.helper
             ctx.support = _effects(ctx.helper,d,true,rows,army,[])
@@ -387,6 +353,20 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
             ctx.support.partner = a.id
             ctx.support.assist = duo.scale
             _add(ctx.support,duo.extra)
+    elif art_id == "relic":
+        var special := Relics.art(a)
+        if range_for(a,art_id) == Vector2i.ZERO:
+            return {}
+        actor = a.duplicate()
+        actor.min_range = special.min_range
+        actor.max_range = special.max_range
+        _add(attack,{"atk":special.attack,"hit":special.hit})
+        if special.hits == 2:
+            attack.double = 1
+        attack.active = true
+        attack.erase("cost")
+        fee = {"key":"durability","amount":special.durability}
+        notes.push_front("%s·%s，双方不追击，无协攻" % [special.name,_price(fee)])
     elif art_id != "":
         if range_for(a, art_id) == Vector2i.ZERO:
             return {}
@@ -402,7 +382,7 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         _support(a, d, rows, army, ctx)
     else:
         notes.push_front("协攻关闭")
-    var result := Combat.exchange(actor, d, rows, rng, events, ctx)
+    var result := Exchange.new().run(actor,d,rows,army,rng,events,ctx,notes)
     if result.is_empty():
         return {}
     if maxi(_chapter(a),_chapter(d)) >= 5:
@@ -414,7 +394,7 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
                 continue
             if art_id == "clean_cut":
                 e.cleanse_self = true
-            if e.hit and e.target == d.id and not defend.has("immune"):
+            if e.hit and e.target == d.id and not defend.has("immune") and not e.has("resisted"):
                 if art_id == "ice_lock":
                     e.move_limit = 0
                 if art_id == "root_song" or (art_id == "dismount" and attack.get("status","") == "weak"):
@@ -434,12 +414,18 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
         if u.get("battle", {}).has("spell_uses") and (u.id != a.id or (art_id == "" and duo.is_empty())):
             notes.append(u.name + "每击消耗1次法术")
     for e: Dictionary in events:
-        if e.has("covered"):
+        if e.has("covered") and e.hit:
             notes.push_front("罗兰代承%d伤害" % e.damage)
         if e.has("guard_id"):
             notes.push_front("%s协防·减伤%d" % [Bonds.Book.NAMES[e.guard_id],e.prevented])
         if e.has("save_id"):
             notes.push_front("致命保护·保留1生命")
+        if e.has("free_cast"):
+            notes.append("过目不忘·本次免耗")
+        if e.has("refund_spell"):
+            notes.append("燃烧理论·返还1次")
+        if e.has("resisted"):
+            notes.append("银铃守护·抵抗异常")
     for branch: Dictionary in result.get("branches",[]):
         if branch.critical.has("guard_id"):
             notes.append("若暴击，%s协防后伤害%d" % [
@@ -475,6 +461,7 @@ static func commit(army: Array, events: Array) -> void:
     for e: Dictionary in events:
         if e.get("committed", false):
             continue
+        Exchange.commit(units,e)
         if e.has("defended") and units.has(e.defended):
             units[e.defended].get_or_add("battle",{}).defended = true
         if e.has("mark_attacker") and units.has(e.target):
@@ -484,6 +471,7 @@ static func commit(army: Array, events: Array) -> void:
             state.move_limit = mini(e.move_limit,state.get("move_limit",e.move_limit))
         if e.has("cleanse_self") and units.has(e.source):
             units[e.source].battle.erase("ailments")
+            units[e.source].battle.erase("extended")
             units[e.source].battle.erase("move_limit")
         if e.has("art_fee") and units.has(e.payer):
             _pay(units[e.payer], e.art_fee)
@@ -494,15 +482,17 @@ static func commit(army: Array, events: Array) -> void:
                 source.battle.assisted = true
         if e.has("guard_id") and units.has(e.guard_id):
             units[e.guard_id].battle.assisted = true
-        if e.has("covered") and units.has(e.target):
+        if e.has("covered") and e.hit and units.has(e.target):
             units[e.target].battle.covered = true
-        if e.has("save_id") and units.has(e.save_id):
+        if e.has("save_id") and e.save_id in [2,3] and units.has(e.save_id):
             units[e.save_id].battle.saved = true
         if e.has("status") and units.has(e.target):
             var target: Dictionary = units[e.target]
             if target.hp > 0:
                 if not target.battle.has("ailments"):
                     target.battle.ailments = []
+                if e.has("extra_turn") and e.status not in target.battle.get("extended",[]):
+                    target.battle.get_or_add("extended",[]).append(e.status)
                 if e.status not in target.battle.ailments:
                     target.battle.ailments.append(e.status)
         e.committed = true

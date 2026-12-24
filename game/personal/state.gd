@@ -10,7 +10,7 @@ static func edit(u: Dictionary) -> Dictionary:
 
 
 static func stage(u: Dictionary) -> int:
-    if u.get("id", 0) < 1 or u.id > 34:
+    if u.get("team", 0) != 0 or u.get("temporary", false) or u.get("id", 0) < 1 or u.id > 34:
         return 0
     var level: int = u.get("level", 1)
     return int(level >= 5) + int(level >= 15) + int(level >= 25) + int(level >= 35)
@@ -36,9 +36,18 @@ static func heal(u: Dictionary, value: int) -> int:
 
 # 可解除异常映射为 {状态名: 剩余回合}。不可净化状态另存。
 static func cleanse(u: Dictionary, count: int = 999) -> void:
-    var ailments: Dictionary = u.get("battle", {}).get("cleansable", {})
-    for key: Variant in ailments.keys().slice(0, count):
+    var battle: Dictionary = u.get("battle", {})
+    var ailments: Dictionary = battle.get("cleansable", {})
+    var keys := ailments.keys().slice(0, count)
+    for key: Variant in keys:
         ailments.erase(key)
+    # 战技异常另存为有序数组，同一状态的延长标记随净化移除。
+    var statuses: Array = battle.get("ailments", [])
+    for key: Variant in statuses.slice(0, maxi(0,count-keys.size())):
+        statuses.erase(key)
+        battle.get("extended", []).erase(key)
+    if statuses.is_empty() and count > keys.size():
+        battle.erase("move_limit")
 
 
 static func begin(army: Array, battle_id: String) -> void:
@@ -46,6 +55,8 @@ static func begin(army: Array, battle_id: String) -> void:
         if read(u).get("battle_id") == battle_id:
             continue
         var state := {"battle_id": battle_id}
+        if u.id == 7 and stage(u) >= 3 and u.get("basic", false) and u.get("battle", {}).has("spell_uses"):
+            u.battle.spell_uses += 2
         if u.id == 26:
             state.energy = 3 if stage(u) >= 1 else 0
         u.get_or_add("battle", {}).personal = state
@@ -61,6 +72,10 @@ static func phase(army: Array, team: int, phase_id: int, natural_ids: Array = []
         p.phase_team = team
         if team == 0:
             p.erase("hurt")
+            p.previous_attackers = p.get("attackers", [])
+            p.erase("attackers")
+            p.previous_damage = p.get("damage_sources", [])
+            p.erase("damage_sources")
         for key: String in ["command_b", "command_c", "inspired", "dance_move", "exposed", "silenced", "defended"]:
             p.erase(key)
         if u.team != team:
