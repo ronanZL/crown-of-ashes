@@ -1,5 +1,7 @@
 # 灰烬王冠 · M12 本地候选版
 
+本页保留 M12 的战役和验收记录。当前版本见 [M13 战场体验版](m13.md)。
+
 2026-12-24　[首页](../README.md) · [上手与按键](development.md) · [验收路线](roadmap.md) · [Android](android-build.md)
 
 ## 开始试玩

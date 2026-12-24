@@ -1,4 +1,12 @@
-# M12 Windows 性能基准
+# Windows 性能基准
+
+## M13 战场渲染
+
+2026-12-24，游戏提交 `0e8a41e`，随后另接入触控和提示文案。执行 `powershell -NoProfile -ExecutionPolicy Bypass -File tests/perf/run.ps1 -Render`。沿用下述机器、36×30 平地与 20 对 55 单位的悬停负载。1920×1080 的 600 帧采样中位 3.030 ms、P95 4.529 ms、最大 6.192 ms。选人、预测、AI 决策的 P95 分别为 1.184、0.366、3.844 ms，读档 P95 为 3.376 ms。720p 与 1080p 的格线分别与同分辨率参考输出逐像素一致。无头棋盘 449 项、实窗 464 项均通过。原始日志位于本地 builds/m13-performance.log。
+
+这是 Windows 源码基准，不代表所有场景、发行包或 Android 真机的帧率。
+
+## M12 基准环境
 
 2026-12-24，按 [TDD Q299–300](TDD.md) 测量。项目基线 `4ff13e1`，游戏及资源树 `c12d2d309110ad99c559d0162e7455c6fda8638d`。Windows 10 专业版 x64 10.0.19045，i5-13400（16 逻辑处理器），可用物理内存总量 31.8 GiB，Intel UHD Graphics 730（32.0.101.7088），另装 OrayIddDriver。Godot Standard 4.8.stable.official.6b1d9928d，Compatibility，OpenGL 3.3。使用项目源码和编辑器二进制，尚未接入音频。
 

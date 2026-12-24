@@ -1,5 +1,9 @@
 # Android 本地调试包
 
+## M13 战场体验版
+
+[M13 调试包](../builds/CrownOfAshes-M13-debug.apk) 基于 `48c7e84`。执行 `python -X utf8 tools/android/build.py --bridge` 后单独复制生成的 APK 至 builds，保留原包标识。复制后用 `python -X utf8 tools/android/build.py --bridge --verify builds/CrownOfAshes-M13-debug.apk` 复核，523 个条目、203 个必需文件和 v2/v3 签名均通过。横竖屏、上下分区、独立下屏的主场景回归见 [M13 触控](../tests/m13_touch/README.md)。真机安装、物理输入、热插拔与原生副屏延迟仍待验证。
+
 ## M12 本地候选版
 
 [调试包](../builds/CrownOfAshes-M12-debug.apk) 由 `0d72436` 使用 `--bridge` 构建。沿用包名 org.crownofashes.m11.debug，最低 API 24，目标 API 36。屏幕方向值为 13，允许横竖屏。v2/v3 验签通过，共核对 471 个条目与 177 个必需文件。构建后仅复制 APK，重命名为 CrownOfAshes-M12-debug.apk 并再次验签。主场景已接入移动端显示、改键和独立副屏桥。触控和热插拔使用模拟输入测试，真机验收尚未完成。
