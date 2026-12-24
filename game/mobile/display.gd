@@ -36,6 +36,7 @@ var _focused := true
 var _resumed := true
 var _last_back := -1000
 var _last_cursor := Vector2i(-1,-1)
+var _portrait := Rect2()
 
 
 func _viewport(view: SubViewport, pixels: Vector2i) -> void:
@@ -123,6 +124,7 @@ func _layout() -> void:
             layout = "single"
     elif not force_single and not hinge.has_area() and safe.size.y > safe.size.x:
         layout = "portrait"
+        _portrait = safe
         safe.size.y *= 0.5
         other = Rect2(safe.position+Vector2(0,safe.size.y),safe.size)
     output.render_target_update_mode = SubViewport.UPDATE_ALWAYS if layout == "external" else SubViewport.UPDATE_DISABLED
@@ -153,6 +155,12 @@ func _compose() -> void:
         _contacts.clear()
         details = false
         _stamp = state
+    # 连续竖屏的手册整页展开，铰链和独立屏仍分别命中。
+    if layout == "portrait":
+        var expanded := Surface.field_choice(game)
+        if expanded == secondary.visible:
+            secondary.visible = not expanded
+            primary.place(_portrait if expanded else Rect2(_portrait.position,secondary.available.size),primary.role)
     if nav and nav.active and nav.cursor != _last_cursor:
         _last_cursor = nav.cursor
         if zoom > 1 and _last_cursor.x >= 0:
@@ -222,6 +230,7 @@ func _back() -> void:
     if now-_last_back > 180:
         _last_back = now
         _key(KEY_ESCAPE)
+        _compose()
 
 
 func _key(code: Key) -> void:
@@ -298,7 +307,7 @@ func touch(event: InputEvent, external: bool = false) -> void:
     var id: int = event.index
     if event is InputEventScreenTouch and event.pressed:
         var face := primary
-        if external or (layout in ["fold","portrait"] and secondary.region.has_point(pos)):
+        if external or (secondary.visible and layout in ["fold","portrait"] and secondary.region.has_point(pos)):
             face = secondary
         if not face.region.has_point(pos):
             return
@@ -410,5 +419,5 @@ func _activate(key: String, p: Vector2) -> void:
                 mouse.pressed = down
                 scene.push_input(mouse,true)
         _:
-            if key in game.hud.active:
+            if key in game.hud.active or (key == "handbook" and "strike" in game.hud.active):
                 game.hud.choose(key)
