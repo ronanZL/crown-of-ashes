@@ -407,14 +407,17 @@ func begin_chapter(index: int) -> void:
     rows = campaign.data.rows
     position_board()
     danger = []
-    campaign.report = campaign.autosave()
-    dialogue(true)
+    dialogue(true,true)
 
 
-func dialogue(opening: bool) -> void:
+func dialogue(opening: bool, autosave := false) -> void:
     mode = "dialogue"
     campaign.opening = opening
     reader.begin(self,opening)
+    if opening and campaign.flags.has("story_moments"):
+        campaign.initial.flags.story_moments = campaign.flags.story_moments.duplicate()
+    if autosave:
+        campaign.report = campaign.autosave()
     campaign.line = 0
     refresh()
 
@@ -423,6 +426,8 @@ func snapshot() -> Dictionary:
     var saved := campaign.snapshot(army, turn, rng.state)
     if not campaign.at_camp and journal.sequence>0:
         saved.journal = journal.save()
+        if not duel.encounter.seen.is_empty():
+            saved.journal.seen = duel.encounter.seen.duplicate()
     # 预移动尚未提交，回溯到选人之前的格子。
     if origin != NONE and not selected.is_empty():
         for unit: Dictionary in saved.army:
@@ -438,6 +443,7 @@ func restore(saved: Dictionary, note: String) -> void:
         update_terrain()
     position_board()
     journal.reset(saved.get("journal",{}))
+    duel.encounter.seen.assign(saved.get("journal",{}).get("seen",{}))
     army = saved.army.duplicate(true)
     # 补齐旧版缺失的武器、成长字段，保留入场时的冻结均级。
     Run.Growth.prepare(army)
@@ -742,8 +748,7 @@ func start_cycle(data: Dictionary) -> void:
     clear_selection()
     rows = campaign.data.rows
     position_board()
-    campaign.report = campaign.autosave()
-    dialogue(true)
+    dialogue(true,true)
 
 
 func manage_slot(key: String) -> void:
@@ -1412,8 +1417,9 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         var safe: bool = victim.hp*4 > victim.max_hp
         victim.hp = maxi(0, victim.hp - event.damage)
         journal.strike(self,source,victim,event)
-        if not instant and safe and victim.team==0 and victim.hp>0 and victim.hp*4<=victim.max_hp:
-            sound.cue("warning")
+        if safe and victim.team==0 and victim.hp>0 and victim.hp*4<=victim.max_hp:
+            if not instant:
+                sound.cue("warning")
             for speech: Dictionary in reader.echo(self,"wounded",victim):
                 var line: String = speech.speaker+"　"+speech.text
                 journal.entry(self,victim.pos,line)

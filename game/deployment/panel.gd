@@ -391,4 +391,5 @@ func _draw() -> void:
             color = MUTED
         _box(_button_box(i),BUTTONS[i],button == i,color)
     _text(Vector2(30,697),note if note != "" else "依次选择两名自由位同伴交换位置",548,GOLD)
-    _text(Vector2(589,697),"左右切队　上下选人　确认 Enter / A　操作 Tab / Start　返回 Esc / B",660,MUTED,17)
+    _text(Vector2(589,697),"左右切队　上下选人",205,MUTED,17)
+    preload("res://ui/prompts.gd").footer(self,font,[["accept","确认"],["panel","操作"],["back","返回"]],Vector2(1020,691),450)

@@ -109,7 +109,9 @@ func run() -> void:
     h.controls = "keys"
     var area: Rect2 = h.floating.cards.forecast
     var attack: Rect2 = h.buttons.attack.get_rect()
-    check(attack==Rect2(area.position+Vector2(176,322),Vector2(344,40)),"确认命中区")
+    check(attack==Rect2(area.position+Vector2(176,322),Vector2(224,40)),"确认命中区")
+    var expand: Rect2 = h.buttons.inspect.get_rect()
+    check(not attack.intersects(expand) and area.encloses(expand),"详情独立命中区")
     h.floating.since = 1
     button("weapon_next")
     check(h.floating.since==0 and not game.previous_preview.is_empty(),"换装刷新")

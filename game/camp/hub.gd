@@ -688,7 +688,13 @@ func _draw() -> void:
     label(title,36,118,27,PALE,264)
     if page in ["home","grounds"]:
         var scene := page == "grounds"
-        toolbar(SWITCH,("传统列表" if scene else "漫步营地")+"   Tab / Y",scene and current.key == "back")
+        var switch_name := "传统列表" if scene else "漫步营地"
+        var session := get_parent()
+        if session and session.has_method("ready_for_input") and session.hud.controls!="touch":
+            toolbar(SWITCH,"",scene and current.key == "back")
+            Prompts.footer(self,font,[["panel" if session.hud.controls=="keys" else "threat",switch_name]],SWITCH.get_center(),SWITCH.size.x)
+        else:
+            toolbar(SWITCH,switch_name,scene and current.key == "back")
         if ledger.cleared < mini(last_playable,19):
             toolbar(PREVIEW,"战前部署",current.key == "deploy_preview")
         if scene:

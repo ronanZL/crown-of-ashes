@@ -196,6 +196,8 @@ func next_unit(step: int) -> void:
 func sync() -> void:
     var page := str(hud.screen_page)+str(game.overview)+game.mode + game.confirmation + str(hud.settings) + str(hud.audio_page) + str(hud.gallery) + str(game.campaign.serial)
     if page == state:
+        if game.mode=="dialogue" and hud.focused!="" and hud.focused not in hud.active:
+            hud.focus_action("advance")
         return
     state = page
     var entered_move := game.mode=="moved" and last_mode in ["busy","selected"]

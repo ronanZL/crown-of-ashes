@@ -85,7 +85,11 @@ func command_menu(h, entries: Array, anchor: Vector2) -> void:
                 continue
             var padded := rect.grow(radius+5)
             for obstacle in obstacles:
-                if padded.has_point(Vector2(obstacle.x,obstacle.y)):
+                var at := Vector2(obstacle.x,obstacle.y)
+                if padded.has_point(at):
+                    # 先确保能点中合法格心，再为整格、地标和单位留白。
+                    if rect.has_point(at):
+                        score += 1000000.0
                     score += obstacle.z
                     if score>=best:
                         break

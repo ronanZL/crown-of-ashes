@@ -122,7 +122,7 @@ func run() -> void:
         "defender":{"damage":0,"hit":0,"crit":0,"count":0,"follow_damage":0,"remaining_hp":6}
     }
     data.message = "艾德里安准备攻击渡口守将。"
-    await capture("preview",["attack","cancel"])
+    await capture("preview",["attack","cancel","inspect"])
     click("attack")
     data.team = 1
     data.message = "渡口守将发动攻击，艾德里安闪避。"

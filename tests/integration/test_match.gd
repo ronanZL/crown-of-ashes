@@ -12,7 +12,12 @@ class Field:
     extends Node2D
     signal cell_pressed(cell: Vector2i)
     signal cell_hovered(cell: Vector2i)
+    signal camera_changed
     var events: Array = []
+
+    func camera_pan(offset: Vector2, _bounds: Rect2, _dims: Vector2) -> void:
+        position = offset
+        camera_changed.emit()
 
     func set_art(_art: RefCounted) -> void:
         pass
