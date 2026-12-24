@@ -7,7 +7,7 @@ const STATS := Roster.STATS
 const PERSONAL := ["level", "xp", "con", "mov"] + STATS
 const PROGRESS := [
     "arts", "skills", "presets", "skill_presets", "progress", "personal", "personal_progress",
-    "growth_points", "core_slots", "modules", "proficiency", "mastery", "support",
+    "level_history", "growth_points", "core_slots", "modules", "proficiency", "mastery", "support",
     "inventory", "staff", "armor", "accessory", "mount", "equipment", "spells",
 ]
 const WEAPON_PROGRESS := ["durability", "max_durability", "forge", "forge_level", "rune"]
@@ -111,6 +111,19 @@ static func _credit(u: Dictionary, points: int, percent: int, seed_value: int, x
 
 
 static func _grow(u: Dictionary, seed_value: int, changes: Dictionary) -> void:
+    # 单级结算覆盖连升、固定成长与整备补级。旧档从下一次升级开始记录。
+    var step := {}
+    var before: Array[int] = []
+    for key: String in STATS:
+        before.append(u[key])
+    _roll(u, seed_value, step)
+    for key: String in step:
+        changes[key] = changes.get(key, 0) + step[key]
+    var history: Array = u.get_or_add("level_history", [])
+    history.append({"level": u.level, "role": u.role, "before": before, "changes": step})
+
+
+static func _roll(u: Dictionary, seed_value: int, changes: Dictionary) -> void:
     if u.id == 29:
         _fixed_growth(u, changes)
         return

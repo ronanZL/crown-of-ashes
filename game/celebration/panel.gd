@@ -246,6 +246,8 @@ func _experience() -> void:
             result = "本次升级没有属性增长"
         elif _changed.size() >= 5:
             result = "势如破竹   ·   " + result
+        if _after.get("level_history", []).size() > _before.get("level_history", []).size():
+            result += "　·　档案「履历」可逐级回溯"
         _text(484, 500, 620, result, 21, GOLD)
 
 

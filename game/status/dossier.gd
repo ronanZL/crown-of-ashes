@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Careers = preload("res://progression/careers.gd")
+const Desk = preload("res://camp/career_desk.gd")
+const Arts = preload("res://skills/arts.gd")
 const Goods = preload("res://camp/catalog.gd")
 const Skills = preload("res://skills/catalog.gd")
 const Bonds = preload("res://skills/bonds.gd")
@@ -60,13 +62,33 @@ func _weapon(slot: String, w: Dictionary) -> void:
     if w.has("min_range"):
         info.append("射程 %s–%s" % [w.min_range, w.get("max_range", w.min_range)])
     _add(1, slot, "　".join(info))
-    if w.has("mt"):
-        _add(1, "面板数值", "威力 %s　命中 %s　暴击 %s　重量 %s" % [
-            w.mt, w.get("hit","—"), w.get("crit","—"), w.get("wt","—")])
-    if is_same(unit,w) and w.has_all(["spd","con","wt"]):
-        var penalty := maxi(0,w.wt-w.con)
-        var load_text := "负重惩罚 −%d" % penalty if penalty else "无负重惩罚"
-        _add(1, "基础攻速", "%d　速度 %d　%s" % [maxi(0,w.spd-penalty),w.spd,load_text])
+    if not w.has("mt"):
+        return
+    var armor: int = unit.get("gear_bonus", {}).get("wt", 0)
+    var held := is_same(unit, w)
+    var weight: int = w.get("wt", 0) - (armor if held else 0)
+    _add(1, "武器数值", "威力 %s　命中 %s　暴击 %s　重量 %s" % [
+        w.mt, w.get("hit","—"), w.get("crit","—"), weight if w.has("wt") else "—"])
+    if not unit.has_all(["spd","con","wt"]) or not w.has("wt"):
+        return
+    var total := weight + armor
+    var penalty := maxi(0, total - unit.con)
+    if held:
+        _add(1, "总重 %d" % total, "武器 %d　装备 %+d　体格 %d　超重 %d" % [weight,armor,unit.con,penalty])
+        _add(1, "基础攻速 %d" % _speed(total), "速度 %d − 超重 %d　通常领先 4 点可追击" % [unit.spd,penalty])
+    elif slot == "备用" and unit.has_all(["mt","hit"]) and w.has("hit"):
+        _add(1, "较主武器", "威力 %+d　命中 %+d　暴击 %+d　总重 %+d　攻速 %+d" % [
+            w.mt-unit.mt, w.hit-unit.hit, w.get("crit",0)-unit.get("crit",0),
+            total-unit.wt, _speed(total)-_speed(unit.wt)])
+        if member and w.has_all(["kind","required"]):
+            var probe := unit.duplicate(true)
+            if not probe.has("proficiency"):
+                Desk.Gear.qualify(probe)
+            _add(1, "换装限制", Desk.Gear.reason(probe,w), true)
+
+
+func _speed(total: int) -> int:
+    return maxi(0,unit.spd-maxi(0,total-unit.con))
 
 
 func _equipment() -> void:
@@ -106,7 +128,13 @@ func _skills(reasons: Array) -> void:
     for key: String in unit.get("arts", {}).get("equipped", []):
         var entry := Skills.entry(key)
         if not entry.is_empty() and Skills.unlocked(key, chapter):
-            _add(2, "战技" if entry.size() == 5 else "被动", entry[0] + "　" + entry[1])
+            var active := entry.size() == 5
+            var detail: String = entry[1]
+            if entry.size() >= 4 and entry[3] != "":
+                detail = "需%s　%s" % [Arts.KINDS.get(entry[3],"指定武器"),detail]
+            if active and unit.has("kind"):
+                detail += "　" + Arts._price(Arts._cost(unit,entry[4]))
+            _add(2, ("战技 · " if active else "被动 · ") + entry[0], detail)
     for reason: Variant in reasons:
         if reason is String:
             _add(2, "无法使用", reason, true)
@@ -172,6 +200,10 @@ func _record(profile: Dictionary, camp: Dictionary) -> void:
         return
     _add(4, "职业履历", "初始 %s　•　现任 %s　%s（%d 点）" % [profile.role, unit.role, career.mastery, career.mastery_points])
     _add(4, "等级记录", "初始 %d　•　当前 %d" % [profile.base[0], unit.level])
+    var history: Array = unit.get("level_history", [])
+    if not history.is_empty():
+        var latest: Dictionary = history.back()
+        _add(4, "升级记录", "共 %d 次　最近升至 %d 级　%s" % [history.size(),latest.level,latest.role])
     var changes: Array[String] = []
     for i: int in STATS.size():
         var key: String = Careers.ATTRIBUTES[i]
@@ -194,3 +226,43 @@ func chapter_record(initial: Array) -> void:
         _add(4, "本章进度", "等级 %d　经验 %d　→　等级 %d　经验 %d" % [
             start.level,start.xp,unit.level,unit.xp])
         return
+
+
+func history_rows() -> Array:
+    var rows := []
+    var history: Array = unit.get("level_history", [])
+    for i: int in range(history.size()-1,-1,-1):
+        var step: Dictionary = history[i]
+        var gains := PackedStringArray()
+        for j: int in STATS.size():
+            var key: String = Careers.ATTRIBUTES[j]
+            if step.changes.has(key):
+                var old: int = step.before[j]
+                gains.append("%s %d→%d" % [STATS[j],old,old+step.changes[key]])
+        rows.append(["等级 %d → %d" % [step.level-1,step.level],
+            step.role + "　" + ("　".join(gains) if gains.size() else "本级无属性增长"),false])
+    if rows.is_empty():
+        rows.append(["逐级记录","暂无记录，旧档从下次升级开始记录。",false])
+    return rows
+
+
+func routes(camp: Dictionary) -> Array:
+    var rows := []
+    var context := {"inventory":camp.get("inventory",{}), "toby_fist":camp.get("toby_fist",false)}
+    var chapter: int = unit.get("battle",{}).get("chapter",0)
+    if not camp.has("inventory") and camp.has("certificates"):
+        for cert: String in Desk.ITEMS:
+            context.inventory[Desk.ITEMS[cert]] = camp.certificates.get(cert,0)
+    for option: Dictionary in Desk.options(unit,context,chapter):
+        var changes := PackedStringArray()
+        for i: int in Careers.ATTRIBUTES.size():
+            var diff: int = option.preview.attributes[i] - career.attributes[i]
+            if diff:
+                changes.append("%s%+d" % [Careers.LABELS[i],diff])
+        rows.append([option.name,"%s ×1（持有 %d）　%s" % [option.certificate,option.count,
+            option.reason if option.reason else "整备时可转职"],false])
+        var action := "晋升 · 等级 10" if not career.advanced and option.preview.advanced else "同阶横转"
+        rows.append([action,option.preview.weapon + "　" + (" ".join(changes) if changes.size() else "属性不变"),false])
+        if option.returned.size():
+            rows.append(["退回仓库","、".join(option.returned),true])
+    return rows
