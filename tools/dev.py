@@ -59,6 +59,7 @@ def main():
             ("art", "art/preview.gd", "Loaded "),
             ("trial", "integration/play_trial.gd", "TRIAL_OK"),
             ("controls", "integration/controls.gd", "CONTROLS_OK"),
+            ("impact", "integration/impact.gd", "IMPACT_OK"),
         ]:
             run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "600"], marker)
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]

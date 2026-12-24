@@ -341,6 +341,13 @@ def head(role,x,y,t,hurt):
 
 
 def weapon(role,x,y,action,t):
+    if role=="fist":
+        # Brass knuckle guards, one at the cheek and one extended on contact.
+        guard = [ink,brass,gold,glint,steel[1]]
+        for dx,dy in [(-8,1),[(0,-3),(-2,-4),(6,-1),(3,0)][action]]:
+            line(x-3,y+1,x+dx,y+dy,steel[1])
+            stamp(x+dx-2,y+dy-3,guard,".011110","0123232","4122221","4111110","044440.")
+        return
     if role=="bow":
         a = x+4
         if action in (2,3):
@@ -467,7 +474,7 @@ def sprite(role,f):
     return result
 
 
-roles = "prince roland elena axe lance bow sword captain".split()
+roles = "prince roland elena axe lance bow sword captain fist".split()
 frames = [[sprite(role,f) for f in range(12)] for role in roles]
 assert len({str(row[0]) for row in frames}) == len(roles)
 for row in frames:

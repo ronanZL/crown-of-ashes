@@ -5,7 +5,7 @@ const FIELD: Texture2D = preload("res://assets/ford.png")
 const ARMY: Texture2D = preload("res://assets/army.png")
 const ROWS := {
     "prince": 0, "roland": 1, "elena": 2, "axe": 3,
-    "lance": 4, "bow": 5, "sword": 6, "captain": 7,
+    "lance": 4, "bow": 5, "sword": 6, "captain": 7, "fist": 8,
 }
 const SAMPLES := {".": Vector2(96, 0), "f": Vector2(0, 0), "r": Vector2(224, 0),
     "b": Vector2(224, 96), "=": Vector2(32, 96), "#": Vector2(32, 192)}

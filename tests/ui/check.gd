@@ -35,7 +35,7 @@ func click(key: String) -> void:
         e.position = b.get_rect().get_center()
         e.pressed = down
         root.push_input(e,true)
-    if key in ["back","settings"]:
+    if key in ["back","settings","gallery"]:
         check(sent.size()==n,key)
     else:
         check(sent.size()==n+1 and sent.back()==key,key)
@@ -83,13 +83,16 @@ func run() -> void:
     root.add_child(board)
     root.add_child(hud)
     hud.action.connect(func(key: String) -> void: sent.append(key))
-    await capture("menu",["start","settings","quit"])
+    await capture("menu",["start","settings","gallery","quit"])
+    click("gallery")
+    await capture("menu",["demo_sword","demo_lance","demo_axe","demo_bow","demo_fist","back"],"gallery")
+    click("back")
     click("settings")
     click("speed")
     data.fast = true
     click("threat")
     data.threat = true
-    await capture("menu",["cinematic","speed","threat","back"],"settings")
+    await capture("menu",["cinematic","speed","threat","reduced","back"],"settings")
     click("back")
     click("quit")
     click("start")

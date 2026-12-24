@@ -49,6 +49,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(hud)
     hud.connect("action", request)
     add_child(duel)
+    duel.sidebar = hud
     refresh()
 
 
@@ -63,7 +64,7 @@ func refresh() -> void:
     var view := {
         "mode": mode, "units": army, "rows": Trial.ROWS, "team": team, "turn": turn,
         "confirmation": confirmation,
-        "cinematic": cinematic, "hidden_ids": hidden_ids,
+        "cinematic": cinematic, "hidden_ids": hidden_ids, "reduced": duel.reduced,
         "selected": selected, "target": target, "preview": preview, "moves": moves,
         "hover": at(hover_cell), "hover_cell": hover_cell, "attacks": attacks,
         "danger": danger if threat and team == 0 and mode != "busy" else [],
@@ -178,7 +179,14 @@ func request(key: String) -> void:
 
 
 func action(key: String) -> void:
-    if key == "speed":
+    if duel.visible:
+        return
+    if key.begins_with("demo_") and mode == "menu":
+        showcase(key.trim_prefix("demo_"))
+        return
+    if key == "reduced":
+        duel.reduced = not duel.reduced
+    elif key == "speed":
         fast = not fast
     elif key == "cinematic":
         cinematic = not cinematic
@@ -229,6 +237,20 @@ func action(key: String) -> void:
         await finish_unit()
         return
     refresh()
+
+
+func showcase(kind: String) -> void:
+    # 试映借用独立阵容与示例记录，不读取战局随机流。
+    var actors := Trial.roster()
+    var source: Dictionary = actors[{"sword":0,"lance":2,"axe":3,"bow":5,"fist":6}[kind]]
+    if kind == "fist":
+        source.merge({"sprite":"fist","kind":"fist","name":"演武拳师","weapon":"铜拳套"},true)
+    var victim: Dictionary = actors[8 if source.team == 0 else 1]
+    var sample := []
+    for critical in [false,true]:
+        sample.append({"source":source.id,"target":victim.id,"damage":15 if critical else 5,
+            "hit":true,"crit":critical})
+    duel.play(board,source,victim,sample,fast,true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

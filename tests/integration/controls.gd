@@ -104,7 +104,7 @@ func run() -> void:
     check(game.mode == "busy" and game.duel.visible and game.duel.records == events, "animation starts")
     pad(JOY_BUTTON_X)
     check(game.duel.visible, "wait locked")
-    while game.duel.visible and game.duel.elapsed < 1.32:
+    while game.duel.visible and game.duel.elapsed < game.duel.beats[0].release:
         await process_frame
     pad(JOY_BUTTON_B)
     check(game.mode == "idle" and not game.duel.visible and game.hidden_ids.is_empty(), "skip")

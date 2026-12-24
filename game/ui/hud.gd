@@ -32,6 +32,7 @@ var view: Dictionary
 var buttons: Dictionary = {}
 var active: Array[String] = []
 var settings := false
+var gallery := false
 var mode := ""
 var focused := ""
 var controls := ""
@@ -82,8 +83,9 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
     b.show()
 
 func choose(key: String) -> void:
-    if key == "settings" or key == "back":
+    if key in ["settings","gallery","back"]:
         settings = key == "settings"
+        gallery = key == "gallery"
         refresh(view)
     else:
         action.emit(key)
@@ -96,6 +98,7 @@ func refresh(data: Dictionary) -> void:
     mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
     if mode != "menu":
         settings = false
+        gallery = false
     var speed := "动画   快速" if view.fast else "动画   普通"
     var threat := "威胁范围   开" if view.threat else "威胁范围   关"
     # Preserve pressed buttons when the board updates its hover cell.
@@ -103,15 +106,23 @@ func refresh(data: Dictionary) -> void:
     if mode == "menu":
         if not vista:
             vista = Dusk.new().render()
-        if settings:
-            button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,320,300,54)
-            button("speed",speed,152,384,300,54)
-            button("threat",threat,152,448,300,54)
-            button("back","返　回",152,518,300,54,true)
+        if gallery:
+            var kinds := ["sword","lance","axe","bow","fist"]
+            var names := ["剑    斜斩","枪    突刺","斧    重劈","弓    贯射","拳套    震击"]
+            for i in 5:
+                button("demo_" + kinds[i],names[i],152,308+i*46,300,40)
+            button("back","返　回",152,538,300,42,true)
+        elif settings:
+            button("cinematic","战斗演出   " + ("特写" if view.get("cinematic",true) else "地图"),152,310,300,46)
+            button("speed",speed,152,364,300,46)
+            button("threat",threat,152,418,300,46)
+            button("reduced","减少镜头晃动   " + ("开" if view.get("reduced",false) else "关"),152,472,300,46)
+            button("back","返　回",152,526,300,46,true)
         else:
-            button("start","开 始 游 戏",152,350,300,56,true)
-            button("settings","设　置",152,420,300,54)
-            button("quit","退　出",152,488,300,54)
+            button("start","开 始 游 戏",152,320,300,56,true)
+            button("settings","设　置",152,386,300,54)
+            button("gallery","演 武 场",152,450,300,54)
+            button("quit","退　出",152,514,300,54)
     elif confirming:
         button("dismiss","继续作战",449,403,182,52)
         button("confirm","确认",649,403,182,52,true)
@@ -190,9 +201,10 @@ func menu() -> void:
         label(ch,122+i*90,238,90,78,IVORY,CENTER,true)
     box(122,279,50,1,GOLD)
     box(432,279,50,1,GOLD)
-    label("游 戏 设 置" if settings else "C R O W N   O F   A S H E S",172,286,260,17,GOLD,CENTER,true)
-    label("白 榆 河 渡 口",152,610,300,19,IVORY,CENTER,true)
-    label("全灭敌军  ·  艾德里安存活",152,643,300,16,MUTED,CENTER)
+    var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
+    label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
+    label("普通命中  →  暴击" if gallery else "白 榆 河 渡 口",152,610,300,19,IVORY,CENTER,true)
+    label("固定演示  ·  不影响实战" if gallery else "全灭敌军  ·  艾德里安存活",152,643,300,16,MUTED,CENTER)
 
 func result() -> void:
     var won := mode == "victory"

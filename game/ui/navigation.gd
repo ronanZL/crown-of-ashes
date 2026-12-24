@@ -47,6 +47,9 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
+    if game.duel.visible:
+        release()
+        return
     if active:
         sync()
     if held != "":
@@ -101,7 +104,7 @@ func _input(event: InputEvent) -> void:
         if op == held:
             held = ""
         return
-    if game.mode == "busy":
+    if game.mode == "busy" or game.duel.visible:
         if game.duel.visible and op in ["accept", "back", "next"]:
             game.duel.skip()
         return
@@ -130,7 +133,7 @@ func next_unit(step: int) -> void:
 
 
 func sync() -> void:
-    var page := game.mode + game.confirmation + str(hud.settings)
+    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.gallery)
     if page == state:
         return
     state = page
@@ -161,7 +164,7 @@ func navigate(op: String) -> void:
     if op == "back":
         if game.confirmation != "":
             game.request("dismiss")
-        elif hud.settings:
+        elif hud.settings or hud.gallery:
             hud.choose("back")
         elif panel:
             panel = false

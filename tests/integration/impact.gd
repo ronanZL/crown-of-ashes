@@ -1,0 +1,94 @@
+extends SceneTree
+
+const Scene = preload("res://scenes/start.tscn")
+const Match = preload("res://campaign/match.gd")
+const Rhythm = preload("res://battle/duel/rhythm.gd")
+var game: Match
+var failed := false
+
+
+func _initialize() -> void:
+    run.call_deferred()
+
+
+func check(ok: bool, label: String) -> void:
+    if not ok:
+        failed = true
+        push_error(label)
+
+
+func capture(tag: String, at: float) -> void:
+    var duel := game.duel
+    duel.elapsed = at
+    duel._process(0)
+    if DisplayServer.get_name() != "headless":
+        await RenderingServer.frame_post_draw
+        var frame := root.get_texture().get_image()
+        check(frame.save_png("user://trial-" + tag + ".png") == OK,tag)
+
+
+func key(code: Key) -> void:
+    for down in [true,false]:
+        var e := InputEventKey.new()
+        e.keycode = code
+        e.pressed = down
+        root.push_input(e,true)
+
+
+func run() -> void:
+    var main := Scene.instantiate()
+    root.add_child(main)
+    game = main.session
+    await process_frame
+    var initial := game.board.transform
+    var rng := game.rng.state
+    key(KEY_DOWN)
+    key(KEY_DOWN)
+    key(KEY_ENTER)
+    var duel := game.duel
+    for kind in ["sword","lance","axe","bow","fist"]:
+        key(KEY_ENTER)
+        check(duel.visible and duel.demo and duel.beats.size() == 2,"gallery")
+        if failed:
+            quit(1)
+            return
+        duel.set_process(false)
+        var regular := duel.beats[0]
+        var critical := duel.beats[1]
+        check(regular.kind == kind and regular.cue == 0 and critical.start == regular.end,kind)
+        check(critical.cue - critical.start > 0.8,"critical anticipation")
+        check(critical.release - critical.contact > regular.release - regular.contact,"critical freeze")
+        for beat: Rhythm in duel.beats:
+            check(beat.phase(beat.contact) == beat.phase(beat.release),"pose is held")
+            check(beat.phase(beat.contact - 0.05) < Rhythm.IMPACT and beat.phase(beat.release + 0.05) > Rhythm.IMPACT,"pose resumes")
+        var miss := Rhythm.new(kind,{"hit":false,"crit":false},0)
+        check(miss.release == miss.contact and miss.cue == 0,"no hit stop on dodge")
+        await capture(kind,regular.contact + 0.02)
+        await capture(kind + "-after",regular.release + 0.13)
+        await capture(kind + "-cue",critical.start + 0.45)
+        await capture(kind + "-critical",critical.contact + 0.04)
+        key(KEY_ESCAPE)
+        check(not duel.visible and game.mode == "menu" and game.rng.state == rng and game.army.is_empty(),"isolated")
+        key(KEY_DOWN)
+    key(KEY_ESCAPE)
+    key(KEY_ENTER)
+    check(game.mode == "idle","back to trial")
+    game.instant = true
+    game.army[2].crit = 100
+    game.army[2].hit = 200
+    game.press(Vector2i(3,3))
+    game.press(Vector2i(5,3))
+    game.press(Vector2i(6,3))
+    game.instant = false
+    game.action("attack")
+    duel.set_process(false)
+    check(duel.records.size() == 1 and duel.records[0].crit,"lethal crit")
+    await capture("transition",0.36)
+    check(game.board.transform != initial, "board camera follows")
+    await capture("real-cue",duel.ENTER + 0.40)
+    key(KEY_ESCAPE)
+    check(game.board.transform == initial and game.hidden_ids.is_empty() and game.hud.modulate.a == 1.0,"skip restores camera")
+    check(game.army[3].hp == 0 and game.army[2].acted,"skip during cue applies once")
+    if not failed:
+        print("IMPACT_OK")
+    quit(int(failed))

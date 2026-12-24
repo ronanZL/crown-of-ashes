@@ -9,12 +9,12 @@ var units: Array = Trial.roster()
 
 func _initialize() -> void:
     assert(Art.FIELD.get_size() == Vector2(480, 384))
-    assert(Art.ARMY.get_size() == Vector2(384, 256))
+    assert(Art.ARMY.get_size() == Vector2(384, 288))
     var sprites: Dictionary = {}
     for unit: Dictionary in units:
         assert(Art.ROWS.has(unit.sprite))
         sprites[unit.sprite] = true
-    assert(sprites.size() == Art.ROWS.size())
+    assert(sprites.size() + 1 == Art.ROWS.size() and Art.ROWS.fist == 8)
     board.position = Vector2(32, 36)
     board.scale = Vector2.ONE * 1.6875
     board.draw.connect(_paint)

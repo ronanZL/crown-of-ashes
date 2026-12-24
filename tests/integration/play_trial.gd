@@ -107,7 +107,7 @@ func run() -> void:
     check(game.duel.visible and game.hidden_ids == [3,101], "handoff to close-up")
     var captured := false
     while game.mode == "busy":
-        if not captured and game.duel.elapsed > 1.19:
+        if not captured and game.duel.elapsed >= game.duel.beats[0].contact:
             captured = true
             await capture("duel")
         await process_frame
