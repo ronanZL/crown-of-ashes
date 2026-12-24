@@ -4,6 +4,8 @@ signal closed()
 signal changed()
 
 const Bindings = preload("res://remap/bindings.gd")
+const Caps = preload("res://remap/caps.gd")
+const PRESET := 17
 const GOLD := Color("f2c678")
 const BLUE := Color("7edfff")
 const PAPER := Color("fff1d3")
@@ -17,6 +19,7 @@ var controller := false
 var selected := 0
 var area := Rect2()
 var _font := SystemFont.new()
+var _closing_key := Vector3i(-1, -1, -1)
 var _forwarding := false
 var _mode := ""
 var _notice := ""
@@ -85,7 +88,8 @@ func _save(reset: bool) -> void:
             list[conflict] = list[selected]
         list[selected] = _candidate
     interrupt()
-    if bindings.commit(keys, pad) != OK:
+    var layout := Bindings.XBOX if reset else bindings.preset
+    if bindings.commit(keys, pad, layout) != OK:
         _notice = "保存失败，已保留原设置"
         return
     _invalid = false
@@ -104,6 +108,14 @@ func _choose(index: int) -> void:
     selected = index
     match index:
         SWITCH: controller = not controller
+        PRESET:
+            var layout := Bindings.NINTENDO if bindings.preset == Bindings.XBOX else Bindings.XBOX
+            if bindings.set_preset(layout) == OK:
+                _invalid = false
+                _notice = "已切换预设，保留自定义键帽分配"
+                changed.emit()
+            else:
+                _notice = "保存失败，已保留原设置"
         RESET: _mode = "reset"
         EXIT: back()
         _: _mode = "capture"
@@ -116,11 +128,15 @@ func _capture(code: int) -> void:
     else:
         _candidate = code
         var conflict := bindings.values(controller).find(code)
-        if conflict < 0 or conflict == selected:
+        if conflict == selected:
+            interrupt()
+            _notice = "按键未更改"
+        elif conflict < 0:
             _save(false)
         else:
             _mode = "swap"
-            _notice = "已用于「%s」，与「%s」交换按键？" % [Bindings.LABELS[conflict], Bindings.LABELS[selected]]
+            var labels: Array = Bindings.PAD_LABELS if controller else Bindings.LABELS
+            _notice = "已用于「%s」，与「%s」交换按键？" % [labels[conflict], labels[selected]]
     queue_redraw()
 
 
@@ -128,8 +144,15 @@ func _move(step: int) -> void:
     if _mode != "":
         return
     var count := bindings.values(controller).size()
-    selected = posmod(selected + step, EXIT + 1)
-    while selected >= count and selected < SWITCH:
+    if controller and step == 3 and selected in [9, 10, 11]:
+        selected = PRESET
+    elif controller and step == -3 and selected >= SWITCH:
+        selected = PRESET
+    elif controller and selected == PRESET and abs(step) == 3:
+        selected = RESET if step > 0 else 10
+    else:
+        selected = posmod(selected + step, EXIT + 1)
+    while selected >= count and selected < SWITCH and not (controller and selected == PRESET):
         selected = posmod(selected + step, EXIT + 1)
     queue_redraw()
 
@@ -175,12 +198,21 @@ func _input(event: InputEvent) -> void:
     if event is InputEventKey or event is InputEventJoypadButton:
         var pad := event is InputEventJoypadButton
         var code: int = event.button_index if pad else event.keycode
+        var identity := Vector3i(int(pad), event.device, code)
+        if identity == _closing_key:
+            if not event.is_echo():
+                _closing_key = Vector3i(-1, -1, -1)
+            if not event.pressed or event.is_echo():
+                get_viewport().set_input_as_handled()
+                return
         if not visible:
             _route(event, pad, code)
         elif event.pressed and not event.is_echo():
             if event is InputEventKey and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
                 return
             _button(pad, code)
+            if not visible:
+                _closing_key = identity
     elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
         _axis[event.axis] = event.axis_value
         if not visible:
@@ -207,19 +239,24 @@ func _transform() -> Transform2D:
 
 
 func _box(index: int) -> Rect2:
+    if index == PRESET:
+        return Rect2(24, 366, 1092, 82)
     return Rect2(24 + 368 * (index % 3), 82 + 67 * floori(index / 3.0) + (66 if index >= SWITCH else 0), 356, 60)
 
 
 func _tap(point: Vector2) -> void:
     var local := _transform().affine_inverse() * point
     for index in EXIT + 1:
-        if _box(index).has_point(local) and (index < bindings.values(controller).size() or index >= SWITCH):
+        if _box(index).has_point(local) and (index < bindings.values(controller).size() or index >= SWITCH or (controller and index == PRESET)):
             _choose(index)
             return
 
 
 func _text(pos: Vector2, value: String, color: Color, width: float, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-    draw_string(_font, pos, value, align, width, 25, color)
+    var px := 25
+    while px > 13 and _font.get_string_size(value, align, -1, px).x > width:
+        px -= 1
+    draw_string(_font, pos, value, align, width, px, color)
 
 
 func _draw() -> void:
@@ -231,14 +268,19 @@ func _draw() -> void:
     _text(Vector2(30, 51), "按键设置  /  " + ("手柄" if controller else "键盘"), GOLD, 480)
     var hint := "%s 改键　%s 切换设备　%s 返回" % [
         bindings.hint("accept", controller), bindings.hint("panel", controller), bindings.hint("back", controller)]
-    _text(Vector2(390, 51), hint, PAPER, 712, HORIZONTAL_ALIGNMENT_RIGHT)
+    if _mode == "capture":
+        hint = "等待输入　·　点按取消可退出"
+    elif _mode != "":
+        hint = "%s 确认　%s 取消" % [bindings.hint("accept", controller), bindings.hint("back", controller)]
+    _text(Vector2(330, 51), hint, PAPER, 772, HORIZONTAL_ALIGNMENT_RIGHT)
     var tip := _notice
     if _mode == "capture" and tip == "":
-        tip = "请按新的%s按键，或点「取消」" % ("手柄" if controller else "键盘")
+        tip = "请按新的%s按键，按原键或点「取消」退出" % ("手柄" if controller else "键盘")
     elif _mode == "reset":
-        tip = "还原键盘和手柄的全部默认按键？"
+        tip = "还原键盘与手柄默认按键，并切换到 Xbox 预设？"
     elif tip == "":
-        tip = "手柄左摇杆固定用于移动，结束回合可从侧栏选择" if controller else "改键后自动生效，重复按键可交换"
+        tip = "选择预设可切换键帽与方位　·　左摇杆固定移动" if controller else "改键后自动生效，重复按键可交换"
+    draw_line(Vector2(24, 484), Vector2(1116, 484), Color("45576b"), 1)
     _text(Vector2(28, 521), tip, BLUE if _mode == "" else GOLD, 1080)
     var footer := ["切换到键盘" if controller else "切换到手柄", "还原默认", "返回"]
     if _mode != "":
@@ -247,15 +289,36 @@ func _draw() -> void:
         if i >= SWITCH:
             if footer[i - SWITCH] == "":
                 continue
-        elif i >= bindings.values(controller).size():
+        elif i >= bindings.values(controller).size() and not (controller and i == PRESET):
             continue
         var rect := _box(i)
-        draw_rect(rect, Color("33475c") if i == selected else Color("1e3045"))
+        var base := Color("1e3045") if i < SWITCH else Color("283548")
+        if i == PRESET:
+            base = Color("233e55")
+        draw_rect(rect, Color("33475c") if i == selected else base)
         if i == selected:
             draw_rect(rect, GOLD, false, 2)
+            draw_rect(Rect2(rect.position, Vector2(6, rect.size.y)), GOLD)
+        if i == PRESET:
+            var xbox := bindings.preset == Bindings.XBOX
+            var name_text := "Xbox" if xbox else "Nintendo"
+            _text(Vector2(45, 416), "手柄预设    " + name_text, GOLD, 310)
+            var letters := ["A", "B", "X", "Y"] if xbox else ["B", "A", "Y", "X"]
+            for j in 4:
+                var x := 398 + 102 * j
+                _text(Vector2(x, 416), ["下", "右", "左", "上"][j], PAPER, 38)
+                Caps.draw(self, _font, Vector2(x + 50, 407), letters[j], 40)
+            _text(Vector2(815, 416), "切换到 " + ("Nintendo" if xbox else "Xbox") + "  ›", BLUE, 274, HORIZONTAL_ALIGNMENT_RIGHT)
+            continue
         var pos := rect.position + Vector2(16, 40)
         if i >= SWITCH:
             _text(pos, footer[i - SWITCH], GOLD, 324, HORIZONTAL_ALIGNMENT_CENTER)
         else:
-            _text(pos, Bindings.LABELS[i], PAPER, 154)
-            _text(pos + Vector2(154, 0), bindings.label(controller, i), BLUE, 170, HORIZONTAL_ALIGNMENT_RIGHT)
+            var labels: Array = Bindings.PAD_LABELS if controller else Bindings.LABELS
+            _text(pos, labels[i], PAPER, 154)
+            var key := bindings.label(controller, i)
+            if controller:
+                var span := Caps.width(key, 42)
+                Caps.draw(self, _font, rect.end - Vector2(16 + span * 0.5, 30), key, 42)
+            else:
+                Caps.draw_key(self, _font, rect.end - Vector2(16, 30), key, 40, 170)

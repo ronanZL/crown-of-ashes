@@ -75,6 +75,8 @@ func run() -> void:
     tap(panel.SWITCH)
     tap(8)
     press(JOY_BUTTON_BACK, true)
+    check(panel._mode == "swap", "overview conflict")
+    tap(panel.RESET)
     check(panel.bindings.pad[8] == JOY_BUTTON_BACK, "pad saved")
     tap(4)
     panel._connection(0, false)
