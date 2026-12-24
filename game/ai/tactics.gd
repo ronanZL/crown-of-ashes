@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Movement = preload("res://core/contracts/movement.gd")
 const DIRS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
 
@@ -42,20 +43,18 @@ static func distance_field(u: Dictionary, goals: Array, army: Array, rows: Array
         var origin := u.duplicate()
         origin.pos = enemy.pos
         for p: Vector2i in range_cells(origin, rows):
-            if p not in blocked and p not in cost and rows[p.y][p.x] not in ["r", "#"]:
+            if p not in blocked and p not in cost and Movement.cost(u,rows[p.y][p.x])>0:
                 queue.append(p)
                 cost[p] = 0
     while not queue.is_empty():
         var cell: Vector2i = queue.pop_front()
-        var weight := 1
-        if rows[cell.y][cell.x] == "f":
-            weight = 3 if u.mounted else 2
+        var weight := Movement.cost(u,rows[cell.y][cell.x])
         var next_cost: int = cost[cell] + weight
         for dir: Vector2i in DIRS:
             var p := cell + dir
             if p.y < 0 or p.y >= rows.size() or p.x < 0 or p.x >= rows[p.y].length():
                 continue
-            if p in blocked or rows[p.y][p.x] in ["r", "#"] or cost.get(p, 9999) <= next_cost:
+            if p in blocked or Movement.cost(u,rows[p.y][p.x])<0 or cost.get(p, 9999) <= next_cost:
                 continue
             cost[p] = next_cost
             queue.append(p)

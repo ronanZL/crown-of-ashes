@@ -21,6 +21,8 @@ func camp(key: String) -> void:
 func depart(ch: int) -> void:
     camp("depart")
     camp("go")
+    if game.mode == "choice" and game.prompt == "最后会面":
+        button("answer_depart")
     check(game.mode == "dialogue" and game.campaign.chapter == ch,"depart %d" % ch)
     check(Atlas.field(game.rows) != null and game.duel.backdrop == Atlas.backdrop(ch),"atlas")
     button("skip_lines")

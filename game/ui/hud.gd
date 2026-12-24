@@ -1,7 +1,11 @@
 extends Control
 
+const Movement = preload("res://core/contracts/movement.gd")
+
 signal action(key: String)
 
+const Portraits = preload("res://assets/portraits/atlas.gd")
+const Cast = preload("res://progression/cast_data.gd")
 const Dusk = preload("res://ui/dusk.gd")
 const GOLD := Color("#f2c678")
 const IVORY := Color("#fff1d3")
@@ -41,7 +45,24 @@ func focus_action(key: String) -> void:
     focused = key
     queue_redraw()
 
+func face(speaker: String, line: String) -> Texture2D:
+    var mood := "neutral"
+    if "！" in line:
+        mood = "angry" if "杀" in line else "tense"
+    elif "死" in line or "哭" in line or "遗" in line:
+        mood = "grief"
+    elif "誓" in line or "必须" in line or "守住" in line:
+        mood = "resolve"
+    elif "谢谢" in line or "太好" in line or "平安" in line:
+        mood = "smile"
+    for id: int in Cast.MEMBERS:
+        if speaker == Cast.MEMBERS[id].name:
+            return Portraits.portrait(id,mood)
+    return null
+
+
 func _init() -> void:
+    texture_filter = TEXTURE_FILTER_NEAREST
     size = Vector2(1280,720)
     mouse_filter = MOUSE_FILTER_IGNORE
     regular.font_names = PackedStringArray(["Microsoft YaHei","微软雅黑"])
@@ -130,9 +151,10 @@ func refresh(data: Dictionary) -> void:
         button("dismiss","取消" if mode == "slots" else "继续作战",449,403,182,52)
         button("confirm","确认",649,403,182,52,true)
     elif mode == "choice":
-        for i in view.choices.size():
+        var count: int = view.choices.size()
+        for i in count:
             var item: Dictionary = view.choices[i]
-            button("answer_"+item.id,item.text,265,303+i*76,260,52)
+            button("answer_"+item.id,item.text,265,choice_top(count)+133+i*choice_step(count),260,48)
     elif mode == "skills":
         for i in 8:
             var index: int = 8*view.skill_page+i
@@ -185,7 +207,11 @@ func refresh(data: Dictionary) -> void:
             button("end_turn","结束回合",882,550,352,44)
         button("speed",speed,882,604,170,40)
         button("threat",threat,1064,604,170,40)
-        button("menu","回主菜单",882,652,352,38)
+        if view.get("chapter",-1)>=2 and mode in ["selected","moved"]:
+            button("bag","行囊 / 治疗",882,652,170,38)
+            button("menu","回主菜单",1064,652,170,38)
+        else:
+            button("menu","回主菜单",882,652,352,38)
     for key: String in buttons:
         if key not in active:
             buttons[key].hide()
@@ -249,7 +275,7 @@ func menu() -> void:
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
     label("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜",152,620,300,19,IVORY,CENTER,true)
-    label("固定演示  ·  不影响实战" if gallery else "序章 至 第四章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
+    label("固定演示  ·  不影响实战" if gallery else "序章 至 第十章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:
     var won := mode == "victory"
@@ -309,7 +335,15 @@ func unit_info() -> void:
     if cell.x<0 and not u.is_empty():
         cell = u.pos
     if cell.y>=0 and cell.y<view.rows.size() and cell.x>=0 and cell.x<view.rows[cell.y].length():
-        label(TERRAIN[view.rows[cell.y][cell.x]],882,372,352,16,GOLD)
+        var tile: String = view.rows[cell.y][cell.x]
+        var info: String = TERRAIN[tile]
+        if not view.selected.is_empty() and tile in ["r","f"]:
+            var cost := Movement.cost(view.selected,tile)
+            if cost > 0:
+                info = ("河流" if tile=="r" else "树林") + "　移动消耗 %d" % cost
+                if tile=="f" and not view.selected.get("flying",false):
+                    info += "　防御 +1　回避 +20"
+        label(info,882,372,352,16,GOLD)
     else:
         label("地形    —",882,372,352,16,MUTED)
 
@@ -371,6 +405,14 @@ func _draw() -> void:
         var b: Button = buttons[focused]
         draw_rect(b.get_rect().grow(4),BLUE,false,3)
 
+func choice_step(n: int) -> int:
+    return mini(76,floori(502.0/maxi(n,1)))
+
+
+func choice_top(n: int) -> int:
+    return floori((553-n*choice_step(n))/2.0)
+
+
 func draw_page() -> void:
     if mode.is_empty():
         return
@@ -398,13 +440,16 @@ func draw_page() -> void:
         return
     if mode == "choice":
         box(0,0,1280,720,Color("040c1cb0"))
-        var height: int = 196+view.choices.size()*76
-        box(217,168,846,height,NIGHT)
-        frame(Rect2(217,168,846,height),GOLD)
-        label("军 议    /    "+view.title,265,220,750,20,GOLD)
-        label(view.message,265,271,750,22)
-        for i in view.choices.size():
-            label(view.choices[i].impact,554,337+i*76,460,18,MUTED)
+        var count: int = view.choices.size()
+        var step := choice_step(count)
+        var top := choice_top(count)
+        var height := 167+count*step
+        box(217,top,846,height,NIGHT)
+        frame(Rect2(217,top,846,height),GOLD)
+        label("军 议    /    "+view.title if view.prompt=="" else view.prompt,265,top+50,750,20,GOLD)
+        label(view.message,265,top+98,750,22)
+        for i in count:
+            label(view.choices[i].impact,554,top+164+i*step,460,18,RED if view.choices[i].get("reason","") != "" else MUTED)
         return
     if mode == "skills":
         box(0,0,1280,720,NIGHT)
@@ -435,10 +480,17 @@ func draw_page() -> void:
         chapter_card()
         box(90,432,1100,238,NIGHT)
         frame(Rect2(90,432,1100,238),GOLD)
-        label(view.speech.speaker,134,492,380,28,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+        var portrait := face(view.speech.speaker,view.speech.text)
+        var start := 134
+        if portrait:
+            box(118,452,170,200,Color("1d3545"))
+            draw_texture_rect(portrait,Rect2(119,456,168,196),false)
+            frame(Rect2(118,452,170,200),EDGE)
+            start = 320
+        label(view.speech.speaker,start,492,380,28,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
         label(view.location if view.chapter >= 2 else ("王都  ·  庆典之夜" if view.chapter == 0 else "边境  ·  无名村落"),654,489,488,20,MUTED,RIGHT)
-        draw_multiline_string(regular,Vector2(134,544),view.speech.text,HORIZONTAL_ALIGNMENT_LEFT,1000,23,2,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
-        label(view.page,134,623,260,18,MUTED)
+        draw_multiline_string(regular,Vector2(start,532),view.speech.text,HORIZONTAL_ALIGNMENT_LEFT,1140-start,22,3,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
+        label(view.page,start,623,260,18,MUTED)
         return
     if mode in ["victory","defeat"]:
         result()

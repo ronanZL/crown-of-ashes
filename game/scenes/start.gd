@@ -94,10 +94,21 @@ func _ready() -> void:
     session.enter_camp()
     ok = ok and session.hub.visible and session.campaign.company.members.has(31)
     session.camp_command("depart",0)
+    if session.prompt == "最后会面":
+        session.action("answer_depart")
     session.action("skip_lines")
     session.action("answer_accept")
     ok = ok and session.mode == "idle" and session.campaign.flags.get("joined_07",false)
     ok = ok and session.duel.backdrop == Art.Frontier.backdrop(4)
+    session.begin_chapter(5)
+    session.action("skip_lines")
+    ok = ok and session.duel.backdrop == Art.World.backdrop(5)
+    ok = ok and Art.World.field(session.rows,5) != null and Hud.Portraits.portrait(1) != null
+    session.campaign.flags.route9 = "B"
+    session.begin_chapter(9)
+    ok = ok and session.duel.backdrop == Art.World.backdrop(9,"B")
+    session.begin_chapter(10)
+    ok = ok and session.army[0].id == 41 and session.army[0].temporary
     for entry: String in DirAccess.get_files_at(book.folder):
         DirAccess.remove_absolute(book.folder.path_join(entry))
     DirAccess.remove_absolute(book.folder)
@@ -105,6 +116,7 @@ func _ready() -> void:
         push_error("Campaign start, rescue, rewind, recruitment or save failed")
         get_tree().quit(1)
         return
+    print("COA_MARCH_OK")
     print("COA_FRONTIER_OK")
     print("COA_CAMPAIGN_OK")
     print("COA_SMOKE_OK ", DisplayServer.get_name(), " ", RenderingServer.get_video_adapter_name())

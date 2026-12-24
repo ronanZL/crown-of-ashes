@@ -1,5 +1,7 @@
 extends Node2D
 
+const Movement = preload("res://core/contracts/movement.gd")
+
 signal cell_pressed(cell: Vector2i)
 signal cell_hovered(cell: Vector2i)
 
@@ -77,11 +79,10 @@ static func _search(unit: Dictionary, units: Array, rows: Array, limit: int, des
                 if occupied.get(next, unit.team) != unit.team or (next == dest and occupied.has(next)):
                     continue
                 var terrain: String = rows[next.y][next.x]
-                if terrain == "r" or terrain == "#":
+                var weight := Movement.cost(unit,terrain)
+                if weight < 0:
                     continue
-                var total := cost + 1
-                if terrain == "f":
-                    total = cost + (3 if unit.mounted else 2)
+                var total := cost + weight
                 if total > limit:
                     continue
                 previous[next] = cell

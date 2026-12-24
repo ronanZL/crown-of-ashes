@@ -1,5 +1,10 @@
 extends RefCounted
 
+const Bonds = preload("res://skills/bonds.gd")
+const Quests = preload("res://personal/quests.gd")
+const March = preload("res://content/march/operations.gd")
+const Gear = preload("res://camp/gear.gd")
+const Careers = preload("res://progression/careers.gd")
 const Operations = preload("res://content/frontier/operations.gd")
 const Arts = preload("res://skills/arts.gd")
 const Roster = preload("res://progression/roster.gd")
@@ -45,10 +50,24 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
         if index in Frontier.SPECIAL and u.team == 0:
             u.temporary = true
         u.acted = false
+        if chapter >= 2 and index not in Frontier.SPECIAL and u.team == 0:
+            if company.members.has(u.id):
+                Gear.carry(company.members[u.id],u)
+            else:
+                Gear.prepare(u)
+            Gear.qualify(u)
     average = Growth.prepare(army)
+    if chapter >= 2 and chapter in Frontier.SPECIAL:
+        for u: Dictionary in army:
+            if u.team == 0:
+                Gear.prepare(u)
+    if chapter >= 2 and chapter not in Frontier.SPECIAL:
+        company.camp.get_or_add("inventory",{})
+        Gear.loan(army,company.camp)
     if chapter >= 2:
         Arts.prepare(army,chapter)
         Arts.reset_phase(army,0)
+        bind_army(army)
     book.reset()
     initial = {}
     initial = snapshot(army,1,rng.state)
@@ -57,10 +76,59 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     return army
 
 
-func scenario() -> Dictionary:
+func contemporary() -> bool:
+    return chapter >= 2 and chapter not in Frontier.SPECIAL
+
+
+func bind_army(army: Array) -> void:
+    if not contemporary():
+        return
+    var deployed := {}
+    for u: Dictionary in army:
+        if u.team == 0 and u.id <= 34 and not u.get("temporary",false):
+            deployed[u.id] = u
+            if u.id in [2,3] and u.get("personal",{}).get("awakened",false):
+                u.arts.awakened = true
+    Bonds.prepare(company.camp,deployed,chapter)
+    Bonds.begin(company.camp,"chapter-%d" % chapter)
+    Bonds.bind(company.camp,army)
+
+
+func facts() -> Dictionary:
+    var values := flags.duplicate(true)
+    var aliases := {"orders":"gareth_order","survivors":"gareth_list","intervention":"gareth_pact",
+        "elm":"gareth_investigated","council_route":"route"}
+    for key: String in aliases:
+        var source: String = aliases[key]
+        if flags.has(source):
+            values[key] = flags[source]
+    return values
+
+
+func prepare_members() -> void:
+    var camp := company.camp
+    Bonds.prepare(camp,company.members,chapter)
+    for activity: String in camp.get("activities",{}):
+        var pair := activity.right(5).split("_")
+        if pair.size() == 2:
+            var source := "train" if activity.begins_with("train") else "meal"
+            Bonds.award(camp,pair[0].to_int(),pair[1].to_int(),source,"%d-%s" % [camp.cycle,activity])
+    for notice: Dictionary in Quests.sync_party(company.members,camp,chapter,facts()):
+        camp.journal.append(notice.text)
+
+
+func operations() -> Script:
+    return March if chapter >= 5 else Operations
+
+
+func route() -> String:
+    return flags.get("route","") if chapter >= 17 else flags.get("route9","")
+
+
+func scenario(restoring := false) -> Dictionary:
     if chapter < 2:
         return Chapters.chapter(chapter)
-    return Operations.chapter(chapter,company.party(),flags,make_unit)
+    return operations().chapter(chapter,company.party(),flags.duplicate(true) if restoring else flags,make_unit)
 
 
 func make_unit(id: int, pos: Vector2i) -> Dictionary:
@@ -69,10 +137,32 @@ func make_unit(id: int, pos: Vector2i) -> Dictionary:
         while unit.level < 3:
             unit.level += 1
             Growth._grow(unit,seed_value,{})
+    if chapter >= 2:
+        Careers.prepare(unit)
+        Gear.prepare(unit)
+        Gear.qualify(unit)
     return unit
 
 
 func settle(army: Array) -> void:
+    if at_camp:
+        return
+    if chapter >= 2 and chapter not in Frontier.SPECIAL:
+        for u: Dictionary in army:
+            if u.team == 0:
+                Gear.finish(u,company.camp)
+    if flags.has("route9"):
+        flags.route_9 = flags.route9
+    if chapter == 9 and flags.has("march_reward") and not flags.get("march_paid",false):
+        var reward: Dictionary = flags.march_reward
+        var camp := company.camp
+        camp.gold = camp.get("gold",1500)+reward.get("gold",0)
+        camp.ore = camp.get("ore",0)+reward.get("ore",0)
+        camp.magic_material = camp.get("magic_material",0)+reward.get("magic_material",0)
+        if reward.has("heavy_weapon"):
+            var stock: Dictionary = camp.get_or_add("inventory",{})
+            stock.steel_axe = stock.get("steel_axe",0)+1
+        flags.march_paid = true
     company.commit_party(chapter,army)
     company.camp.seed_value = seed_value
     company.camp.deployed = []
@@ -100,9 +190,9 @@ func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
     flags = saved.flags.duplicate(true)
     company.restore(saved.get("company",{}))
     # 重新生成说明与地形，保留存档中的招募和分歧原值。
-    data = Chapters.chapter(chapter) if chapter < 2 else Operations.chapter(chapter,company.party(),flags.duplicate(true),make_unit)
-    average = saved.average
     seed_value = saved.seed_value
+    data = scenario(true)
+    average = saved.average
     rng.seed = seed_value
     rng.state = saved.rng_state
     report = ""
@@ -110,7 +200,7 @@ func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
 
 func markers() -> Dictionary:
     if chapter >= 2:
-        return Operations.markers(chapter,flags)
+        return operations().markers(chapter,flags)
     var labels: Dictionary = data.get("markers",{}).duplicate()
     if flags.get("civilian_saved",false) and chapter == 0:
         labels.erase(Maps.CIVILIAN)
@@ -129,6 +219,17 @@ func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
         if event.source == ally.id:
             damage += event.damage
     var lethal: bool = foe.hp <= 0 and not events.is_empty() and events.back().source == ally.id
+    if damage > 0 and ally.hp > 0 and chapter >= 2:
+        var points := 2 + int(lethal) + int(ally.id == d.id)
+        var strikes := 0
+        for event: Dictionary in events:
+            if event.source == ally.id:
+                if event.damage > 0 and strikes > 0 and events[0].get("payer",-1) != ally.id:
+                    points += 1
+                strikes += 1
+        if events[0].get("payer",-1) == ally.id:
+            points += 1
+        Careers.train(ally,ally.kind,points)
     var result := Growth.award(ally,foe,damage,lethal,average,seed_value)
     if result.gain > 0:
         report = "%s  经验 +%d" % [ally.name,result.gain]

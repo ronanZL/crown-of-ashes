@@ -69,6 +69,8 @@ func play_chapter(ch: int) -> void:
     camp("world")
     camp("depart")
     camp("go")
+    if game.mode=="choice" and game.prompt=="最后会面":
+        button("answer_depart")
     check(game.mode == "dialogue" and game.campaign.chapter == ch,"出征 %d" % ch)
     button("skip_lines")
     if failed:
@@ -84,6 +86,10 @@ func play_chapter(ch: int) -> void:
         return
     verify_result(ch)
     if history:
+        # 第八章出征前由当代补给发放王权之证，历史军团不得带回其他物资。
+        if ch == 7:
+            check(not before.inventory.has("royal") and game.campaign.company.camp.royal_issued,"王室补给")
+            before.inventory.royal = 1
         check(before == protected_state(),"历史视角隔离")
 
 

@@ -2,6 +2,7 @@ extends Node2D
 
 signal finished
 
+const Portraits = preload("res://assets/portraits/atlas.gd")
 const Ford = preload("res://battle/duel/ford.gd")
 const Locations = preload("res://battle/duel/locations.gd")
 const Art = preload("res://assets/pixel_art.gd")
@@ -44,7 +45,12 @@ func _ready() -> void:
     stages[-1] = backdrop
 
 
-func set_stage(chapter: int) -> void:
+func set_stage(chapter: int, route: String = "") -> void:
+    if chapter >= 5:
+        var world := Art.World.backdrop(chapter,route)
+        if world:
+            backdrop = world
+            return
     if not stages.has(chapter):
         var scene := Art.Frontier.backdrop(chapter)
         stages[chapter] = scene if scene else Locations.new().landscape(chapter)
@@ -135,6 +141,10 @@ func gauges(index: int, t: float, alpha: float) -> void:
             break
     if demo:
         title = "暴 击" if current.crit else "普 通"
+    elif current.has("covered"):
+        title = "代 承"
+    elif current.has("guard_id"):
+        title = "协 防"
     elif current.get("assist",false):
         title = "协 攻"
     draw_rect(Rect2(0, 0, 1280, 114), Color(INK, alpha * 0.94))
@@ -145,6 +155,8 @@ func gauges(index: int, t: float, alpha: float) -> void:
         var u := units[i]
         if current.get("assist",false) and actors[current.source].team == i and t < 0.98:
             u = actors[current.source]
+        if current.has("covered") and actors[current.target].team == i and t < 0.98:
+            u = actors[current.target]
         var x := 52 + i * 680
         var color := Color("75d9ff") if i == 0 else Color("ff8d79")
         var hp := hp_before(index, u)
@@ -190,9 +202,15 @@ func critical_cue(beat: Rhythm, attacker: int) -> void:
         draw_line(Vector2(-720,side * 136),Vector2(720,side * 136),light,1)
     draw_set_transform(Vector2.ZERO)
     if a > 0.02:
-        var size := (13.0 + p * 1.5) * a
-        draw_set_transform(origin + Vector2(offset,0), 0, Vector2.ONE * size)
-        art.draw_unit(self,u,Vector2.ZERO,"attack",0.10)
+        var portrait := Portraits.portrait(u.id,"resolve") if u.team == 0 else null
+        if portrait:
+            var size := 4.0 if reduced else 3.8+p*0.45
+            draw_set_transform(origin+Vector2(offset,0),0,Vector2.ONE*size)
+            draw_texture(portrait,Vector2(-48,-56),Color(Color.WHITE,a))
+        else:
+            var size := (13.0 + p * 1.5) * a
+            draw_set_transform(origin + Vector2(offset,0), 0, Vector2.ONE * size)
+            art.draw_unit(self,u,Vector2.ZERO,"attack",0.10)
         draw_set_transform(Vector2.ZERO)
     var title_x := 640 + d * 180
     caption(u.name + "   /   " + u.weapon, title_x, 316, 22, Color(CREAM, a))
@@ -283,7 +301,8 @@ func _draw() -> void:
     var casting := beat.kind in ["magic","dragon"]
     var ranged := bow or casting
     var landed: bool = event.hit and t >= IMPACT
-    var dead: bool = landed and event.damage >= hp_before(index, units[1 - attacker])
+    var victim: Dictionary = actors[event.target]
+    var dead: bool = landed and event.damage >= hp_before(index, victim)
     var kick := beat.impulse(t) if landed else 0.0
     var heavy := beat.kind == "axe"
     var hit_pos := Vector2(640 + d * 315, 466)
@@ -315,6 +334,12 @@ func _draw() -> void:
         var pose := "idle"
         var phase := fmod(elapsed * 1.7, 1.0)
         var angle := 0.0
+        if i != attacker and victim.id != units[i].id:
+            var step := smoothstep(0.04,0.32,t) * (1.0-smoothstep(0.80,0.98,t))
+            draw_set_transform(pos+Vector2(d*150,-25)*step,0,Vector2.ONE*size*(1.0-0.26*step))
+            art.draw_unit(self,units[i],Vector2.ZERO,"idle",phase)
+            draw_set_transform(Vector2.ZERO)
+            pos.x += d * 540 * (1.0-step)
         if i == attacker:
             if support:
                 # 同伴从画外接力，主攻者留在后排，末击结束仍由原角色回到地图。
@@ -356,7 +381,7 @@ func _draw() -> void:
             pos += Vector2(d * 106, -32) * dodge
         if size > 0.01:
             draw_set_transform(pos, angle, Vector2.ONE * size)
-            art.draw_unit(self, striker if i == attacker else units[i], Vector2.ZERO, pose, phase)
+            art.draw_unit(self, striker if i == attacker else victim, Vector2.ZERO, pose, phase)
             draw_set_transform(Vector2.ZERO)
     if casting:
         spell(t,d,hit_pos,landed,beat.kind == "dragon")
