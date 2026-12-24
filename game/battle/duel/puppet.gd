@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Stance = preload("res://battle/duel/stance.gd")
 const Body = preload("res://assets/stage/company.png")
 const Weapons = preload("res://assets/stage/arms.png")
 const Mounts = preload("res://assets/stage/mounts.png")
@@ -79,12 +80,15 @@ func chain(start: Vector2, end: Vector2, leg: bool, far: bool) -> void:
 
 
 func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: String,
-        progress: float, alpha: float, stride := -1.0, target_y := 425.0, reduced := false) -> void:
+        progress: float, alpha: float, stride := -1.0, target_y := 425.0, reduced := false,
+        hp := -1, ready := 0.0, severity := 0.0) -> void:
     canvas = node
     var beast := mount_id(u)
     var riding := beast >= 0
     var kind: String = u.kind
     var role: String = u.get("role","")
+    var style := Stance.new(u)
+    var tired := 1.0 if hp > 0 and hp*4 <= int(u.get("max_hp",0)) else 0.0
     var direction := 1 if u.team == 0 else -1
     var f := frame(action,progress)
     var t := f/float(FRAMES[action]-1)
@@ -106,6 +110,10 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     var load := smoothstep(0,0.21,t)-smoothstep(0.25,I,t) if attacking else 0.0
     var swing := smoothstep(0.35,I,t)-smoothstep(0.54,RECOVER,t) if attacking else 0.0
     var finish := smoothstep(I,0.59,t)-smoothstep(0.59,RECOVER,t) if attacking else 0.0
+    var flourish := (smoothstep(0,0.28,t)-smoothstep(0.28,0.42,t)) if crit else 0.0
+    style.flourish(flourish)
+    var stance := (1.0-swing)*(1.0-fall)*(1.0-flinch)*(1.0-block)
+    var breath := (0.5+0.5*breathe)*tired*stance
     var size := scale*(2.32 if riding else 3.0)
     row = costume(u)
     tint = Color(Color.WHITE,alpha*(1.0-smoothstep(0.70,1.0,fall)))
@@ -115,11 +123,14 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     var hip := Vector2(0,-34 + breathe*1.3)
     var back := Vector2(-13,-8)
     var front := Vector2(13,-8)
+    front.x += style.spread
+    back.x -= style.spread
     if riding:
         var gait := cycle + (8 if running else 0)
         canvas.draw_set_transform_matrix(base * Transform2D(-fall*0.37,Vector2(0,fall*11)))
         canvas.draw_texture_rect_region(Mounts,Rect2(-72,-110,160,120),Rect2(gait*160,beast*120,160,120),tint)
-        hip = Vector2(-3,-59 + wave*(2 if running else 1))
+        hip = Vector2(-3-wave*1.5,-59 + wave*(3 if running else 1.5)+breathe)
+        hip += Vector2(4*swing-3*load,3*block-3*flourish)
         back = hip+Vector2(5,25)
         front = hip+Vector2(2,24)
     elif running:
@@ -130,16 +141,19 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         hip += Vector2(9*swing-5*load,5*load+4*swing+7*block+6*evade)
         front.x += 6*swing
         back.x -= 5*load
+    hip += style.hips*stance + Vector2(-4*ready,5*ready+3*tired*stance+4*breath)
+    hip += Vector2(-6,5)*severity*flinch
     hip += Vector2(-6*flinch-9*fall,4*flinch+(36 if riding else 22)*fall)
     var lean := 0.09 + (0.27 if running else 0.0) + 0.31*swing - 0.19*load
     lean += -0.52*flinch-0.56*evade+0.16*block-1.32*fall
+    lean += style.lean*stance+0.19*ready+0.22*tired*stance+0.13*breath-0.32*severity*flinch
+    if riding: lean += 0.08*breathe*(1.0-swing)
     var shoulder := hip+Vector2(-4,-18).rotated(lean)
     var far := hip+Vector2(6,-18).rotated(lean)
     var neck := hip+Vector2(1,-23).rotated(lean)
     var wrist := shoulder+Vector2(17,13)
     var other := far+Vector2(11,11)
     var angle := -0.48
-    var flourish := (smoothstep(0,0.28,t)-smoothstep(0.28,0.42,t)) if crit else 0.0
     match kind:
         "lance":
             angle = -0.37-0.41*load+0.37*swing+0.21*finish-0.73*flourish
@@ -158,14 +172,27 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             other += Vector2(4+7*jab,-12+4*jab)
             angle = -0.43+0.43*swing-0.62*finish
         "magic","staff","dragon":
-            angle = -1.14-1.09*load+0.81*swing-0.52*flourish
-            wrist += Vector2(-9*load+6*swing,-19*load-16*swing)
+            angle = -1.14-0.37*load+0.81*swing-0.20*flourish
+            wrist += Vector2(5*load+6*swing,-19*load-16*swing)
             other += Vector2(11*load,-22*load)
         _:
             angle += -2.12*load+0.48*swing+0.67*finish
-            if crit: angle -= TAU*smoothstep(0.02,0.32,t)
+            if crit and style.mark == "": angle -= TAU*smoothstep(0.02,0.32,t)
             wrist += Vector2(-29*load+8*swing,-24*load-12*swing+12*finish)
             other += Vector2(4*load-22*swing,-13*load)
+    if kind in ["sword","lance","axe"]:
+        angle += style.angle*stance + 0.26*tired*stance - 0.46*ready
+        wrist += style.grip*stance + Vector2(3 if kind == "axe" else -4,-5)*ready
+        if kind == "axe": angle += 0.90*ready
+        if role in ["剑圣","幻影剑士"]:
+            angle += 1.96*load-1.35*finish
+            wrist += Vector2(26,19)*load
+        elif role == "枪兵":
+            wrist += Vector2(5,9)*load
+            angle += 0.48*load
+        elif style.armored:
+            wrist.y += 7*load
+            angle += 0.29*load
     if kind in ["sword","lance","axe","fist"] and swing > 0:
         var reach: float = {"sword":62,"lance":79,"axe":43,"fist":12}[kind]
         var drop := 15.0 if kind == "axe" else 0.0
@@ -184,8 +211,19 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     elif kind in ["magic","staff","dragon"]:
         missile_origin = base*other
     if attacking and not reduced:
-        windup(kind,wrist,other,angle,t,crit)
-    piece(10,neck,0.13*wave+(0.58 if running else 0.0)+0.44*swing-0.20*fall,Vector2(53,9))
+        windup(kind,wrist,other,angle,t,crit,style)
+    canvas.draw_set_transform_matrix(base)
+    var focus := other if kind in ["magic","staff","dragon","bow"] else wrist
+    if kind in ["magic","staff","dragon"] or style.awake:
+        var aura := Color("ff893b") if kind == "dragon" else style.hue
+        for j in 5:
+            var motes := fposmod((0.0 if reduced else cycle*0.125)+j*0.2,1.0)
+            var spark := focus+Vector2((j*13)%29-14,9-motes*29)
+            canvas.draw_rect(Rect2(spark.round(),Vector2(2,3)),Color(aura,tint.a*(1-motes)))
+    if crit and style.mark != "" and flourish > 0 and not reduced:
+        style.crest(canvas,hip+Vector2(0,-14),flourish*tint.a)
+    var flutter := style.cloak*stance+0.09*breathe+0.22*flourish
+    piece(10,neck,flutter+0.13*wave+(0.58 if running else 0.0)+0.44*swing-0.20*fall,Vector2(53,9))
     if kind == "bow":
         piece(11,shoulder+Vector2(-6,1),lean-0.52,Vector2(14,22))
     if not riding: chain(hip,back,true,true)
@@ -194,7 +232,13 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     chain(hip,front,true,false)
     piece(9,hip,0.09*wave+0.31*swing,BELT)
     piece(1,hip,lean,BELT)
-    piece(0,neck,lean*0.48+0.05*wave,Vector2(24,30))
+    # 图集左端发梢沿发根摆动，脸和头冠仍锚定颈部。
+    var head := base*Transform2D(lean*0.48+0.05*wave+0.15*breath,neck.round())
+    var lock := Vector2(-11,-14)
+    canvas.draw_set_transform_matrix(head*Transform2D(-0.10*wave+0.14*load+0.12*evade,lock))
+    canvas.draw_texture_rect_region(Body,Rect2(-13,-16,14,64),Rect2(0,row*64,14,64),tint)
+    canvas.draw_set_transform_matrix(head)
+    canvas.draw_texture_rect_region(Body,Rect2(-11,-30,51,64),Rect2(13,row*64,51,64),tint)
     if kind == "dragon":
         piece(13,neck,lean*0.48+0.05*wave,Vector2(24,30))
     if kind == "bow":
@@ -210,17 +254,24 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     if kind in ["axe","lance"]:
         piece(7,other)
     chain(shoulder,wrist,false,false)
-    var armored := role.contains("重甲") or role.contains("重装") or role in ["将军","破城骑士","铁血君主"]
-    piece(12 if armored else 8,shoulder,lean)
+    piece(12 if style.armored else 8,shoulder,lean)
     if kind == "fist": weapon(kind,wrist,angle)
+    if style.relic or ready > 0:
+        canvas.draw_set_transform_matrix(base)
+        var at := focus+Vector2(10,0).rotated(angle)
+        var radius := (6 if style.awake else 3)+2*wave+ready*5
+        canvas.draw_rect(Rect2(at-Vector2(radius,1),Vector2(2*radius,2)),Color(style.hue,tint.a))
+        canvas.draw_rect(Rect2(at-Vector2(1,radius),Vector2(2,2*radius)),tint)
     canvas.draw_set_transform(Vector2.ZERO)
 
 
 # 拖尾在武器局部坐标中生成，随左右手和骑乘比例镜像。只使用动作相位。
-func windup(kind: String, hand: Vector2, other: Vector2, angle: float, t: float, crit: bool) -> void:
+func windup(kind: String, hand: Vector2, other: Vector2, angle: float, t: float, crit: bool, style: Stance) -> void:
     var charge := smoothstep(0.09,0.26,t)*(1.0-smoothstep(0.39,I,t))
     var sweep := smoothstep(0.33,0.44,t)*(1.0-smoothstep(I,0.59,t))
     var energy := Color("ffce55") if crit else Color("8deaff")
+    if style.relic or style.awake or (crit and style.mark != ""):
+        energy = style.hue
     canvas.draw_set_transform_matrix(base)
     if crit and charge > 0:
         var center := other if kind in ["bow","magic","staff","dragon"] else hand
@@ -234,7 +285,7 @@ func windup(kind: String, hand: Vector2, other: Vector2, angle: float, t: float,
             var radius := 61 if kind == "sword" else 48
             for j in range(1,12):
                 var a := angle-j*0.13
-                var width := (12-j)*(1.25 if crit else 0.74)
+                var width := (1.55 if style.awake else 1.0)*(12-j)*(1.25 if crit else 0.74)
                 var tip := hand+Vector2.RIGHT.rotated(a)*radius
                 var next := hand+Vector2.RIGHT.rotated(a+0.14)*radius
                 canvas.draw_line(tip,next,Color(energy,sweep*(12-j)/16.0),width)

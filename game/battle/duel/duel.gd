@@ -262,7 +262,11 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
         var hot := Color(tint, fade)
         if not reduced:
             glint(contact, 48 * fade * power, hot)
-        match beat.kind:
+        match "guard" if event.damage == 0 else beat.kind:
+            "guard":
+                for j in 2:
+                    var axis := 0.0 if d > 0 else PI
+                    draw_arc(contact-Vector2(54*d,0),66+j*12+k*18,axis-1.1,axis+1.1,10,hot,6-j*3)
             "axe", "sword":
                 var heavy := beat.kind == "axe"
                 var arc := PackedVector2Array()
@@ -302,6 +306,11 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
             draw_line(start, start + ray * fade * (22 if beat.kind == "bow" else 46), hot, 5 * fade)
             if event.crit and not reduced:
                 glint(start,14 * fade,hot)
+    if not event.hit and not reduced and p < 0.42:
+        var slip := p/0.42
+        for j in 3:
+            var line := pos+Vector2((slip*78-48-j*11)*d,25*j-35)
+            draw_line(line,line+Vector2(68*d,-17),Color(CREAM,0.85*(1-slip)),4-j)
     var text := "闪避"
     if event.hit and event.damage == 0:
         text = "格挡"
@@ -331,7 +340,9 @@ func _draw() -> void:
     var landed: bool = event.hit and t >= IMPACT
     var victim: Dictionary = actors[event.target]
     var dead: bool = landed and event.damage >= hp_before(index, victim)
+    var severe: bool = event.hit and event.damage > 0 and (event.crit or event.damage*3 >= victim.max_hp)
     var kick := beat.impulse(t) if landed else 0.0
+    if severe and not event.crit and not reduced: kick *= 1.32
     var heavy := beat.kind == "axe"
     var hit_pos := Vector2(640 + d * 315, 404 if Puppet.mount_id(victim) >= 0 else 425)
     var shake := Vector2.ZERO
@@ -354,6 +365,7 @@ func _draw() -> void:
                 var width := ray.orthogonal() * (4 + j%7)
                 draw_colored_polygon(PackedVector2Array([near,edge-width,edge+width]), Color(GOLD,pulse*0.36))
     var missile := Vector2.ZERO
+    var recoil := Vector2.ZERO
     for i in [1 - attacker, attacker]:
         var side := -1.0 if i == 0 else 1.0
         var actor := striker if i == attacker else victim
@@ -409,11 +421,15 @@ func _draw() -> void:
                     draw_rect(Rect2(pos+trail,Vector2(17,7)),Color(GOLD,0.48*(1.0-dust)))
         elif event.hit:
             var guarding: bool = event.damage == 0 or event.has("guard_id") or event.has("covered")
-            pos.x += d*kick*beat.recoil*(0.35 if guarding else 1.0)
-            pos.y += kick*(12 if heavy else -7)
+            recoil = Vector2(d*kick*beat.recoil*(0.35 if guarding else 1.0),kick*(12 if heavy else -7))
+            pos += recoil
             if dead:
                 pose = "defeat"
                 phase = inverse_lerp(IMPACT,0.97,t)
+                if not reduced:
+                    var retreat := d*(beat.recoil+68)*smoothstep(0.63,0.94,t)
+                    pos.x += retreat
+                    recoil.x += retreat
             elif guarding and t >= 0.35 and t < 0.78:
                 pose = "block"
                 phase = inverse_lerp(0.35,0.78,t)
@@ -425,7 +441,16 @@ func _draw() -> void:
             phase = inverse_lerp(0.31,0.84,t)
             var dodge := smoothstep(0.31,IMPACT,t)-smoothstep(0.60,0.84,t)
             pos += Vector2(d*106,-32)*dodge
-        puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced)
+        var hp := hp_before(index,actor)
+        var ready := 0.0
+        if i != attacker:
+            if landed: hp -= event.damage
+            if hp > 0 and index+1 < records.size() and records[index+1].source == actor.id:
+                ready = smoothstep(0.78,0.93,t)
+        elif index > 0 and records[index-1].target == actor.id:
+            ready = 1.0-smoothstep(0,0.18,t)
+        puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
+            hp,ready,1.0 if severe else 0.0)
         if i == attacker:
             missile = puppet.missile_origin
     if casting:
@@ -436,10 +461,10 @@ func _draw() -> void:
             var tip := missile.lerp(hit_pos-Vector2(d*30,0),flight)
             tip.y -= 47*sin(PI*flight)
             arrow(tip, Vector2(d,-0.31*cos(PI*flight)),1.0,false)
-        elif landed and t < 0.82:
+        elif landed and event.damage > 0 and t < 0.82:
             var age := elapsed - beat.contact
             var vibration := 0.0 if reduced else sin(age * 96) * 0.19 * exp(-age * 9)
-            var tip := hit_pos + shake + Vector2(d * (beat.recoil*kick - 26),-7*kick)
+            var tip := hit_pos + shake + recoil - Vector2(26*d,0)
             arrow(tip, Vector2(d,0.31+vibration),1.0-smoothstep(0.67,0.82,t),true)
     effects(event,beat,t,hit_pos + shake,d)
     if elapsed < beat.cue and event.crit:
