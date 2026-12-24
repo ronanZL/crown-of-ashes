@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter
 here = Path(__file__).resolve()
 portrait = run_path(str(here.parents[1] / "portraits/bake.py"))
 mix = portrait["mix"]
-sheet = Image.new("RGBA", (48*42, 40*56))
+sheet = Image.new("RGBA", (48*42, 40*62))
 ink, steel, light, gold, white = "#171427", "#687298", "#bcd7ed", "#ffbd48", "#fff6d7"
 red, wine, cyan = "#ec3940", "#7a1834", "#60faff"
 cast = portrait["CAST"] + [
@@ -73,19 +73,32 @@ def head(i,side,back):
             if cut=="braid":
                 box(t,-9,3,3)
         box(t,-5,-6,2,4)
-    oval(shadow,0,0,5,5)
-    oval(a,0,-1,5,4)
+    oval(shadow,0,0,6,6)
+    oval(a,0,-1,6,5)
+    if cut in ("long","waves","bob","curls"):
+        length = {"long":10,"waves":8,"bob":5,"curls":6}[cut]
+        for s in ([-1] if side else [-1,1]):
+            poly(shadow,4*s,-3,6*s,-2,7*s,3,8*s,length,4*s,length-2,3*s,1)
+            line(a,5*s,-2,5*s,3,7*s,length-1,w=2)
+            line(hi,5*s,0,6*s,2)
+            if cut in ("waves","curls"):
+                oval(a,6*s,4,2,2)
+                line(hi,7*s,3,6*s,4,7*s,5)
+        if back:
+            poly(a,-5,0,5,0,3,length-1,1,length-3,-1,length,-4,length-2)
+            line(shadow,-3,2,-2,length-2,0,3)
     if not back:
-        box(mix(skin,wine,.39),x-4,0,8,4)
-        box(skin,x-3,1,7,3)
-        box(skin,x-2,4,5)
+        box(mix(skin,wine,.39),x-5,0,10,5)
+        box(skin,x-4,1,9,3)
+        box(skin,x-2,4,6)
+        box(mix(skin,white,.42),x,4,3)
         for u in ([3] if side else [-2,2]):
             box(ink,u,1,2,2)
             box(e,u,2)
             box(white,u+1,1)
             box(ink,u-1,0,2)
         if side:
-            box(skin,6,2)
+            box(skin,7,2)
             box(shadow,-3,0,3,4)
             box(skin,-2,2,2)
         if face in ("elder","veteran"):
@@ -108,13 +121,37 @@ def head(i,side,back):
         if back:
             poly(shadow,-4,0,4,0,0,4)
     else:
-        if cut in ("spikes","swept") or job=="raider":
-            poly(a,-4,0,-7,-3,-4,-3,-5,-6,-1,-4,2,-7,2,-4,6,-4,4,-1)
+        if cut=="spikes" or job=="raider":
+            poly(a,-5,1,-8,-3,-5,-3,-6,-7,-2,-5,0,-9,2,-5,6,-6,5,-2)
+            line(hi,-5,-5,-3,-3,0,-7)
+        elif cut=="swept":
+            poly(a,-5,2,-9,0,-6,-1,-9,-5,-4,-4,-6,-7,1,-6,6,-3)
+            line(shadow,-8,-4,-5,-2,-3,-2)
+            line(hi,-5,-6,0,-5,4,-3)
+        elif cut in ("mop","curls","waves"):
+            for u in (-4,-1,2,4):
+                oval(a,u,-4+int(abs(u)==4),2,2)
+                box(hi,u-1,-5+int(abs(u)==4),2)
+        elif cut=="crop":
+            line(shadow,-5,0,-4,-3,4,-3,5,0)
+        elif cut=="bob":
+            line(hi,-5,1,-5,-3,0,-5,5,-3)
+            box(t,-6,2,3)
         if not back:
             poly(a,-4,-2,5,-2,6,0,3,-1,1,1,1,-1,-3,2,-3,0,-5,2)
         else:
             line(a,-4,1,-2,3,-1,1,1,3,3,1,4,2,w=2)
         line(hi,-4,-2,-2,-4,1,-4)
+        line(mix(a,ink,.28),-5,-1,-2,-2,0,-1,3,-3)
+        if not back and cut in ("tail","braid","swept","long","waves"):
+            poly(a,-4,-3,2,-2,-1,1,-1,-1,-4,3)
+            line(hi,-4,0,-2,-2,0,-2)
+        if cut in ("tail","braid","bun"):
+            box(t,-7,-5,2,3)
+            box(white,-7,-5)
+            if cut=="braid":
+                for v in range(-2,4,2):
+                    line(hi,-9,v,-8,v+1,-7,v)
         box(hi,3,-3,2)
         box(white,-2,-3)
         if job in ("royal","leaf") or i==2:
@@ -135,11 +172,22 @@ def head(i,side,back):
         for s in (-1,1):
             line(gold,s*4,-2,s*6,-4,s*6,-6,w=2)
             box(white,s*6,-6)
-    put(i,side+2*back)
+    mode = side+2*back
+    put(i,mode)
+    # Wincing face and lowered fringe. Keep the rear pose readable at 1x.
+    if back:
+        line(shadow,-5,1,-3,3,0,2,3,3,5,1,w=2)
+        line(hi,-3,1,0,2,3,1)
+    elif job not in ("guard","captain","soldier"):
+        for u in ([3] if side else [-2,2]):
+            box(mix(skin,wine,.18),u,1,2,2)
+            line(ink,u,1 if u<0 else 2,u+1,2 if u<0 else 1)
+            box(mix(skin,red,.5),u,3,2)
+    put(i,56+mode)
 
     begin()
     metal = job in ("knight","plate","guard","heavy","soldier","captain","machine","scale")
-    width = 6 if job in ("plate","heavy","raider","captain","smith") else 5
+    width = 7 if job in ("plate","heavy","raider","captain","smith") else 6
     dark = mix(c,ink,.55)
     poly(dark,-width,-4,width,-4,4,1,5,4,-5,4,-4,1)
     box(c,-3,-3,7,6)
@@ -149,10 +197,18 @@ def head(i,side,back):
     box(white,x-1,1)
     for s in [-1,1]:
         u = s*width
-        oval(steel if metal else dark,u,-2,2,2)
-        line(light if metal else c,u-2,-2,u,-4,u+2,-2,w=2)
-        box(white,u-1,-4,2)
-        box(t,u-2,-1,5)
+        if metal:
+            poly(steel,u-3,-2,u,-5,u+3,-2,u+3,1,u,2,u-3,1)
+            line(light,u-3,-2,u,-5,u+3,-2,w=2)
+            line(ink,u-3,-1,u,0,u+3,-1)
+            line(t,u-3,0,u,1,u+3,0)
+            box(white,u-1,-4,2)
+            box(white,u,-2)
+        else:
+            oval(dark,u,-1,2,3)
+            line(c,u-2,-1,u,-4,u+2,-1,w=2)
+            line(t,u-2,-1,u,0,u+2,-1)
+            box(white,u-1,-3,2)
         line(t,3*s,3,5*s,4)
     if side and metal:
         poly(ink,-6,-2,-1,-2,-1,2,-4,5,-7,2)
@@ -160,18 +216,24 @@ def head(i,side,back):
         line(t,-6,0,-4,2,-2,0)
         box(white,-4,0)
     put(i,3+side+2*back)
-    for wind in range(2):
+    for wind in range(3):
         begin()
-        k = 3*wind + 2*side
+        k = (0,2,4)[wind] + 2*side
         cloth = red if i>=34 or i==0 else c
-        poly(mix(cloth,ink,.55),-4,-4,4,-4,5-k,5,2-k,4,-2-k,6,-8-k,5,-6-k,3,-10-k,3)
-        poly(cloth,-3,-4,3,-4,-2-k,4,-7-k,4,-4-k,2,-9-k,2)
-        line(mix(cloth,white,.38),-4,-3,-6-k,1,-8-k,1)
-        line(t,-7-k,4,-3-k,5,0-k,3)
+        hem = 7-wind
+        edge = -11-k
+        fold = mix(cloth,ink,.46)
+        poly(fold,-5,-4,5,-4,6-k,hem-1,2-k,hem-2,-2-k,hem,-9-k,hem-1,
+             -7-k,hem-3,edge,hem-3-wind,edge+2,1-wind)
+        poly(cloth,-4,-4,3,-4,1-k,hem-2,-7-k,hem-2,-4-k,2,edge+1,hem-4-wind)
+        line(mix(cloth,white,.35),-4,-3,-7-k,1-wind,edge+1,2-wind)
+        line(fold,-2,-2,-4-k,hem-3,-1-k,hem-4)
+        line(t,-8-k,hem-1,-3-k,hem,1-k,hem-2)
+        box(white,edge+1,hem-4-wind)
         if back:
             line(t,-2,-1,0,2,2,-1)
             box(white,0,-1)
-        put(i,6+side+2*back+wind*3)
+        put(i,6+mode+wind*3 if wind<2 else 59+mode)
 
 
 for i in range(len(cast)):
@@ -185,24 +247,30 @@ steps = [0,3,2,0,-2,-3,-2,0,2,1,2,0,0]
 for mode in range(3):
     side, back = mode==1, mode==2
     for frame,step in enumerate(steps):
-        for gait,stride in enumerate((4,2,3)):
+        walking = 1<=frame<=8
+        for gait,stride in enumerate((5,3,4)):
             begin()
-            for s in (-1,1):
+            for s in ((1,-1) if back else (-1,1)):
                 swing = (frame-1 + (4 if s<0 else 0)) % 8
                 lift = (0,0,0,0,0,2,3,1)[swing] if 1<=frame<=8 else int(frame==9 and s<0)
                 if gait==1:
                     lift = min(lift,1)
-                dx = s*(4 if frame==10 else 2)
-                if side and 1<=frame<=8:
+                dx = s*(5 if frame==10 else 3)
+                if side and walking:
                     dx = round(s*stride*step/3)
-                knee = dx//2+lift if side else dx
-                y = -lift
-                line(ink,s,-7,knee,-3-lift,dx,y,w=4)
-                line(steel if s>0 else "#483d60",s,-7,knee,-3-lift,dx,y-1,w=2)
-                box(light,knee-1,-4-lift,3,2 if gait==1 else 1)
+                depth = 0
+                if not side and walking:
+                    depth = round(s*step*(1 if not back else -1)/2)
+                    dx += s*int(swing in (0,4))
+                knee = dx//2+lift if side else dx+s*int(lift>0)
+                y = -lift+min(0,depth)
+                line(ink,s,-9,knee,y-4,dx,y,w=5)
+                line(steel if s>0 else "#483d60",s,-9,knee,y-4,dx,y-1,w=3)
+                box(light if depth>=0 else steel,knee-1,y-4,3,2 if gait==1 else 1)
                 toe = dx-1 if side else dx-2
-                box(ink,toe,y,4)
-                box("#ad7757" if s>0 else "#73536b",toe,y-1,4)
+                box(ink,toe,y,5)
+                box("#ad7757" if s>0 else "#73536b",toe,y-2,5,2)
+                box(gold if gait==1 else light,toe+(1 if back else 3),y-2,2)
             put(frame+13*gait,12+mode)
 
         for beast,col in enumerate(["#b67045","#dd5455","#9baec8","#ce9653","#727a96",
@@ -210,8 +278,8 @@ for mode in range(3):
             begin()
             dark,hi = mix(col,ink,.5),mix(col,white,.57)
             bird,wing = beast==1,beast in (5,6,7)
-            width = 10 if side else 7
-            b = -6-int(frame in [3,7,11])+int(frame==9)
+            width = 10 if side else 9
+            b = -7-int(frame in [3,7,11])+int(frame==9)
             if wing:
                 for s in ([-1] if side else [-1,1]):
                     if frame not in range(1,9):
@@ -233,14 +301,21 @@ for mode in range(3):
                 poly(dark,-6,b-2,-11,b-3,-15,b+1-tail,-16,b+5-tail,-12,b+2,-13,b+5-tail,-8,b+1)
                 line(hi,-8,b-2,-12,b-1,-14,b+1)
             for k in ([-1,1] if bird else [-2,2,-1,1]):
-                x = (3*k if side and not bird else (3 if k>0 else -3))
-                dx = x + (step if abs(k)==1 else -step)*(1 if k>0 else -1) if side else x
-                y = -2 if (frame in [2,3,4] and k in [-1,2] or frame in [6,7,9] and k in [1,-2]) else 0
+                x = (3*k if side and not bird else (4 if k>0 else -4))
+                swing = (frame-1 + (4 if k in (-1,2) else 0)) % 8
+                stride = (3,2,0,-2,-3,-1,1,3)[swing] if walking else 0
+                dx = x+stride if side else x+(-1 if k<0 else 1)*int(abs(k)==2)
+                y = -(0,0,0,0,1,3,3,1)[swing] if walking else 0
+                if frame==9 or frame==12 and k==1:
+                    y = -1
+                if not side:
+                    y += min(0,round(stride*(-1 if back else 1)/2))
                 if wing and 1<=frame<=8:
                     dx = x-2 if side else x
                     y = -3
-                line(dark,x,b,dx-1,y-2,dx,y,w=3)
-                line(gold if bird else col,x,b,dx,y-1)
+                joint = dx+int(y<0 and side)*(2 if k>0 else -1)
+                line(dark,x,b,joint,y-3,dx,y,w=3)
+                line(gold if bird else col,x,b,joint,y-3,dx,y-1)
                 box(ink,dx-1,y,3)
                 box(hi,dx-1,y-1,2)
             oval(dark,0,b,width,4)
@@ -250,18 +325,31 @@ for mode in range(3):
             box("#40578d",-3,b-4,7,6)
             line(gold,-3,b,0,b+2,3,b)
             if back:
-                line(dark,0,b-3,step//2,b+3,w=4)
-                line(hi,0,b-3,step//2,b+1)
+                tail = step + int(frame==12)*2
+                for s in (-1,1):
+                    line(hi,6*s,b+1,8*s,b,8*s,b-2)
+                poly(dark,-2,b,2,b,tail+2,-3,tail+3,-1,tail,-2,tail-1,0,tail-2,-3)
+                line(hi,-1,b,tail-1,-3,tail,-2)
+                box(gold,-1,b+1,3)
             else:
-                x = 12 if side else 0
-                y = b-(3 if beast in [2,4] else 5) + int(frame in (9,12,2,6))
+                sway = (0,1,1,0,-1,-1,0,1)[frame-1] if walking else int(frame==12)-int(frame==11)
+                x = (13 if side else 0)+sway
+                dip = (1,1,0,-1,1,1,0,-1)[frame-1] if walking else int(frame in (9,12))
+                y = max(-12,b-(3 if beast in [2,4] else 4)+dip)
+                if side:
+                    poly(dark,x,y-3,x-5,y-2,x-8,b-1,x-3,b-2,x,b)
+                    line(hi,x-2,y-2,x-4,y-1,x-6,b-2)
                 line(dark,x//2,b,x,y,w=6)
                 line(col,x//2+2,b,x+1,y,w=4)
                 if not side:
                     put(frame,15+3*beast+mode)
                     begin()
-                    y = b-2+int(frame in (12,2,6))
+                    y = b-2+dip
                 oval(col,x,y,4,3)
+                if side and beast in (0,5,8,9):
+                    poly(col,x,y-2,x+3,y-2,x+6,y+2,x+5,y+4,x+2,y+4,x-1,y+1)
+                    line(hi,x+3,y-1,x+5,y+2)
+                    line(dark,x-3,y-1,x-5,y,x-4,y+1,x-7,y+3)
                 if beast==3:
                     for s in (-1,1):
                         line(gold,x+2*s,y-2,x+5*s,y-6,w=2)
@@ -275,19 +363,23 @@ for mode in range(3):
                 for s in ([1] if side else [-1,1]):
                     box(ink,x+2*s,y-1,2,2)
                     box(white,x+2*s,y-1)
-                nose = x+4 if side else 0
+                nose = x+4 if side else x
+                if side:
+                    line("#67353c",x-4,y,x-1,y+2,x+3,y+1)
+                    line(gold,x-2,y+2,5,b,1,b-2)
                 if side and beast==7:
                     poly(gold,x+3,y,x+7,y+1,x+6,y+4,x+5,y+2,x+3,y+2)
                 elif side and beast==6:
                     line(light,x-2,y-2,x-6,y-6,x-5,y-3,w=2)
-                oval(gold if bird or beast==7 else dark,nose,y+2,2,1)
-                box(ink,nose+1,y+2)
+                muzzle = y+2+int(side and beast in (0,5,8,9))
+                oval(gold if bird or beast==7 else dark,nose,muzzle,2,1)
+                box(ink,nose+1,muzzle)
                 line(gold,x-3,y,x,y+2,x+1,y+2)
                 box(white,x,y+1)
                 if not side:
-                    box(hi,-1,y-2,2,3)
-                    box(white,0,y-1)
-                    box(ink,-1,y+2,1)
+                    box(hi,x-1,y-2,2,3)
+                    box(white,x,y-1)
+                    box(ink,x-1,y+2,1)
                     put(frame+13,15+3*beast)
                     continue
             put(frame,15+3*beast+mode)
@@ -295,16 +387,18 @@ for mode in range(3):
 # Weapon frames originate at the wrist. Sheathed, draw, high guard,
 # guard, extension, cut, low guard, recovery.
 for kind in range(8):
-    for f,(x,y) in enumerate([(-11,4),(0,-6),(2,-12),(6,-10),(12,-2),(9,6),(4,9),(-5,-10),(8,-7),(4,-11)]):
+    for f,(x,y) in enumerate([(-11,4),(0,-6),(2,-12),(6,-10),(12,-2),(9,6),(4,9),(-5,-10),(8,-7),(4,-11),(8,4)]):
         begin()
         if kind==0:
-            line(steel,0,0,x,y,w=3)
-            line(white,0,0,x,y)
+            line(steel,0,0,x,y,w=4)
+            line(light,0,0,x,y,w=2)
+            line(white,x//3,y//3,x,y)
+            line(white,x,y,x+round(x/7),y+round(y/7))
             if not f:
                 line("#824956",0,0,x,y,w=3)
                 line("#cf915c",-2,1,x,y)
                 box(gold,x,y,2)
-            line(gold,(x-y)//5,(y+x)//5,(x+y)//5,(y-x)//5,w=2)
+            line(gold,(x-y)//4,(y+x)//4,(x+y)//4,(y-x)//4,w=2)
             box(white,x,y)
         elif kind in (1,2,6):
             if not f:
@@ -312,21 +406,29 @@ for kind in range(8):
             line("#925433",-x//2,-y//2,x,y,w=2)
             line(gold,-x//2,-y//2,x,y)
             if kind==1:
+                poly(steel,x-y//5,y+x//5,x+x//2,y+y//2,x+y//5,y-x//5)
                 line(light,x,y,x+x//3,y+y//3,w=3)
                 line(white,x,y,x+x//3,y+y//3)
-                box(red,x-3,y,4,2)
+                poly(wine,x,y,x-5,y+1,x-4,y+3,x-1,y+2)
+                line(red,x,y,x-4,y+1,w=2)
+                box(gold,x,y,2,2)
             elif kind==2:
-                poly(steel,x-3,y-2,x+3,y-3,x+5,y+3,x+1,y+2,x-3,y+3)
-                line(light,x-3,y-2,x+3,y-3,x+5,y+3,w=2)
-                box(white,x+3,y-2,2)
+                poly(steel,x-4,y-2,x+3,y-3,x+5,y+3,x+1,y+2,x-4,y+3,x-3,y)
+                line(light,x-4,y-2,x+3,y-3,x+5,y+3,w=2)
+                line(white,x+3,y-3,x+4,y,x+5,y+3)
+                line(gold,x,y-2,x,y+2,w=2)
+                box(white,x,y-1)
             else:
                 oval(gold,x,y,3,3)
                 oval(cyan,x,y,2,2)
                 box(white,x,y,2)
         elif kind==3:
-            pull = [0,1,4,2,0,0,0,3,0,0][f]
+            pull = [0,1,4,2,0,0,0,3,0,0,0][f]
             line(light,-2,-8,-2-pull,0,-2,8)
             line(gold,-2,-8,2,-5,3,0,2,5,-2,8,w=2)
+            for s in (-1,1):
+                line(white,2,s*5,0,s*7,-2,s*8,-2,s*9)
+                box(wine,2,s*3,2)
             if pull or f==4:
                 line(white,-2-pull,0,7,0)
                 box(light,6,-1,2,3)

@@ -124,7 +124,7 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
     var flip := facing.x < 0
     var sign_x := -1 if flip else 1
     var mode := 1 if facing.x != 0 else (2 if facing.y < 0 else 0)
-    var t := clampf(phase, 0.0, 1.0)
+    var t := 0.0 if view.get("reduced",false) else clampf(phase, 0.0, 1.0)
     var foot := center.round() + Vector2(0, 10)
     var tone := _light(view.get("chapter", -1), center, t)
     var tile := Vector2i((center/32.0).floor())
@@ -155,10 +155,14 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
     var blade := 0
     var guard := 3 if kind in [0,2] else 2
     var beat := int(t * 8) % 8
+    var sway := 0
+    var injured := weak or pose == "hurt" and t < 0.78
     match pose:
         "walk":
             step = beat + 1
-            wind = int(beat % 4 in [2,3])
+            wind = 2 if beat % 4 in [2,3] else 1
+            if mode != 1:
+                sway = roundi(sin(TAU*t))
             lift = int(beat % 4 == 2)
             lean = 1
             var swing := roundi(cos(TAU*t))
@@ -192,7 +196,7 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
                     lean += int(beat in [1,5])
                     blade = 3 if kind != 3 else 0
                     hand = -1 - lift
-                    wind = 1
+                    wind = 2
                 Style.FLYER:
                     lean = 2
                     wind = int(beat not in [1,2])
@@ -203,7 +207,7 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
             var f := mini(5, int(t * 6))
             step = [0,9,1,10,10,10][f]
             lift = [0,-1,0,1,1,0][f]
-            wind = int(f in [2,3,4])
+            wind = int(f >= 2) + int(f in [3,4])
             blade = [0,1,2,2,guard,guard][f]
             hand = [1,0,-1,-3,-2,-1][f]
             reach = int(f >= 2)
@@ -234,10 +238,16 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
                     hand = -2 + roundi(2.0 * sin(TAU * t))
             lift = int(beat in [2,6])
         "hurt":
-            lean = -2 if t < 0.55 else -1
-            lift = -2 if t < 0.55 else -1
-            nod = 1
-            blade = 6
+            var f := mini(5, int(t * 6))
+            lean = [-2,-3,-1,1,1,0][f]
+            lift = [-1,-2,-3,-2,-1,0][f]
+            nod = [0,1,2,2,1,0][f]
+            step = [10,10,9,9,0,0][f]
+            wind = [0,1,2,1,0,0][f]
+            hand = [-2,-1,0,0,0,0][f]
+            blade = 10 if f < 5 else 0
+            if mode != 1:
+                sway = [-1,-2,-1,1,1,0][f]
             tone = tone.lerp(Color(1.35,0.63,0.63), 1.0 - t)
         "attack":
             var f := mini(5, int(t * 6))
@@ -252,7 +262,10 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
         "idle":
             lift = int(beat in [2,3,4])
             nod = int(beat in [4,5])
-            wind = int(beat in [4,5,6])
+            wind = int(beat in [3,4,5,6]) + int(beat == 5)
+            sway = int(beat in [3,4,5]) * sign_x
+            if kind == 0 and mode != 2:
+                blade = 3
             match style:
                 Style.SWORD, Style.BRAWLER:
                     hand = int(beat in [5,6])
@@ -264,8 +277,8 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
                     blade = 9 if beat in [3,4] else 0
                     hand = -lift
                 Style.HEAVY:
-                    lift = 0
-                    wind = 0
+                    lift = int(beat in [3,4])
+                    wind = int(beat in [5,6])
                     hand = int(beat in [5,6])
                     nod = int(beat in [3,4,5])
                 Style.MAGE:
@@ -286,8 +299,9 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
         lift -= 1
         hand += 1
         if pose in ["hover","idle","stop"]:
-            blade = 6
+            blade = 10
             lean = 2
+            step = 9
         tone = tone.lerp(Color(1.17,0.75,0.76), 0.45)
     var base := foot
     if flying:
@@ -301,9 +315,10 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
             step = [6,7,8,9,9,0][mini(5,int(t*6))]
             base.y -= roundi(5.0*(1.0-t))
     # 落脚点与阴影对齐，飞行时仅抬升坐骑和骑手。
+    var body := base + Vector2(lean * facing.x + sway, (-15 if riding else -11) - lift)
+    var cloth_row := (59 if wind == 2 else 6 + wind * 3) + mode
     if not riding and mode != 2:
-        var cloak := base + Vector2(lean * facing.x, -9 - lift)
-        _part(canvas, cloak, hero, 6 + mode + wind * 3, flip, tone)
+        _part(canvas, body, hero, cloth_row, flip, tone)
     var mount_tone := tone
     if riding:
         var key: String = unit.get("mount","")
@@ -312,10 +327,9 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
     else:
         var gait := 1 if style == Style.HEAVY else (2 if style in [Style.MAGE,Style.LANCE,Style.BOW] else 0)
         _part(canvas, base, step + gait*13, 12 + mode, flip, tone)
-    var body := base + Vector2(lean * facing.x, (-14 if riding else -9) - lift)
-    if style == Style.HEAVY and pose == "walk" and mode != 1:
-        body.x += roundi(sin(TAU*t))
-    var wrist := body + Vector2((6 + reach) * sign_x, 1 + hand)
+    var wrist := body + Vector2((7 + reach) * sign_x, 1 + hand)
+    if mode == 1 and kind in [1,2,6] and blade in [0,2,9]:
+        wrist.x += 2 * sign_x
     var weapon: String = unit.get("weapon","")
     var metal: Color = MATERIAL.get(weapon.left(1),Color.WHITE)
     if mode != 1:
@@ -323,21 +337,22 @@ static func draw(canvas: CanvasItem, _art: RefCounted, unit: Dictionary, center:
     if mode == 2:
         _part(canvas, wrist, blade, 45 + kind, flip, tone*metal)
     elif riding:
-        _part(canvas, body, hero, 6 + mode + wind * 3, flip, tone)
+        _part(canvas, body, hero, cloth_row, flip, tone)
     if flying and mode == 1:
         _part(canvas, base, step + 26, 15 + 3 * beast + mode, flip, mount_tone)
     if riding:
         _part(canvas, body, 12 + mode, 55, flip, tone)
     _part(canvas, body, hero, 3 + mode, flip, tone)
     if mode == 2:
-        _part(canvas, body, hero, 8 + wind * 3, flip, tone)
+        _part(canvas, body, hero, cloth_row, flip, tone)
     var kit_tone: Color = JOB_TINT.get(role,Color.WHITE)
     _part(canvas, body, kit + 8*_trim(role), 54, flip, tone*kit_tone)
     var armor: String = unit.get("armor","")
     var shield: int = ARMOR.get(armor,SHIELDS.find(armor))
     if shield >= 0:
         _part(canvas, body, shield, 55, flip, tone)
-    _part(canvas, body + Vector2(facing.x * int(nod > 1), -8 + nod), hero, mode, flip, tone)
+    var head := body + Vector2(facing.x * (1 + int(nod > 1)), -9 + nod)
+    _part(canvas, head, hero, mode + (56 if injured else 0), flip, tone)
     if riding and mode == 0:
         _part(canvas, base, step + 13, 15 + 3 * beast, false, mount_tone)
     if reach > 0 and mode != 2:
