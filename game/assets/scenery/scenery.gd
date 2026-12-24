@@ -1,6 +1,7 @@
 extends RefCounted
 
 const DETAILS: Texture2D = preload("res://assets/scenery/details.png")
+const WEATHER: Texture2D = preload("res://assets/scenery/weather.png")
 const Maps = preload("res://core/contracts/campaign_maps.gd")
 const FIRES := [
     Vector2(16,48), Vector2(464,48), Vector2(43,145), Vector2(448,145),
@@ -15,6 +16,11 @@ const OFF := Vector2i(-9,-9)
 
 class Layout:
     var rows: Array
+    var chapter: int
+    var burning: bool
+    var banners := PackedVector2Array()
+    var leaves := PackedVector2Array()
+    var light := Color("#ffdc91")
     var palace: bool
     var fires: Array = []
     var snow: bool
@@ -58,19 +64,30 @@ static func _sample(points: PackedVector2Array, limit: int) -> PackedVector2Arra
     if points.size() <= limit:
         return points
     var sample := PackedVector2Array()
+    # Offset each stratum so regular river widths do not select a single lane.
     for i in limit:
-        sample.append(points[floori(float(i) * points.size() / limit)])
+        var offset := fmod(i*0.618,1.0)
+        sample.append(points[floori((i+offset) * points.size() / limit)])
     return sample
 
 
 static func _layout(view: Dictionary) -> Layout:
     var rows: Array = view.rows
     var snow := _snow(view)
-    var palace: bool = view.get("chapter", -1) == 0 and rows == Maps.PALACE
+    var chapter: int = view.get("chapter", -1)
+    var flags: Dictionary = view.get("flags", {})
+    var burning: bool = chapter == 13 and flags.get("archive_fire",0) > 0 and not flags.get("archive_safe",false)
+    var palace: bool = chapter == 0 and rows == Maps.PALACE
     for entry: Layout in _cache:
-        if entry.palace == palace and entry.snow == snow and entry.rows == rows:
+        if entry.chapter == chapter and entry.burning == burning and entry.snow == snow and entry.rows == rows:
             return entry
     var data := Layout.new()
+    data.chapter = chapter
+    data.burning = burning
+    if snow or chapter in [5,7,8,12,16,102,105,106,116]:
+        data.light = Color("#a4daff")
+    elif chapter in [14,111]:
+        data.light = Color("#c7ff94")
     data.rows = rows.duplicate()
     data.snow = snow
     data.palace = palace
@@ -78,7 +95,11 @@ static func _layout(view: Dictionary) -> Layout:
         data.fires = FIRES
     elif rows == Maps.VILLAGE:
         data.fires = VILLAGE_FIRES
+    elif burning and rows.size() > 7 and rows[7].length() > 10:
+        data.fires = [Vector2(336,252)]
     data.size = Vector2(rows[0].length(), rows.size()) * 32
+    # Houses, boulders and ramparts all use '#'. Only fortifications fly colors.
+    var fortified := chapter in [4,6,18,115] or (chapter == 9 and snow)
     for y in rows.size():
         var row: String = rows[y]
         for x in row.length():
@@ -87,19 +108,30 @@ static func _layout(view: Dictionary) -> Layout:
             var point := Vector2(cell * 32)
             match row[x]:
                 "r":
-                    if seed_id % 3 != 1:
-                        data.water.append(point + Vector2(6 + seed_id % 15, 6 + seed_id % 20))
+                    data.water.append(point)
                 "f":
                     data.trees.append(point + Vector2(8 + seed_id % 16, 6 + seed_id % 15))
                     if y > 0 and (palace or (rows[y-1][x] != "f" and seed_id % 3 == 0)):
                         var crown := 2 if palace else (4 if snow else 3 + 2 * (seed_id % 2))
                         data.edges[cell] = Rect2(crown * 32,32,32,32)
                 "#":
+                    if fortified and (y == 0 or rows[y-1][x] != "#") and (x == 0 or row[x-1] != "#"):
+                        data.banners.append(point)
                     if palace and y > 0 and rows[y-1][x] != "#":
                         var column := (y == 3 or (y == 7 and x in [6,8]) or (y == 11 and x in [5,9]))
                         data.edges[cell] = Rect2(0 if column else 32,32,32,32)
-    data.water = _sample(data.water,48)
-    data.trees = _sample(data.trees,32)
+    data.water = _sample(data.water,40)
+    data.banners = _sample(data.banners,5)
+    data.trees = _sample(data.trees,20)
+    if not snow and not palace and chapter not in [5,13,15,19]:
+        data.leaves = _sample(data.trees,9)
+    if data.edges.size() > 32:
+        var keys := data.edges.keys()
+        var visible: Dictionary[Vector2i, Rect2] = {}
+        for i in 32:
+            var key: Vector2i = keys[floori(i * keys.size() / 32.0)]
+            visible[key] = data.edges[key]
+        data.edges = visible
     if _cache.size() == 4:
         _cache.pop_front()
     _cache.append(data)
@@ -116,7 +148,7 @@ static func floor_fx(canvas: CanvasItem, view: Dictionary, elapsed: float) -> vo
         for i in layout.fires.size():
             var p: Vector2 = layout.fires[i]
             var phase := t * 10.0 + i * 3.7
-            var power := 0.64 + 0.15 * sin(phase) + 0.11 * sin(phase * 0.63)
+            var power := 0.67 + 0.08 * sin(phase) + 0.06 * sin(phase * 0.63)
             var glow_width := minf(35, minf(p.x,layout.size.x-p.x))
             canvas.draw_texture_rect_region(DETAILS, Rect2(p.x-glow_width,p.y-41,glow_width*2,70),
                     HALO, Color(1,1,1,power))
@@ -126,17 +158,23 @@ static func floor_fx(canvas: CanvasItem, view: Dictionary, elapsed: float) -> vo
             width = mini(width, int(2 * minf(p.x,layout.size.x-p.x)))
             canvas.draw_texture_rect_region(DETAILS,
                     Rect2(p.x-width*0.5,p.y-width,width,width), Rect2(int(phase)%8*32,0,32,32))
-    for i in layout.water.size():
-        var p := layout.water[i]
-        var wave := sin(t*2.6 + i*4.13)
-        p.x += roundf(wave*3)
-        canvas.draw_rect(Rect2(p,Vector2(7+roundf(wave*3),1)), Color(0.8,1,1,0.39+wave*0.31))
-        canvas.draw_rect(Rect2(p+Vector2(5,2),Vector2(3,1)), Color(0.9,1,1,0.32-wave*0.24))
-    for i in layout.trees.size():
-        var p := layout.trees[i]
-        var wind := sin(t*2.7 + i*5.53)
-        p.x += roundf(wind*2)
-        canvas.draw_rect(Rect2(p,Vector2(4,1)),Color(0.84,1,0.81,0.33+wind*0.22))
+    var wave := int(t*4.0)
+    for p: Vector2 in layout.water:
+        var frame := (wave + int(p.x/16 - p.y/32)) & 7
+        canvas.draw_texture_rect_region(WEATHER, Rect2(p,Vector2(32,32)),
+                Rect2(frame*32,32,32,32),Color(1,1,1,0.69))
+    for i in layout.banners.size():
+        var frame := (int(t*7.0) + i*3) & 7
+        canvas.draw_texture_rect_region(WEATHER, Rect2(layout.banners[i],Vector2(32,32)),
+                Rect2(frame*32,0,32,32),Color(1,1,1,0.86))
+    if not layout.palace and layout.size.x >= 96 and layout.size.y >= 96:
+        var shafts := mini(5,layout.trees.size())
+        for i in shafts:
+            var anchor := layout.trees[floori(float(i)*layout.trees.size()/shafts)]
+            var drift := Vector2(sin(t*0.7+i)*5,0)
+            var pos := (anchor+drift-Vector2(48,48)).clamp(Vector2.ZERO,layout.size-Vector2(96,96))
+            canvas.draw_texture_rect_region(WEATHER, Rect2(pos.round(),Vector2(96,96)),
+                    Rect2(128,64,64,64), Color(layout.light,0.31))
 
 
 static func _protection(view: Dictionary) -> Dictionary:
@@ -161,8 +199,8 @@ static func foreground(canvas: CanvasItem, view: Dictionary, elapsed: float) -> 
     var layout := _layout(view)
     var reduced: bool = view.get("reduced", false)
     var t := 0.0 if reduced else elapsed
+    var protect := _protection(view)
     if not layout.edges.is_empty():
-        var protect := _protection(view)
         var leaf_color := _leaf_color(view.get("chapter",-1))
         for cell: Vector2i in layout.edges:
             var src := layout.edges[cell]
@@ -180,20 +218,32 @@ static func foreground(canvas: CanvasItem, view: Dictionary, elapsed: float) -> 
             var p: Vector2 = layout.fires[i]
             var f := fmod(t * 0.56 + i * 0.398, 1.0)
             var smoke := Vector2(sin(t*3+i)*4 + f*9, -14-f*27)
-            smoke.x = clampf(smoke.x,16-p.x,layout.size.x-16-p.x)
-            canvas.draw_texture_rect_region(DETAILS, Rect2((p+smoke-Vector2(16,16)).round(),Vector2(32,32)),
-                    SMOKE, Color(1,1,1,sin(f*PI)*0.56))
-            for k in 2:
-                var u := fmod(t*(0.9+k*0.3)+i*0.73+k*0.45,1.0)
-                var spark := p + Vector2(sin(u*7+i)*5+u*7,-8-u*39)
-                canvas.draw_rect(Rect2(spark.round(),Vector2(1,2)),Color(1,0.74,0.27,1-u*u))
-    _wind(canvas, layout, t)
+            var center := (p+smoke).clamp(Vector2(16,16),layout.size-Vector2(16,16)).round()
+            var fade := minf(_fade(protect,p),_fade(protect,center))
+            canvas.draw_texture_rect_region(DETAILS, Rect2(center-Vector2(16,16),Vector2(32,32)),
+                    SMOKE, Color(1,1,1,sin(f*PI)*0.48*fade))
+            var u := fmod(t*0.9+i*0.73,1.0)
+            var spark := p + Vector2(sin(u*7+i)*5+u*7,-8-u*39)
+            canvas.draw_rect(Rect2(spark.round(),Vector2(1,2)),Color(1,0.74,0.27,(1-u*u)*fade))
+    _wind(canvas, layout, t, protect)
 
 
-static func _wind(canvas: CanvasItem, layout: Layout, t: float) -> void:
+static func _fade(protect: Dictionary, point: Vector2) -> float:
+    return protect.get(Vector2i(point/32.0),1.0)
+
+
+static func _wind(canvas: CanvasItem, layout: Layout, t: float, protect: Dictionary) -> void:
     if layout.size.x <= 0:
         return
-    var count := 76 if layout.snow else 16
+    for i in layout.leaves.size():
+        var phase := fmod(t*0.32 + i*0.618,1.0)
+        var leaf := (layout.leaves[i]+Vector2(phase*22+sin(phase*9+i)*6,phase*41)).round()
+        if leaf.x+8 > layout.size.x or leaf.y+8 > layout.size.y:
+            continue
+        var alpha := sin(phase*PI)*0.85*_fade(protect,leaf+Vector2(4,4))
+        canvas.draw_texture_rect_region(WEATHER, Rect2(leaf,Vector2(8,8)),
+                Rect2(((int(t*5)+i)&7)*8,64,8,8),Color(1,1,1,alpha))
+    var count := 48 if layout.snow else (5 if layout.leaves.size() > 0 else 10)
     for i in count:
         var near := i % 3 == 0
         var velocity := Vector2(-31,26) if layout.snow else Vector2(6,-8)
@@ -203,8 +253,12 @@ static func _wind(canvas: CanvasItem, layout: Layout, t: float) -> void:
         p.x += sin(i + t*1.5)*6
         p.y += sin(i*3 + t)*4
         p = p.posmodv(layout.size).floor()
-        var color := Color("#edf9ff") if layout.snow else Color("#ffe390")
-        color.a = (0.68 if layout.snow else 0.39) * (0.65+0.35*sin(t*2+i))
+        if p.x < 5 or p.y < 1 or p.x+3 > layout.size.x or p.y+7 > layout.size.y:
+            continue
+        var color := Color("#edf9ff") if layout.snow else layout.light
+        color.a = (0.68 if layout.snow else 0.39) * (0.75+0.25*sin(t*2+i))*_fade(protect,p)
         if layout.snow and near:
-            canvas.draw_line(p, p+Vector2(-4,2), Color(color, color.a*0.58), 1)
-        canvas.draw_rect(Rect2(p, Vector2.ONE * (2 if near else 1)), color)
+            canvas.draw_texture_rect_region(WEATHER,Rect2(p-Vector2(5,1),Vector2(8,8)),
+                    Rect2(64,64,8,8),color)
+        else:
+            canvas.draw_rect(Rect2(p, Vector2.ONE * (2 if near else 1)), color)
