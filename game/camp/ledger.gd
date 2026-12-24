@@ -38,6 +38,7 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
     camp.merge({"gold":1500, "ore":0, "ap":0, "order":[], "inventory":{}, "bonds":{},
         "rare":0, "stock":{}, "claims":{}, "activities":{}, "sessions":{}, "cycle":-1, "settled":-1, "spares":[], "journal":[]})
     Desk.supply(camp,index+1)
+    camp.get_or_add("collection",{})
     var order := []
     var ids := members.keys()
     ids.sort()
@@ -75,6 +76,7 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
             camp.journal.append("%s　军饷 +%d 金　普通矿 +3" % [title(index),pay])
     if index == 3:
         recruit(31)
+    record_collection()
 
 
 func title(index: int) -> String:
@@ -165,8 +167,42 @@ func level_up(u: Dictionary) -> void:
         Growth._grow(u, seed_value, {})
 
 
+# 旧档按现有实物补记。收藏只记录取得过的目录键，借用品与精锻等级不增加种数。
+func record_collection() -> void:
+    for key: String in camp.inventory:
+        if camp.inventory[key] > 0 and goods.has(key):
+            camp.collection[key] = true
+    var items: Array = camp.spares.duplicate()
+    for id: int in camp.order:
+        var u: Dictionary = members[id]
+        items.append(u)
+        items.append_array(u.bag)
+        items.append_array(u.get("career",{}).get("reserve",[]))
+        for slot: String in Gear.SLOTS:
+            if goods.has(u[slot]):
+                camp.collection[u[slot]] = true
+    for item: Dictionary in items:
+        if item.get("loan",false):
+            continue
+        for field: String in ["supply","item_key","rune"]:
+            var key: String = item.get(field,"")
+            if goods.has(key):
+                camp.collection[key] = true
+
+
+func locked(key: String) -> String:
+    if not goods.has(key):
+        return "未知物资"
+    if cleared < goods[key][2]:
+        return "完成第 %d 章后开放" % goods[key][2]
+    var required := Catalog.requirement(key)
+    if required > camp.collection.size():
+        return "需收集 %d 种（已有 %d）" % [required,camp.collection.size()]
+    return ""
+
+
 func available(key: String) -> int:
-    if not goods.has(key) or cleared < goods[key][2]:
+    if locked(key) != "":
         return 0
     var limit := Catalog.limit(key,cleared)
     return -1 if limit < 0 else maxi(0,limit-camp.stock.get(key,0))
@@ -188,7 +224,9 @@ func trade(key: String, buy: bool) -> bool:
         if available(key) > 0:
             camp.stock[key] = camp.stock.get(key,0)+1
         camp.inventory[key] = count+1
+        camp.collection[key] = true
     elif count > 0:
+        camp.collection[key] = true
         camp.inventory[key] = count-1
         camp.gold += floori(goods[key][1]*0.4)
     else:
@@ -294,14 +332,14 @@ func unpack(id: int, index: int) -> bool:
 
 
 func study(id: int, key: String) -> bool:
-    if id not in camp.order or key not in ["book","manual"] or camp.inventory.get(key,0) < 1:
+    if id not in camp.order or key not in Catalog.BOOKS or camp.inventory.get(key,0) < 1:
         return false
     var u: Dictionary = members[id]
-    var school := Gear.Weapons.school(u.role,u.kind)
-    if school not in Gear.Weapons.allowed(u.role) or not u.proficiency.has(school) or Gear.points(u,u.kind) >= 600:
+    var school := key.trim_suffix("_text") if key.ends_with("_text") else Gear.Weapons.school(u.role,u.kind)
+    if school not in Gear.Weapons.allowed(u.role) or not u.proficiency.has(school) or u.proficiency[school] >= 600:
         return false
     camp.inventory[key] -= 1
-    Gear.Careers.train(u,u.kind,10 if key=="book" else 40)
+    Gear.Careers.train(u,school,20 if key.ends_with("_text") else (10 if key=="book" else 40))
     Gear.qualify(u)
     return true
 
@@ -368,11 +406,7 @@ func smith(id: int, forge: bool) -> bool:
 func branches(u: Dictionary) -> Array:
     if cleared < 8 or u.forge < 3 or u.item_key not in Catalog.KINDS or u.rune != "":
         return []
-    var options := ["steel_"+str(u.item_key)]
-    var extra := {"sword":"rapier","lance":"javelin","axe":"handaxe","bow":"longbow"}
-    if extra.has(u.kind):
-        options.append(extra[u.kind])
-    return options
+    return Catalog.REFORGE[u.item_key].duplicate()
 
 
 func branch(id: int, key: String) -> bool:
@@ -389,6 +423,7 @@ func branch(id: int, key: String) -> bool:
     w.mt += 1
     w.durability = floori(float(u.durability)*w.max_durability/u.max_durability)
     Gear.wield(u,w)
+    camp.collection[key] = true
     camp.gold -= 600
     camp.ore -= 3
     return true
@@ -405,17 +440,19 @@ func rune(id: int, key: String) -> bool:
             return false
         camp.gold -= 150
         camp.inventory[u.rune] = camp.inventory.get(u.rune,0)+1
-        if u.rune == "accuracy":
-            u.hit -= 5
+        if u.rune != "light":
+            for stat: String in Catalog.RUNES[u.rune]:
+                u[stat] -= Catalog.RUNES[u.rune][stat]
         else:
             u.wt += u.light_delta
             u.light_delta = 0
     else:
-        if key not in ["accuracy","light"] or u.rune != "" or camp.inventory.get(key,0) <= 0:
+        if key not in Catalog.RUNES or u.rune != "" or camp.inventory.get(key,0) <= 0:
             return false
         camp.inventory[key] -= 1
-        if key == "accuracy":
-            u.hit += 5
+        if key != "light":
+            for stat: String in Catalog.RUNES[key]:
+                u[stat] += Catalog.RUNES[key][stat]
         else:
             u.light_delta = clampi(u.wt-u.gear_bonus.get("wt",0)-1,0,2)
             u.wt -= u.light_delta

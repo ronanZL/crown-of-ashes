@@ -7,7 +7,7 @@ const Data = Careers.Data
 const WEAPON := ["weapon","kind","mt","hit","wt","crit","min_range","max_range","magic",
     "durability","max_durability","forge","price","item_key","rune","light_delta","bound","required"]
 const SLOTS := ["armor","accessory","mount"]
-const SUPPLIES := ["potion","kit","key","torch"]
+const SUPPLIES := ["potion","kit","key","torch","salve","tonic","elixir","whetstone","oil","resin"]
 
 
 static func prepare(u: Dictionary) -> void:
@@ -44,17 +44,17 @@ static func qualify(u: Dictionary) -> void:
 
 static func _mount_allowed(role: String, key: String) -> bool:
     if role in Data.PEGASUS:
-        return key in ["pegasus","sky"]
+        return key in Catalog.FAMILIES["飞马"]
     if role in Data.GRIFFIN:
-        return key in ["griffin","talon"]
+        return key in Catalog.FAMILIES["狮鹫"]
     if role in Data.WYVERN:
-        return key in ["wyvern","drake"]
+        return key in Catalog.FAMILIES["飞龙"]
     if key in Catalog.AIR:
         return false
     if role in ["战狼统帅","战狼骑兵"]:
-        return key in ["wolf","snowwolf"]
+        return key in Catalog.FAMILIES["战狼"]
     if role == "灵术师":
-        return key in ["deer","stag"]
+        return key in Catalog.FAMILIES["巨鹿"]
     for tag: String in Catalog.MOUNTS[key][4]:
         if role.contains(tag):
             return true
@@ -69,7 +69,7 @@ static func points(u: Dictionary, kind: String) -> int:
 static func build(key: String, item: Array) -> Dictionary:
     return {"item_key":key,"weapon":item[0],"price":item[1],"kind":item[3],"required":item[4],
         "durability":item[5],"max_durability":item[5],"mt":item[6],"hit":item[7],"wt":item[8],
-        "crit":item[9],"min_range":item[10],"max_range":item[11],"magic":item[3]=="magic",
+        "crit":item[9],"min_range":item[10],"max_range":item[11],"magic":item[3]=="magic" or key in Catalog.ARCANE,
         "forge":0,"bound":0,"rune":"","light_delta":0}
 
 
@@ -96,6 +96,9 @@ static func reason(u: Dictionary, w: Dictionary) -> String:
         return "个人绑定"
     if w.kind not in u.get("allowed_kinds",[u.kind]):
         return "职业不符"
+    var school: String = Catalog.SCHOOLS.get(w.get("item_key",""),"")
+    if school != "" and school != Weapons.school(u.role,"magic"):
+        return "需要%s系法器资格" % Catalog.SCHOOL_NAMES[school]
     if points(u,w.kind) < w.required or u.get("rank_caps",{}).get(w.kind,600) < w.required:
         return "需 %s 级熟练" % Catalog.RANK[w.required]
     return ""
@@ -120,19 +123,18 @@ static func use(u: Dictionary, index: int) -> bool:
     if index < 0 or index >= u.bag.size() or u.hp <= 0:
         return false
     var item: Dictionary = u.bag[index]
-    match item.get("supply",""):
-        "potion":
-            if u.hp >= u.max_hp:
-                return false
-            u.hp = mini(u.max_hp,u.hp+10)
-        "kit":
-            if u.durability >= u.max_durability:
-                return false
-            u.durability = mini(u.max_durability,u.durability+10)
-        "key","torch":
-            # 地图先验证门锁或照明目标，再提交消耗。
-            pass
-        _: return false
+    var key: String = item.get("supply","")
+    if Catalog.REMEDIES.has(key):
+        var pair: Array = Catalog.REMEDIES[key]
+        var hp := mini(u.max_hp,u.hp+pair[0])
+        var uses := mini(u.max_durability,u.durability+pair[1])
+        if hp == u.hp and uses == u.durability:
+            return false
+        u.hp = hp
+        u.durability = uses
+    elif key not in ["key","torch"]:
+        return false
+    # 门锁、照明仍由战场验证目标后提交消耗。
     u.bag.remove_at(index)
     return true
 
@@ -161,11 +163,12 @@ static func can_wear(u: Dictionary, key: String) -> bool:
         return true
     if u.has("allowed_armor"):
         return key in u.allowed_armor
-    if key == "tower":
+    if key in Catalog.HEAVY:
         return u.get("armored",false) or str(u.role).contains("重") or str(u.role).contains("装甲")
-    if u.kind in ["magic","staff"] or u.flying:
-        return key in ["mail","robe","leather"]
-    return key != "robe"
+    var caster: bool = "magic" in u.get("allowed_kinds",[u.kind]) or "staff" in u.get("allowed_kinds",[u.kind])
+    if key in Catalog.ROBES:
+        return caster or u.flying
+    return (not caster and not u.flying) or Catalog.WEAR[key][4].get("wt",0) <= 2
 
 
 static func strip(u: Dictionary) -> void:
@@ -195,6 +198,7 @@ static func apply(u: Dictionary) -> void:
         for stat: String in mods:
             bonus[stat] = bonus.get(stat,0) + mods[stat]
     for stat: String in bonus:
+        bonus[stat] = maxi(bonus[stat],-int(u.get(stat,0)))
         u[stat] = u.get(stat,0) + bonus[stat]
 
 
@@ -243,7 +247,10 @@ static func return_mount(u: Dictionary, camp: Dictionary) -> bool:
 
 
 static func loan(army: Array, camp: Dictionary) -> void:
-    var need: bool = camp.inventory.get("potion",0) == 0
+    var need := true
+    for key: String in Catalog.REMEDIES:
+        if Catalog.REMEDIES[key][0] > 0 and camp.inventory.get(key,0) > 0:
+            need = false
     for u: Dictionary in army:
         if u.team != 0 or u.hp <= 0:
             continue
@@ -262,7 +269,7 @@ static func loan(army: Array, camp: Dictionary) -> void:
         if u.get("aid_issued",false):
             need = false
         for item: Dictionary in u.bag:
-            if item.get("supply","") == "potion":
+            if Catalog.REMEDIES.get(item.get("supply",""),[0])[0] > 0:
                 need = false
     if not need:
         return

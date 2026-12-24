@@ -20,6 +20,7 @@ const NAMES := {"home":"行军营地", "world":"大陆行路图", "party":"部�
     "wear":"防具与饰品","mount":"坐骑调配","stable":"军团马厩","arms":"武器商","armors":"防具商",
     "supplies":"行商","weapons":"更换武器","reserve":"携带备用武器"}
 const VISIBLE_ROWS := 9
+var collection := preload("res://camp/collection.gd").new()
 var last_playable := 4
 var ledger := Ledger.new()
 var page := "home"
@@ -45,6 +46,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+    add_child(collection)
+    collection.closed.connect(refresh)
     get_window().focus_exited.connect(release)
     Input.joy_connection_changed.connect(func(_id: int, _connected: bool) -> void: release())
     visibility_changed.connect(release)
@@ -56,6 +59,7 @@ func open(cleared: int, members: Dictionary, camp: Dictionary, flags: Dictionary
     ledger.start(cleared,members,camp,flags,make)
     if redraw_map and is_node_ready():
         atlas = Atlas.new().build(cleared)
+    collection.hide()
     history.clear()
     selected = 0
     page = "home"
@@ -117,7 +121,7 @@ func shop_rows() -> void:
             row("购入基础药　%d 金　持有 %d" % [ledger.price(key),count],"buy",Catalog.summary(key,g),key)
         if page == "goods" and count > 0:
             row("售出%s　%d 金　持有 %d" % [g[0],floori(g[1]*0.4),count],"sell",Catalog.summary(key,g),key)
-        if page == "goods":
+        if page == "goods" or Catalog.requirement(key) > 0:
             continue
         var category := "supplies"
         if key == "potion":
@@ -134,6 +138,8 @@ func shop_rows() -> void:
             row("%s　%d 金　%s　持有 %d" % [g[0],ledger.price(key),stock,count],
                 "buy" if left != 0 else "",Catalog.summary(key,g),key)
     if page == "shop":
+        row("收藏图鉴","collection","分类查阅、比较装备与购买。")
+        row("远行商队","caravan","查看限定货源与解锁条件。")
         row("武器商","arms","按职业与熟练度选购。")
         row("防具与饰品","armors","防具和饰品各占一格。")
         row("行商","supplies","钥匙、火把、修理包及训练书。")
@@ -177,6 +183,7 @@ func refresh() -> void:
             row("军团纪事", "journal", "查阅各章经历、招募与活动记录。")
             row("保存进度", "save", "打开战役存档。")
             row("返回主菜单", "menu", "离开前请先保存进度。")
+            row("收藏图鉴","collection","浏览全部物品及来源，切换成员预览换装。")
         "world":
             row("灰旗要塞　·　据点", "back", "返回据点，整备军团与武器。")
             row("林间训练场", "train", "两人武器熟练各 +5，支援 +5。低于参考等级者最多获 30 经验。")
@@ -236,7 +243,8 @@ func refresh() -> void:
             row("防具与饰品","wear","防具与饰品各一格，卸下后归还军团仓库。")
             if stage >= 10:
                 row("坐骑调配","mount","一只坐骑只能分配给一人。战败回库。")
-            for key: String in ["book","manual"]:
+            row("收藏图鉴","collection","查看本人的装备资格与换装预览。")
+            for key: String in Catalog.BOOKS:
                 if c.inventory.get(key,0) > 0:
                     row("研读%s　×%d" % [ledger.goods[key][0],c.inventory[key]],"study",Catalog.summary(key,[]),key)
         "weapons","reserve":
@@ -272,6 +280,8 @@ func refresh() -> void:
                 var item: Dictionary = u.bag[i]
                 if item.has("weapon"):
                     row("换用"+str(item.weapon),"switch",weapon_text(item),i)
+                if item.get("supply","") in Catalog.REMEDIES and not item.get("loan",false):
+                    row("使用"+str(ledger.goods[item.supply][0]),"use_supply",Catalog.summary(item.supply,[]),i)
                 if not item.get("loan",false):
                     var name_text: String = item.weapon if item.has("weapon") else ledger.goods[item.supply][0]
                     row("入库　"+name_text,"unpack","将此物品放回仓库。",i)
@@ -295,12 +305,13 @@ func refresh() -> void:
                 var target := Gear.build(key,ledger.goods[key])
                 var why := Gear.reason(u,target)
                 row("改锻%s +1　600 金　3 矿" % target.weapon,"branch" if why=="" else "",
-                    "威力 %d　命中 %d　重量 %d　保留耐久比例" % [target.mt+1,target.hit,target.wt] if why=="" else why,key)
+                    "%s　威力 %d　命中 %d　暴击 %d　重量 %d　射程 %d–%d　保留耐久比例" % [
+                        "魔法" if target.magic else "物理",target.mt+1,target.hit,target.crit,target.wt,target.min_range,target.max_range] if why=="" else why,key)
             if stage >= 10:
                 if u.rune != "":
                     row("拆下%s　150 金" % ledger.goods[u.rune][0],"rune","符文将回到物资车。","")
                 else:
-                    for key: String in ["accuracy","light"]:
+                    for key: String in Catalog.RUNES:
                         if c.inventory.get(key,0) > 0:
                             row("镶嵌"+str(ledger.goods[key][0]),"rune",Catalog.summary(key,[]),key)
         "goods","shop","arms","armors","supplies","stable":
@@ -361,6 +372,12 @@ func choose() -> void:
         "back":
             back()
             return
+        "collection","caravan":
+            release()
+            collection.open(ledger,unit_id,r.key=="caravan")
+            return
+        "use_supply":
+            note = "已使用补给。" if Gear.use(ledger.members[unit_id],r.arg) else "当前无需补给。"
         "save","skills","careers","bonds","missions","visitors","personal","go","quit":
             if r.key == "go" and ledger.cleared >= last_playable:
                 return
@@ -440,7 +457,7 @@ func marker(i: int) -> Rect2:
 
 
 func _input(event: InputEvent) -> void:
-    if not is_visible_in_tree() or rows.is_empty():
+    if collection.visible or not is_visible_in_tree() or rows.is_empty():
         return
     if event is InputEventMouse:
         release()
