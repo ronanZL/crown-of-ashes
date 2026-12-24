@@ -19,7 +19,7 @@ RefCounted 静态函数。preview(a: Dictionary, d: Dictionary, rows: Array) -> 
 ### battle-map · game/battle/map/board.gd
 
 Node2D，默认局部尺寸 480×384。信号 cell_pressed(cell: Vector2i)，cell_hovered(cell: Vector2i)，hover 离开时 (-1,-1)。仅处理地图内鼠标左键，右键和 Esc 归主控。方法 refresh(view: Dictionary) -> void，set_art(art: RefCounted) -> void，play_move(id: int, path: Array, seconds: float) -> void，play_strike(event: Dictionary, seconds: float) -> void。两种 play 启动非阻塞动画，主控在移动前已改 pos，在打击前已扣血，path 含首尾格。seconds=0 瞬时完成。主控按此总时长等待后续。play_strike 负责展示伤害或闪避、冲击及暴击。
-同一脚本静态函数 reachable(unit: Dictionary, units: Array, rows: Array) -> Array 返回含原地的合法停留格；path_to(unit: Dictionary, dest: Vector2i, units: Array, rows: Array) -> Array 最低消耗路径，忽略 mov 上限，供 AI 远距寻路，不可达返回 []。允许穿友军不停留。不可穿敌军。 
+同一脚本静态函数 reachable(unit: Dictionary, units: Array, rows: Array) -> Array 返回含原地的合法停留格；path_to(unit: Dictionary, dest: Vector2i, units: Array, rows: Array) -> Array 最低消耗路径，忽略 mov 上限，供 AI 远距寻路，不可达返回 []。允许穿友军不停留。不可穿敌军。
 
 ### game-art · game/assets/pixel_art.gd
 
