@@ -40,6 +40,10 @@ func record(snapshot: Dictionary) -> void:
         _history.pop_front()
 
 
+func can_rewind(steps: int) -> bool:
+    return steps > 0 and steps <= remaining and steps <= _history.size()
+
+
 func can_undo() -> bool:
     return remaining > 0 and not _history.is_empty()
 

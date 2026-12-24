@@ -290,6 +290,8 @@ func refresh(data: Dictionary) -> void:
                 button("undo","回溯上次行动",449,505,182,44)
         elif mode == "defeat" and story and view.can_undo:
             button("undo","回溯上次行动",519,505,242,44)
+        if mode=="defeat" and not view.get("recent",[]).is_empty():
+            button("journal","查看战场记录",519,588,242,46)
     else:
         floating.prepare(self)
         if floating.tray:

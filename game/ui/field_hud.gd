@@ -161,6 +161,8 @@ func prepare(h) -> void:
             list.append({"id":"speed","text":"动画  "+("快速" if v.fast else "普通")})
             if story:
                 list.append({"id":"handbook","text":"战场手册"})
+                if not v.get("recent",[]).is_empty():
+                    list.append({"id":"journal","text":"战场记录"})
             list.append({"id":"menu","text":"回主菜单"})
             list.append({"id":"panel","text":"返回战场"})
             command_menu(h,list,Vector2(1260,360))

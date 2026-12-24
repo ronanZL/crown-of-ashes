@@ -271,6 +271,9 @@ func navigate(op: String) -> void:
             hud.choose("panel")
             panel = false
             return
+    if op=="inspect" and game.mode=="preview" and game.confirmation=="":
+        game.action("inspect")
+        return
     if op in ["prev","next"] and game.mode=="skills":
         hud.choose("earlier" if op=="prev" else "later")
         return

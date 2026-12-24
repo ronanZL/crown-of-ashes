@@ -45,6 +45,8 @@ var plan := Plan.new()
 var tactical := false
 var auto_next := false
 var previous_preview := {}
+var forecast_detail := false
+var journal := preload("res://intel/journal.gd").new()
 var pins: Array = []
 var overlay := {}
 var intel_dirty := true
@@ -182,6 +184,7 @@ func refresh() -> void:
         return
     horizon.visible = mode!="menu"
     var view := {
+        "recent":journal.rows.slice(maxi(0,journal.rows.size()-6)), "forecast_detail":forecast_detail,
         "picking":plan.picking, "waypoint":plan.anchor, "art_id":art_id, "previous_preview":previous_preview,
         "auto_next":auto_next, "tactical":tactical, "commands":order_list, "overview":overview, "compare":can_compare, "can_assist":can_assist,
         "levels":sound.levels, "show_bars":show_bars, "teaching":teaching,
@@ -259,6 +262,7 @@ func respond(cell: Vector2i, kind: String) -> void:
 
 
 func clear_selection() -> void:
+    forecast_detail = false
     plan = Plan.new()
     previous_preview = {}
     order_list = []
@@ -303,6 +307,7 @@ func leave_campaign() -> void:
 
 
 func position_board() -> void:
+    journal.reset()
     duel.encounter.seen.clear()
     campaign.celebrations.clear()
     pins = []
@@ -412,6 +417,8 @@ func dialogue(opening: bool) -> void:
 
 func snapshot() -> Dictionary:
     var saved := campaign.snapshot(army, turn, rng.state)
+    if not campaign.at_camp and journal.sequence>0:
+        saved.journal = journal.save()
     # 预移动尚未提交，回溯到选人之前的格子。
     if origin != NONE and not selected.is_empty():
         for unit: Dictionary in saved.army:
@@ -426,6 +433,7 @@ func restore(saved: Dictionary, note: String) -> void:
     if campaign.chapter>=2 and not campaign.at_camp:
         update_terrain()
     position_board()
+    journal.reset(saved.get("journal",{}))
     army = saved.army.duplicate(true)
     # 补齐旧版缺失的武器、成长字段，保留入场时的冻结均级。
     Run.Growth.prepare(army)
@@ -1052,6 +1060,11 @@ func action(key: String) -> void:
     elif key == "campaign" and mode == "menu":
         begin_chapter(0)
         return
+    elif key=="journal" and mode in ["idle","defeat"]:
+        await journal.review(self)
+        return
+    elif key=="inspect" and mode=="preview":
+        forecast_detail = not forecast_detail
     elif key=="handbook" and mode in ["idle","selected","moved"]:
         await Handbook.open(self)
         return
@@ -1174,6 +1187,7 @@ func action(key: String) -> void:
                 return
         match mode:
             "preview":
+                forecast_detail = false
                 target = {}
                 preview = {}
                 mode = previous
@@ -1197,6 +1211,7 @@ func action(key: String) -> void:
         if mode == "moved":
             selected.pos = origin
         record_action()
+        journal.entry(self,NONE,"结束我方阶段")
         await enemy_phase()
         return
     elif key == "wait" and mode in ["selected", "moved"]:
@@ -1228,6 +1243,7 @@ func record_action() -> void:
     if campaign.chapter >= 0:
         campaign.report = ""
         campaign.book.record(snapshot())
+        journal.sequence += 1
 
 
 func showcase(kind: String) -> void:
@@ -1364,6 +1380,7 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         var victim: Dictionary = actors[event.target]
         var safe: bool = victim.hp*4 > victim.max_hp
         victim.hp = maxi(0, victim.hp - event.damage)
+        journal.strike(self,source,victim,event)
         if not instant and safe and victim.team==0 and victim.hp>0 and victim.hp*4<=victim.max_hp:
             sound.cue("warning")
         var result := "闪避"
@@ -1432,6 +1449,7 @@ func field_kit(key: String) -> void:
             break
         record_action()
         campaign.report = Kit.apply(selected,item,campaign.flags)
+        journal.entry(self,selected.pos,campaign.report)
         if item.has("target") and campaign.contemporary():
             Run.Bonds.award(campaign.company.camp,selected.id,item.target.id,"heal",str(turn),item.heal)
             campaign.report += campaign.grant_objective(selected,clampi(item.heal,10,20))
@@ -1483,6 +1501,7 @@ func ended(phase: String = "action") -> bool:
             Run.Bonds.bind(campaign.company.camp,army)
         if not outcome.message.is_empty():
             campaign.report = outcome.message
+            journal.entry(self,selected.get("pos",NONE),outcome.message)
         if campaign.contemporary() and site!="" and outcome.result!="defeat" and (outcome.result=="victory" or campaign.markers().get(selected.pos,"")!=site):
             var claimed: Dictionary = campaign.flags.get_or_add("site_rewards",{})
             if not claimed.has(selected.pos):
@@ -1539,6 +1558,8 @@ func finish_unit(waited := false) -> void:
     await present_growth()
     if campaign.contemporary():
         Run.Quests.Battle.end_action(selected,waited,moved)
+    if waited or journal.rows.is_empty() or journal.rows.back().n!=journal.sequence:
+        journal.entry(self,selected.pos,selected.name+("　待机" if waited else "　完成行动"))
     selected.acted = true
     if campaign.chapter >= 2:
         selected.battle.moved = moved
@@ -1599,6 +1620,7 @@ func enemy_phase() -> void:
             var restored := AI.apply_heal(u,decision,army,rows,field)
             if restored>0:
                 message = "%s 为%s恢复 %d 点生命" % [u.name,decision.heal.name,restored]
+                journal.entry(self,decision.heal.pos,message)
                 refresh()
                 await delay(0.3)
         elif not decision.victim.is_empty():
