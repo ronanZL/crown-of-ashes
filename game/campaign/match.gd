@@ -27,6 +27,7 @@ var threat := false
 var instant := false
 var message := ""
 var previous := ""
+var confirmation := ""
 
 
 func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> void:
@@ -42,7 +43,7 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     board.connect("cell_hovered", hover)
     hud = interface.new()
     add_child(hud)
-    hud.connect("action", action)
+    hud.connect("action", request)
     refresh()
 
 
@@ -56,6 +57,7 @@ func at(cell: Vector2i) -> Dictionary:
 func refresh() -> void:
     var view := {
         "mode": mode, "units": army, "rows": Trial.ROWS, "team": team, "turn": turn,
+        "confirmation": confirmation,
         "selected": selected, "target": target, "preview": preview, "moves": moves,
         "hover": at(hover_cell), "hover_cell": hover_cell, "attacks": attacks,
         "danger": danger if threat and team == 0 and mode != "busy" else [],
@@ -85,7 +87,7 @@ func start() -> void:
     team = 0
     for u: Dictionary in army:
         u.acted = false
-    ready_for_input("选择蓝方角色，点击蓝格移动。")
+    ready_for_input("试试让艾琳娜沿上方道路接近斧兵。")
 
 
 func ready_for_input(hint: String) -> void:
@@ -97,7 +99,7 @@ func ready_for_input(hint: String) -> void:
 
 
 func hover(cell: Vector2i) -> void:
-    if mode not in ["idle", "selected", "moved"] or cell == hover_cell:
+    if not confirmation.is_empty() or mode not in ["idle", "selected", "moved"] or cell == hover_cell:
         return
     hover_cell = cell
     path = []
@@ -113,12 +115,12 @@ func select(u: Dictionary) -> void:
     origin = u.pos
     moves = board_script.reachable(u, army, Trial.ROWS)
     attacks = AI.range_cells(u, Trial.ROWS)
-    message = "点蓝格移动，或点射程内敌军。"
+    message = "%s  ·  右键或 Esc 取消选择" % u.name
     refresh()
 
 
 func press(cell: Vector2i) -> void:
-    if team != 0 or mode not in ["idle", "selected", "moved"]:
+    if not confirmation.is_empty() or team != 0 or mode not in ["idle", "selected", "moved"]:
         return
     var unit := at(cell)
     if not unit.is_empty() and unit.team == 0 and not unit.acted and mode != "moved":
@@ -131,7 +133,7 @@ func press(cell: Vector2i) -> void:
             mode = "preview"
             target = unit
             path = []
-            message = "确认攻击，或取消返回。"
+            message = "右键或 Esc 返回上一步。"
             refresh()
         return
     if mode == "selected" and cell in moves and unit.is_empty():
@@ -144,13 +146,29 @@ func press(cell: Vector2i) -> void:
         mode = "moved"
         hover_cell = NONE
         attacks = AI.range_cells(selected, Trial.ROWS)
-        message = "点敌人攻击，待机，或取消移动。"
+        message = "右键或 Esc 可撤销移动。"
     elif not unit.is_empty() and unit.team == 1:
         hover_cell = cell
         message = "选择蓝方角色后接近敌军。" if selected.is_empty() else "敌军不在武器射程内。"
     elif mode == "idle":
         message = "本回合已行动。" if not unit.is_empty() else "请选择尚未行动的蓝方角色。"
     refresh()
+
+
+func request(key: String) -> void:
+    if not confirmation.is_empty():
+        var pending := confirmation
+        confirmation = ""
+        if key == "confirm":
+            action(pending)
+        else:
+            refresh()
+        return
+    if key in ["end_turn", "menu"] and mode in ["idle", "selected", "moved", "preview"]:
+        confirmation = key
+        refresh()
+    else:
+        action(key)
 
 
 func action(key: String) -> void:
@@ -207,7 +225,10 @@ func action(key: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
     if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
-        if mode in ["selected", "moved", "preview"]:
+        if not confirmation.is_empty():
+            request("dismiss")
+            get_viewport().set_input_as_handled()
+        elif mode in ["selected", "moved", "preview"]:
             action("cancel")
             get_viewport().set_input_as_handled()
 

@@ -37,6 +37,7 @@ var _phase := 0.0
 var _walker := -1
 var _path: Array = []
 var _strike: Dictionary = {}
+var _idle_phase := 0.0
 
 
 static func _inside(cell: Vector2i, rows: Array) -> bool:
@@ -123,6 +124,14 @@ func _ready() -> void:
     _font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei"])
     _font.font_weight = 700
     set_process(_duration > 0.0)
+    var beat := Timer.new()
+    add_child(beat)
+    beat.timeout.connect(func() -> void:
+        if is_visible_in_tree() and not is_processing():
+            _idle_phase = 0.5 - _idle_phase
+            queue_redraw()
+    )
+    beat.start(0.55)
 
 
 func _exit_tree() -> void:
@@ -252,7 +261,7 @@ func _draw() -> void:
             elif unit.id == _strike.get("source", -1):
                 source = unit
             else:
-                _unit(unit, _center(unit.pos), "idle", 0.0)
+                _unit(unit, _center(unit.pos), "idle", _idle_phase)
     if not walking.is_empty():
         var step := _phase * (_path.size() - 1)
         var i := mini(floori(step), _path.size() - 2)
@@ -270,6 +279,8 @@ func _highlights(canvas: Node2D) -> void:
     for cell: Vector2i in _view.moves:
         canvas.draw_rect(Rect2(Vector2(cell) * TILE + Vector2.ONE, Vector2(30, 30)), Color("#239bff80"))
     for cell: Vector2i in _view.attacks:
+        if cell in _view.moves:
+            continue
         var box := Rect2(Vector2(cell) * TILE + Vector2(2, 2), Vector2(28, 28))
         canvas.draw_rect(box, Color("#ff452c40"))
         canvas.draw_rect(box, RED, false, 1.5)

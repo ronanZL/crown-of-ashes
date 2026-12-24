@@ -1,10 +1,19 @@
 extends Node2D
 
 const TITLE := "灰烬王冠"
-var font := SystemFont.new()
+const Board = preload("res://battle/map/board.gd")
+const Combat = preload("res://core/combat/combat.gd")
+const Hud = preload("res://ui/hud.gd")
+const Match = preload("res://campaign/match.gd")
+const Art = preload("res://assets/pixel_art.gd")
+
+var session := Match.new()
 
 
 func _ready() -> void:
+    add_child(session)
+    session.setup(Board, Combat, Hud, Art.new())
+    var font := SystemFont.new()
     font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "Noto Sans CJK SC"])
     if "--smoke" not in OS.get_cmdline_user_args():
         return
@@ -21,30 +30,26 @@ func _ready() -> void:
             push_error("Chinese font unavailable")
             get_tree().quit(1)
             return
+    session.action("start")
+    session.instant = true
+    session.press(Vector2i(3, 3))
+    session.press(Vector2i(5, 3))
+    session.press(Vector2i(6, 3))
+    if session.mode != "preview" or session.preview.attacker.damage != 9:
+        push_error("Trial opening failed")
+        get_tree().quit(1)
+        return
     if DisplayServer.get_name() != "headless":
         await RenderingServer.frame_post_draw
         var frame := get_viewport().get_texture().get_image()
         if frame == null or frame.save_png("user://smoke.png") != OK:
             get_tree().quit(1)
             return
+    session.action("attack")
+    session.action("end_turn")
+    if session.turn != 2 or session.mode != "idle":
+        push_error("Round trip failed")
+        get_tree().quit(1)
+        return
     print("COA_SMOKE_OK ", DisplayServer.get_name(), " ", RenderingServer.get_video_adapter_name())
     get_tree().quit()
-
-
-func _draw() -> void:
-    var gold := Color("edbd76")
-    var design := ["#   #   #", "## ### ##", "#########", " ####### ", "         ", " ####### "]
-    for row in design.size():
-        for col in design[row].length():
-            if design[row][col] == "#":
-                draw_rect(Rect2(604 + col * 8, 192 + row * 8, 8, 8), gold)
-    draw_string(font, Vector2(0, 336), TITLE, HORIZONTAL_ALIGNMENT_CENTER, 1280, 62, Color("fff1d7"))
-    draw_string(font, Vector2(0, 389), "C R O W N    O F    A S H E S", HORIZONTAL_ALIGNMENT_CENTER, 1280, 19, gold)
-    draw_line(Vector2(548, 438), Vector2(732, 438), Color("715b47"), 2)
-    draw_string(font, Vector2(0, 493), "开发环境验证  ·  Windows x64", HORIZONTAL_ALIGNMENT_CENTER, 1280, 20, Color("aabbd3"))
-    draw_string(font, Vector2(0, 650), "Esc  退出", HORIZONTAL_ALIGNMENT_CENTER, 1280, 17, Color("aabbd3"))
-
-
-func _unhandled_input(event: InputEvent) -> void:
-    if event.is_action_pressed("ui_cancel"):
-        get_tree().quit()

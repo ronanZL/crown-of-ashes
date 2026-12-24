@@ -34,6 +34,8 @@ def main():
         return
     cmd = [ENGINE, "--path", GAME]
     if action in ("run", "editor"):
+        if action == "run" and not (GAME / ".godot/imported").exists():
+            run("first-import", cmd + ["--headless", "--import"])
         subprocess.Popen(cmd + (["--editor"] if action == "editor" else []), cwd=ROOT)
         return
     BUILD.parent.mkdir(parents=True, exist_ok=True)
@@ -52,8 +54,12 @@ def main():
         for label, suite, marker in [
             ("combat", "combat/test_combat.gd", "0 failures"),
             ("match", "integration/test_match.gd", "MATCH_OK"),
+            ("map", "map/test_board.gd", " failures=0"),
+            ("hud", "ui/check.gd", "HUD failures: 0"),
+            ("art", "art/preview.gd", "Loaded "),
+            ("trial", "integration/play_trial.gd", "TRIAL_OK"),
         ]:
-            run(label, cmd + ["--headless", "--script", f"../tests/{suite}", "--quit-after", "60"], marker)
+            run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "600"], marker)
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]
     run("headless", cmd + ["--headless", *smoke], "COA_SMOKE_OK")
     old_time = BUILD.stat().st_mtime_ns if BUILD.exists() else 0

@@ -85,7 +85,8 @@ func choose(key: String) -> void:
 func refresh(data: Dictionary) -> void:
     view = data
     mode = view.mode
-    var modal := mode in ["menu","victory","defeat"]
+    var confirming: bool = view.get("confirmation","") != ""
+    var modal := mode in ["menu","victory","defeat"] or confirming
     mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
     if mode != "menu":
         settings = false
@@ -104,6 +105,9 @@ func refresh(data: Dictionary) -> void:
             button("start","开 始 游 戏",152,350,300,56,true)
             button("settings","设　置",152,420,300,54)
             button("quit","退　出",152,488,300,54)
+    elif confirming:
+        button("dismiss","继续作战",449,403,182,52)
+        button("confirm","确认",649,403,182,52,true)
     elif modal:
         button("retry","重新挑战",449,436,182,52,true)
         button("menu","回主菜单",649,436,182,52)
@@ -258,6 +262,17 @@ func _draw() -> void:
         menu()
         return
     frame(Rect2(23,27,828,666),GOLD)
+    if view.get("confirmation","") != "":
+        var ending: bool = view.confirmation == "end_turn"
+        box(0,0,1280,720,Color("05091acc"))
+        box(368,232,544,256,NIGHT)
+        frame(Rect2(368,232,544,256),GOLD)
+        label("结束我方回合？" if ending else "返回主菜单？",380,301,520,30,GOLD,CENTER,true)
+        var note := "离开后，本场战斗的进度将丢失。"
+        if ending:
+            note = "将撤销本次移动，并放弃剩余行动。" if mode == "moved" else "仍有同伴可以行动。确认放弃剩余行动？"
+        label(note,380,359,520,19,IVORY,CENTER)
+        return
     if mode in ["victory","defeat"]:
         result()
         return
