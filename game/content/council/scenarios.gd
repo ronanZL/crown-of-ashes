@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Frontier := preload("res://content/frontier/scenarios.gd")
+const Losses := preload("res://content/council/losses.gd")
 const START := [
     Vector2i(2,7),Vector2i(3,7),Vector2i(2,6),Vector2i(2,8),
     Vector2i(3,6),Vector2i(3,8),Vector2i(1,6),Vector2i(1,8),
@@ -148,9 +149,9 @@ static func _modern(index: int, party: Array, flags: Dictionary, make: Callable)
         for id: int in by_id:
             if id not in order:
                 order.append(id)
+    var selected := []
     for id: int in order:
-        if flags.get("dead_%02d" % id,false) or flags.get("refused_%02d" % id,false) \
-                or flags.get("absent_%02d" % id,false) or flags.get("left_%02d" % id,false):
+        if not Losses.fieldable(id,flags,selected) or flags.get("refused_%02d" % id,false):
             continue
         var pos: Vector2i = START[team.size()]
         if index == 13 and id == 2:
@@ -161,11 +162,13 @@ static func _modern(index: int, party: Array, flags: Dictionary, make: Callable)
         ally.hp = ally.max_hp
         ally.acted = false
         team.append(ally)
+        selected.append(id)
         flags["joined_%02d" % id] = true
         if team.size() == START.size():
             break
     if index == 13:
         flags.roland_guard = team.any(func(u: Dictionary) -> bool: return u.id == 2)
+    Losses.prepare(index,team,flags)
     return team
 
 
