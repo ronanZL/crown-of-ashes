@@ -1,12 +1,20 @@
 extends RefCounted
 
 const Growth = preload("res://progression/growth.gd")
-const GOODS := {
-    "potion": ["基础药", 60, 0], "key": ["钥匙", 80, 4], "torch": ["火把", 60, 4],
-    "sword": ["铁剑", 400, 4, 5, 90, 5], "lance": ["铁枪", 400, 4, 7, 80, 8],
-    "axe": ["铁斧", 400, 4, 9, 75, 11], "bow": ["铁弓", 400, 4, 6, 85, 5]
-}
-const TITLES := ["王冠坠落之夜", "无旗之军", "断桥", "北风的孩子", "借来的旗帜", "消失的名字"]
+const Gear = preload("res://camp/gear.gd")
+const Catalog = preload("res://camp/catalog.gd")
+const SPECIAL := [3,7,10,15]
+const TITLES := ["王冠坠落之夜","无旗之军","断桥","北风的孩子","借来的旗帜","消失的名字",
+    "叛国者","开门的人","仁王的墓碑","北境的铁蹄","白榆城的第四十七日","黑翼之下",
+    "父亲的敌人","没有王冠的国王","母亲的敌人","第八位英雄","最后的议会","北境远征","冰封王座","复仇的王冠"]
+const ENDINGS := {"B":["唯一的旗帜","昨日的同伴","染血的黎明"],"C":["无星之环","圣城陷落","无王之国"],
+    "S":["被遗忘的第八人","七塔共鸣","群星之约"]}
+const REGIONS := ["王都","边村","断桥","北境","灰旗要塞","修道院","废堡","西门","白榆城",
+    "雪地要塞","白榆旧城","黑翼峡谷","边境使团","王都档案馆","翡翠古森林","古代圣塔","议会厅","远征前线","最后防线","终战"]
+const INCOME := [0,1200,1200,0,1200,1800,1800,0,1800,1800,0,2500,2500,2500,2500,0,0,3200,3200,0]
+const FORGE_COST := [150,300,500,800,1200]
+const FORGE_TEXT := ["威力 +1","命中 +5，耐久与上限 +5","威力 +1，重量 -1","威力 +1，斧重量 -1","威力 +1，命中与暴击 +5，耐久与上限 +5"]
+var goods := Catalog.items()
 # M2 独立运行时成长表还没有这些成员。合入正式名册后优先使用 Growth。
 const EARLY_RATES := {
     6:[85,60,0,45,35,25,60,20], 7:[55,5,85,60,45,50,10,65],
@@ -28,7 +36,7 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
     make = factory
     cleared = index
     camp.merge({"gold":1500, "ore":0, "ap":0, "order":[], "inventory":{}, "bonds":{},
-        "activities":{}, "sessions":{}, "cycle":-1, "settled":-1, "spares":[], "journal":[]})
+        "rare":0, "stock":{}, "claims":{}, "activities":{}, "sessions":{}, "cycle":-1, "settled":-1, "spares":[], "journal":[]})
     var order := []
     var ids := members.keys()
     ids.sort()
@@ -37,35 +45,72 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
             order.append(id)
             prepare_weapon(members[id])
     camp.order = order
-    # 断桥后先看帝国视角，返回当代才刷新一次。
-    var cycle := 1 if index == 2 else index
+    # 2、6、9 章后紧接历史视角，14 章后和议会前各有独立周期。
+    var cycle := index-1 if index in [2,6,9,19] else index
     if cycle > camp.cycle:
         camp.cycle = cycle
-        camp.ap = 3
+        camp.ap = ap_limit()
         camp.activities = {}
         camp.sessions = {}
+        camp.stock = {}
+        camp.bounties = 0
     if index > camp.settled:
         camp.settled = index
-        if index in [1, 2, 4, 5]:
-            var deployed: Array = camp.get("deployed", order)
-            var pay := 1800 if index == 5 else 1200
+        if index == 6:
+            camp.inventory.promotion = camp.inventory.get("promotion",0) + 2
+            camp.journal.append("出发前补给　晋升之证 +2")
+        if INCOME[index] > 0:
+            var deployed: Array = camp.get("deployed",order)
+            var pay: int = INCOME[index]
             if 16 in deployed:
-                pay = floori(pay * 1.05)
+                pay = floori(pay*1.05)
             camp.gold += pay
             camp.ore += 3
+            if index in [8,11,13,14,17,18]:
+                camp.rare += 1
             for id: int in order:
                 if id in deployed:
-                    var u: Dictionary = party[id]
-                    u.durability = mini(u.max_durability, u.durability + ceili(u.max_durability * 0.3))
-            camp.journal.append("%s　军饷 +%d 金　普通矿 +3" % [TITLES[index], pay])
+                    Gear.recover(party[id])
+            camp.journal.append("%s　军饷 +%d 金　普通矿 +3" % [title(index),pay])
     if index == 3:
         recruit(31)
 
 
+func title(index: int) -> String:
+    if index == 9 and flags.get("route_9","A") == "B":
+        return "黄金的港口"
+    var route: String = flags.get("route","A")
+    if index >= 17 and ENDINGS.has(route):
+        return ENDINGS[route][index-17]
+    return TITLES[index]
+
+
+func region(index: int) -> String:
+    return "黄金港" if index == 9 and flags.get("route_9","A") == "B" else REGIONS[index]
+
+
+func ap_limit() -> int:
+    return 5 if cleared >= 15 else (4 if cleared >= 10 else 3)
+
+
+# 主控在真实战斗胜利后传入唯一战斗编号和开战时的周期。
+func bounty(id: String, cycle: int) -> int:
+    if cleared < 4 or cleared == 19 or id == "" or cycle != camp.cycle:
+        return 0
+    if camp.claims.has(id) or camp.get("bounties",0) >= 2:
+        return 0
+    var pay := 300 if camp.get("bounties",0) == 0 else 150
+    camp.claims[id] = true
+    camp.bounties = camp.get("bounties",0) + 1
+    camp.gold += pay
+    camp.ore += 2
+    camp.journal.append("悬赏　+%d 金　普通矿 +2" % pay)
+    return pay
+
+
 func prepare_weapon(u: Dictionary) -> void:
-    u.merge({"max_durability":25, "forge":0, "xp":0, "level":1, "proficiency":{}})
-    u.max_durability = maxi(1, u.max_durability)
-    u.durability = clampi(u.get("durability", u.max_durability), 0, u.max_durability)
+    Gear.prepare(u)
+    u.merge({"xp":0,"level":1})
     u.proficiency.get_or_add(u.kind, BASE_SKILL.get(u.id, 0))
 
 
@@ -119,21 +164,32 @@ func level_up(u: Dictionary) -> void:
         Growth._grow(u, seed_value, {})
 
 
+func available(key: String) -> int:
+    if not goods.has(key) or cleared < goods[key][2]:
+        return 0
+    var limit := Catalog.limit(key,cleared)
+    return -1 if limit < 0 else maxi(0,limit-camp.stock.get(key,0))
+
+
+func price(key: String) -> int:
+    var value: int = goods[key][1]
+    return ceili(value*0.95) if 16 in camp.order else value
+
+
 func trade(key: String, buy: bool) -> bool:
-    if not GOODS.has(key) or cleared < GOODS[key][2]:
+    if not goods.has(key) or cleared < goods[key][2]:
         return false
-    var price: int = GOODS[key][1]
-    var count: int = camp.inventory.get(key, 0)
+    var count: int = camp.inventory.get(key,0)
     if buy:
-        if 16 in camp.order:
-            price = ceili(price * 0.95)
-        if camp.gold < price:
+        if available(key) == 0 or camp.gold < price(key):
             return false
-        camp.gold -= price
-        camp.inventory[key] = count + 1
+        camp.gold -= price(key)
+        if available(key) > 0:
+            camp.stock[key] = camp.stock.get(key,0)+1
+        camp.inventory[key] = count+1
     elif count > 0:
-        camp.inventory[key] = count - 1
-        camp.gold += floori(price * 0.4)
+        camp.inventory[key] = count-1
+        camp.gold += floori(goods[key][1]*0.4)
     else:
         return false
     return true
@@ -150,58 +206,208 @@ func heal(id: int) -> bool:
     return true
 
 
-func swap_weapon(id: int, spare: int) -> bool:
+func swap_weapon(id: int, spare: int, key: String = "", pack: bool = false) -> bool:
     if cleared < 4 or id not in camp.order:
         return false
     var u: Dictionary = members[id]
-    var old := {}
-    for key: String in ["weapon", "mt", "hit", "wt", "crit", "durability", "max_durability", "forge", "price"]:
-        old[key] = u.get(key, 400 if key == "price" else 0)
-    old.owner = id
-    var replacement: Dictionary
-    if spare == -1 and GOODS.has(u.kind) and camp.inventory.get(u.kind, 0) > 0:
-        var item: Array = GOODS[u.kind]
-        replacement = {"weapon":item[0], "mt":item[3], "hit":item[4], "wt":item[5], "crit":0,
-            "durability":25, "max_durability":25, "forge":0, "price":item[1]}
-        camp.inventory[u.kind] -= 1
-    elif spare >= 0 and spare < camp.spares.size() and camp.spares[spare].owner == id:
-        replacement = camp.spares.pop_at(spare)
-        replacement.erase("owner")
+    if pack and u.bag.size() >= 4:
+        return false
+    var w: Dictionary
+    if spare == -1:
+        if key == "":
+            key = u.kind
+        if not goods.has(key) or goods[key].size() <= 3 or camp.inventory.get(key,0) < 1:
+            return false
+        w = Gear.build(key,goods[key])
+    elif spare >= 0 and spare < camp.spares.size():
+        w = camp.spares[spare].duplicate()
+        if w.get("owner",0) not in [0,id]:
+            return false
+        if not w.has("kind"):
+            # 旧版个人行囊未记录武器类型，沿用原主武器类别。
+            w.merge(Gear.current(u))
+            w.item_key = ""
+            w.bound = id
     else:
         return false
-    camp.spares.append(old)
-    u.merge(replacement, true)
+    if Gear.reason(u,w) != "":
+        return false
+    if spare == -1:
+        camp.inventory[key] -= 1
+    else:
+        camp.spares.remove_at(spare)
+    if pack:
+        u.bag.append(w)
+    else:
+        store_weapon(u,Gear.current(u))
+        Gear.wield(u,w)
     return true
+
+
+func store_weapon(u: Dictionary, w: Dictionary) -> void:
+    w.owner = u.id if w.item_key == "" or w.bound != 0 else 0
+    camp.spares.append(w)
+
+
+func resale(w: Dictionary) -> int:
+    if w.get("item_key","") == "" or w.get("bound",0) != 0 or w.get("rune","") != "":
+        return 0
+    return floori(w.price*0.4*w.durability/maxi(1,w.max_durability))
+
+
+func sell_spare(index: int) -> bool:
+    if index < 0 or index >= camp.spares.size() or resale(camp.spares[index]) <= 0:
+        return false
+    camp.gold += resale(camp.spares.pop_at(index))
+    return true
+
+
+func pack_item(id: int, key: String) -> bool:
+    if id not in camp.order or key not in Gear.SUPPLIES or camp.inventory.get(key,0) < 1:
+        return false
+    if members[id].bag.size() >= 4:
+        return false
+    camp.inventory[key] -= 1
+    members[id].bag.append({"supply":key})
+    return true
+
+
+func unpack(id: int, index: int) -> bool:
+    if id not in camp.order or index < 0 or index >= members[id].bag.size():
+        return false
+    var u: Dictionary = members[id]
+    var item: Dictionary = u.bag[index]
+    if item.get("loan",false):
+        return false
+    u.bag.remove_at(index)
+    if item.has("weapon"):
+        store_weapon(u,item)
+    else:
+        camp.inventory[item.supply] = camp.inventory.get(item.supply,0)+1
+    return true
+
+
+func study(id: int, key: String) -> bool:
+    if id not in camp.order or key not in ["book","manual"] or camp.inventory.get(key,0) < 1:
+        return false
+    var u: Dictionary = members[id]
+    if u.proficiency.get(u.kind,0) >= 600:
+        return false
+    camp.inventory[key] -= 1
+    u.proficiency[u.kind] = mini(600,u.proficiency.get(u.kind,0)+(10 if key=="book" else 40))
+    return true
+
+
+func wear(id: int, slot: String, key: String) -> bool:
+    if id not in camp.order or cleared < (10 if slot == "mount" else 4):
+        return false
+    return Gear.change(members[id],camp,slot,key)
+
+
+func forge_cap() -> int:
+    if cleared < 4:
+        return 0
+    return 5 if cleared >= 14 else (4 if cleared >= 10 else (3 if cleared >= 8 else 2))
 
 
 func cost(u: Dictionary, forge: bool) -> int:
     if forge:
-        return [150, 300, 0][mini(2, u.forge)]
+        return FORGE_COST[u.forge] if u.forge < forge_cap() else 0
     var rate := 0.45 if 16 in camp.order else 0.5
-    return ceili(u.get("price", 400) * rate * (u.max_durability - u.durability) / u.max_durability)
+    return ceili(u.price*rate*(u.max_durability-u.durability)/u.max_durability)
+
+
+func rare_cost(u: Dictionary, forge: bool) -> int:
+    return int(u.forge >= 3) if forge else int(u.price >= 1600)
 
 
 func smith(id: int, forge: bool) -> bool:
     if cleared < 4 or id not in camp.order:
         return false
     var u: Dictionary = members[id]
-    var price := cost(u, forge)
-    if price <= 0 or camp.gold < price:
+    var charge := cost(u,forge)
+    var rare := rare_cost(u,forge)
+    if charge <= 0 or camp.gold < charge or camp.rare < rare:
         return false
     if forge:
-        if camp.ore < u.forge + 1:
+        if camp.ore < u.forge+1:
             return false
         u.forge += 1
         camp.ore -= u.forge
-        if u.forge == 1:
+        if u.forge != 2:
             u.mt += 1
-        else:
+        if u.forge in [2,5]:
             u.hit += 5
             u.max_durability += 5
             u.durability += 5
+        if u.forge == 3 or (u.forge == 4 and u.kind == "axe"):
+            var weight: int = u.wt-u.gear_bonus.get("wt",0)
+            if weight > 1:
+                u.wt -= 1
+            elif u.light_delta > 0:
+                u.light_delta -= 1
+        if u.forge == 5:
+            u.crit += 5
     else:
         u.durability = u.max_durability
-    camp.gold -= price
+    camp.gold -= charge
+    camp.rare -= rare
+    return true
+
+
+func branches(u: Dictionary) -> Array:
+    if cleared < 8 or u.forge < 3 or u.item_key not in Catalog.KINDS or u.rune != "":
+        return []
+    var options := ["steel_"+str(u.item_key)]
+    var extra := {"sword":"rapier","lance":"javelin","axe":"handaxe","bow":"longbow"}
+    if extra.has(u.kind):
+        options.append(extra[u.kind])
+    return options
+
+
+func branch(id: int, key: String) -> bool:
+    if id not in camp.order or camp.gold < 600 or camp.ore < 3:
+        return false
+    var u: Dictionary = members[id]
+    if key not in branches(u):
+        return false
+    var w := Gear.build(key,goods[key])
+    w.bound = u.bound
+    if Gear.reason(u,w) != "":
+        return false
+    w.forge = 1
+    w.mt += 1
+    w.durability = floori(float(u.durability)*w.max_durability/u.max_durability)
+    Gear.wield(u,w)
+    camp.gold -= 600
+    camp.ore -= 3
+    return true
+
+
+func rune(id: int, key: String) -> bool:
+    if cleared < 10 or id not in camp.order:
+        return false
+    var u: Dictionary = members[id]
+    if key == "":
+        if u.rune == "" or camp.gold < 150:
+            return false
+        camp.gold -= 150
+        camp.inventory[u.rune] = camp.inventory.get(u.rune,0)+1
+        if u.rune == "accuracy":
+            u.hit -= 5
+        else:
+            u.wt += u.light_delta
+            u.light_delta = 0
+    else:
+        if key not in ["accuracy","light"] or u.rune != "" or camp.inventory.get(key,0) <= 0:
+            return false
+        camp.inventory[key] -= 1
+        if key == "accuracy":
+            u.hit += 5
+        else:
+            u.light_delta = clampi(u.wt-u.gear_bonus.get("wt",0)-1,0,2)
+            u.wt -= u.light_delta
+    u.rune = key
     return true
 
 
@@ -243,7 +449,7 @@ func activity(a: int, b: int, action: String) -> bool:
         for id: int in [a,b]:
             var u: Dictionary = members[id]
             camp.sessions[id] = camp.sessions.get(id,0) + 1
-            u.proficiency[u.kind] += 5
+            u.proficiency[u.kind] = mini(600,u.proficiency.get(u.kind,0)+5)
             if u.level < average:
                 u.xp += 30
                 if u.xp >= 100:

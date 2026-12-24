@@ -1,7 +1,7 @@
 extends RefCounted
 
 # 半分辨率绘图。地貌、树群和建筑只生成一次，不使用战役随机流。
-const POINTS := [Vector2i(114,142), Vector2i(191,66), Vector2i(290,162), Vector2i(330,69)]
+const POINTS := [Vector2i(114,142), Vector2i(191,66), Vector2i(290,162), Vector2i(330,69),Vector2i(169,209)]
 var field := Image.create(400, 238, false, Image.FORMAT_RGBA8)
 var rng := RandomNumberGenerator.new()
 
@@ -55,7 +55,7 @@ func tower(x: int, y: int, height: int, roof: String) -> void:
     box(x-3,y-7,6,7,"392e39")
 
 
-func build() -> Texture2D:
+func build(chapter: int = 0) -> Texture2D:
     rng.seed = 545
     for y in 238:
         var river := int(229 + 17 * sin(y * 0.052) - y * 0.22)
@@ -90,6 +90,16 @@ func build() -> Texture2D:
         if i % 5 == 0:
             box(197+i*3,144,3,4,"754639")
             box(197+i*3,158,3,4,"754639")
+    if chapter >= 10:
+        road(POINTS[0],POINTS[4])
+        var stable: Vector2i = POINTS[4]
+        box(stable.x-17,stable.y-14,34,15,"edc578")
+        box(stable.x-10,stable.y-11,20,12,"512f2b")
+        for j in 10:
+            box(stable.x-10-j,stable.y-23+j,20+2*j,1,"8c4330" if j%3 else "bf6840")
+        for j in 7:
+            box(stable.x-22+j*7,stable.y-5,2,8,"66372d")
+        box(stable.x-22,stable.y-3,44,2,"cf9858")
     for i in 4:
         var p: Vector2i = POINTS[i]
         box(p.x-23,p.y-6,47,11,"364a3d")
@@ -127,4 +137,10 @@ func build() -> Texture2D:
     box(114,88,1,16,"3b3441")
     box(115,88,14,7,"c23839")
     box(115,89,11,2,"ffb746")
+    if chapter >= 14:
+        for y in 238:
+            for x in 400:
+                var color := field.get_pixel(x,y)
+                if color.g > color.r and color.g > color.b:
+                    field.set_pixel(x,y,Color(color.r*1.27,color.g*0.87,color.b*0.88))
     return ImageTexture.create_from_image(field)
