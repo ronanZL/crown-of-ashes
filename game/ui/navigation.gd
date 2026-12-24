@@ -47,7 +47,8 @@ func release() -> void:
 
 func _process(delta: float) -> void:
     if game.outside_hud() or game.duel.visible:
-        state = ""
+        if not game.duel.visible or not hud.gallery:
+            state = ""
         release()
         return
     if active:

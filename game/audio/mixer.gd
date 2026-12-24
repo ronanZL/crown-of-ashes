@@ -19,6 +19,7 @@ const TRACKS := {
 }
 const LABEL := {"master":"总音量","music":"音乐","ambient":"环境","effects":"音效"}
 var levels := {"master":80,"music":60,"ambient":40,"effects":80}
+var closing := false
 var path := ""
 var active := false
 var players := {}
@@ -156,6 +157,24 @@ func silence_hits() -> void:
     for channel: String in players:
         if channel.begins_with("fx"):
             players[channel].stop()
+
+
+func shutdown() -> void:
+    if closing:
+        return
+    closing = true
+    active = false
+    if fade and fade.is_valid():
+        fade.kill()
+    for player: AudioStreamPlayer in players.values():
+        player.stop()
+        player.stream = null
+    # 给音频线程留出缓冲区回收时间，连按关闭只处理一次。
+    if not players.is_empty():
+        var deadline := Time.get_ticks_msec()+250
+        while Time.get_ticks_msec()<deadline:
+            await get_tree().process_frame
+    get_tree().quit()
 
 
 func _notification(what: int) -> void:

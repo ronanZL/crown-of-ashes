@@ -36,8 +36,12 @@ func install_controls() -> void:
     session.hud.bindings = remap.bindings
     var real := DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script") and OS.get_cmdline_user_args().has("--test-settings")==false
     if real:
+        get_tree().auto_accept_quit = false
+        get_window().close_requested.connect(session.sound.shutdown)
         remap.configure()
         session.sound.configure(session)
+    if "--check-launch" in OS.get_cmdline_user_args():
+        get_tree().create_timer(1.0).timeout.connect(check_launch)
     remap.changed.connect(session.hud.queue_redraw)
     remap.closed.connect(session.hud.queue_redraw)
     session.remap_requested.connect(open_remap)
@@ -53,6 +57,14 @@ func install_controls() -> void:
         display.layout_changed.connect(func(_layout: String,_token: int) -> void:
             if remap.visible:
                 remap.open(display.primary.region))
+
+
+func check_launch() -> void:
+    if not session.sound.active or not is_instance_valid(remap) or session.mode!="menu":
+        push_error("启动服务检查失败")
+    else:
+        print("COA_LAUNCH_OK ",display.layout if display else "desktop")
+    session.hud.choose("quit")
 
 
 func open_remap() -> void:

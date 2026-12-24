@@ -749,7 +749,7 @@ func action(key: String) -> void:
         threat = not threat
         danger = AI.threat(army, rows, board_script) if threat and not army.is_empty() else []
     elif key == "quit":
-        get_tree().quit()
+        sound.shutdown()
         return
     elif mode == "busy":
         return
