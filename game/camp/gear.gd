@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Catalog = preload("res://camp/catalog.gd")
+const Careers = preload("res://progression/careers.gd")
+const Weapons = Careers.Weapons
+const Data = Careers.Data
 const WEAPON := ["weapon","kind","mt","hit","wt","crit","min_range","max_range","magic",
     "durability","max_durability","forge","price","item_key","rune","light_delta","bound","required"]
 const SLOTS := ["armor","accessory","mount"]
@@ -16,6 +19,51 @@ static func prepare(u: Dictionary) -> void:
         "natural_mounted":u.get("mounted",false),"natural_flying":u.get("flying",false)})
     u.max_durability = maxi(1,u.max_durability)
     u.durability = clampi(u.get("durability",u.max_durability),0,u.max_durability)
+
+
+# 仅同步资格，熟练度仍由 Careers 保存。法器在战场用 magic，在培养时按学派取值。
+static func qualify(u: Dictionary) -> void:
+    Careers.prepare(u)
+    if not Careers._valid(u) or not u.has("career") or Data.row(u.role).is_empty():
+        return
+    var caps := {}
+    var status := Weapons.status(u,u.role)
+    for kind: String in status:
+        var limit: String = status[kind].cap
+        caps[kind] = 0 if limit == "专用" else Catalog.RANK.find_key(limit)
+        if kind in Weapons.MAGIC:
+            caps.magic = caps[kind]
+    u.rank_caps = caps
+    u.allowed_kinds = caps.keys()
+    u.allowed_mounts = []
+    u.qualified_role = u.role
+    for key: String in Catalog.MOUNTS:
+        if _mount_allowed(u.role,key):
+            u.allowed_mounts.append(key)
+
+
+static func _mount_allowed(role: String, key: String) -> bool:
+    if role in Data.PEGASUS:
+        return key in ["pegasus","sky"]
+    if role in Data.GRIFFIN:
+        return key in ["griffin","talon"]
+    if role in Data.WYVERN:
+        return key in ["wyvern","drake"]
+    if key in Catalog.AIR:
+        return false
+    if role in ["战狼统帅","战狼骑兵"]:
+        return key in ["wolf","snowwolf"]
+    if role == "灵术师":
+        return key in ["deer","stag"]
+    for tag: String in Catalog.MOUNTS[key][4]:
+        if role.contains(tag):
+            return true
+    return false
+
+
+static func points(u: Dictionary, kind: String) -> int:
+    var school := Weapons.school(u.role,kind) if u.has("career") else kind
+    return u.proficiency.get(school,0)
 
 
 static func build(key: String, item: Array) -> Dictionary:
@@ -36,6 +84,10 @@ static func current(u: Dictionary) -> Dictionary:
 static func wield(u: Dictionary, w: Dictionary) -> void:
     for key: String in WEAPON:
         u[key] = w[key]
+    if w.item_key == "career_loan":
+        u.loan = true
+    else:
+        u.erase("loan")
     u.wt += u.gear_bonus.get("wt",0)
 
 
@@ -44,7 +96,7 @@ static func reason(u: Dictionary, w: Dictionary) -> String:
         return "个人绑定"
     if w.kind not in u.get("allowed_kinds",[u.kind]):
         return "职业不符"
-    if u.proficiency.get(w.kind,0) < w.required or u.get("rank_caps",{}).get(w.kind,600) < w.required:
+    if points(u,w.kind) < w.required or u.get("rank_caps",{}).get(w.kind,600) < w.required:
         return "需 %s 级熟练" % Catalog.RANK[w.required]
     return ""
 
@@ -55,7 +107,11 @@ static func switch_weapon(u: Dictionary, index: int) -> bool:
     var w: Dictionary = u.bag[index]
     if not w.has("weapon") or reason(u,w) != "":
         return false
-    u.bag[index] = current(u)
+    if u.get("loan",false) and u.has("career"):
+        u.career.loan_uses[u.kind] = u.durability
+        u.bag.remove_at(index)
+    else:
+        u.bag[index] = current(u)
     wield(u,w)
     return true
 
@@ -96,20 +152,9 @@ static func recover(u: Dictionary) -> void:
 
 static func can_wear(u: Dictionary, key: String) -> bool:
     if Catalog.MOUNTS.has(key):
-        if u.has("allowed_mounts"):
+        if u.has("allowed_mounts") and (not u.has("qualified_role") or u.qualified_role == u.get("role","")):
             return key in u.allowed_mounts
-        var role: String = u.get("role","")
-        var aerial := false
-        for name: String in Catalog.AIR:
-            for tag: String in Catalog.MOUNTS[name][4]:
-                if role.contains(tag):
-                    aerial = true
-        if aerial != (key in Catalog.AIR):
-            return false
-        for tag: String in Catalog.MOUNTS[key][4]:
-            if role.contains(tag):
-                return true
-        return false
+        return _mount_allowed(u.get("role",""),key)
     if not Catalog.WEAR.has(key):
         return false
     if Catalog.WEAR[key][3] == "accessory":
@@ -117,7 +162,7 @@ static func can_wear(u: Dictionary, key: String) -> bool:
     if u.has("allowed_armor"):
         return key in u.allowed_armor
     if key == "tower":
-        return str(u.role).contains("重") or str(u.role).contains("装甲")
+        return u.get("armored",false) or str(u.role).contains("重") or str(u.role).contains("装甲")
     if u.kind in ["magic","staff"] or u.flying:
         return key in ["mail","robe","leather"]
     return key != "robe"
@@ -186,7 +231,10 @@ static func carry(previous: Dictionary, fresh: Dictionary, includes_bonus: bool 
         fresh[slot] = old[slot]
     fresh.bag = old.bag.duplicate(true)
     fresh.proficiency = old.proficiency.duplicate(true)
+    fresh.natural_mounted = old.natural_mounted
+    fresh.natural_flying = old.natural_flying
     wield(fresh,current(old))
+    qualify(fresh)
     apply(fresh)
 
 
@@ -204,6 +252,8 @@ static func loan(army: Array, camp: Dictionary) -> void:
             var allowed: Array = u.get("allowed_kinds",[u.kind])
             if not allowed.is_empty():
                 var kind: String = allowed[0]
+                if kind in Weapons.MAGIC:
+                    kind = "magic"
                 var range_min := 2 if kind=="bow" else 1
                 var range_max := 2 if kind in ["bow","magic"] else 1
                 u.loan_weapon = current(u)

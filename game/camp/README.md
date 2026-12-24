@@ -4,9 +4,15 @@
 
 在 1280×720 根界面挂载 preload("res://camp/hub.gd").new()，连接 command(key, unit_id)，禁用旧 HUD 和战场输入。每章胜利写回军团后调用 open(cleared, company.members, company.camp, company.choices, make)。各参数沿用上版契约，成员按整数 ID 索引。打开外部页面时 hide()，返回时 show() 并 refresh()。读档重建时重新 open() 即可。
 
-- depart 进入 cleared + 1。last_playable 默认 4，主控在 open 前可设至 19。第 19 章后不发出征命令。flags.route_9 取 A、B，flags.route 取 A、B、C、S，控制地名与结局章名。若主控使用不同键名，请在接入处映射。地图第 10 章后增加马厩，第 14 章后转秋色。
-- save 请求存档，menu 返回主菜单。成员页的 skills、careers、bonds 均携带所选 unit_id。职业资格和支援剧情由主控页面判定。第 3 章后自动加入 31，难民营可补招 07，检查 joined_XX、dead_XX、refused_XX 与名册。第 4 章应征由关卡判定。
+- depart 进入 cleared + 1。last_playable 默认 4，主控在 open 前可设至 19。第 19 章后不发出征命令。flags.route9 取 A、B（旧档回退 flags.route_9），flags.route 取 A、B、C、S，控制地名与结局章名。若主控使用不同键名，请在接入处映射。地图第 10 章后增加马厩，第 14 章后转秋色。
+- save 请求存档，menu 返回主菜单。成员页的 skills、careers、bonds、personal 均携带所选 unit_id。主控按接入情况设置 camp.has_bonds、has_personal、has_missions、has_visitors。后两项控制首页的 missions 和 visitors。第 3 章后自动加入 31，难民营可补招 07，检查 joined_XX、dead_XX、refused_XX 与名册。第 4 章应征由关卡判定。
 - 下一章按 camp.order 的整数 ID 顺序选人并保留强制位。旧版 Company.party() 会重新按 ID 排序。主控逐章写入当代参战 ID 数组 camp.deployed，缺省按全体候选处理。历史视角 3、7、10、15 结束后传恢复的当代成员，不能传临时军团。请填入 camp.seed_value，默认 0。训练跨级和补招沿用上版 Growth._grow(unit, seed_value, changes)，并行名册合入后需核对内部签名。
+
+## 职业与成长
+
+主控收到 careers 后隐藏 Hub，在同层挂载 res://camp/career_panel.gd，调用 open(member, camp, cleared + 1)。收到 closed() 后隐藏面板、重新显示并刷新 Hub。方向键、十字键、左摇杆上下或滚轮选路线，回车或 A 二次确认，Esc、B 或右键取消／退出。鼠标点路线后点确认按钮。面板直接更新成员、库存和行记。
+
+库存统一使用 camp.inventory，晋升之证 promotion、转业之证 transfer、王权之证 royal、龙血结晶 dragon_crystal、失落的契约 lost_contract。旧中文名只在首次读取时迁移，已有英文键优先。第 8 章出征前补发王权之证，royal_issued 防重复。后两种材料由剧情接入，特殊材料不可出售。训练和书籍按当前武器学派累计，职业熟练沿用 Careers.train。转职暂存与借用沿用 career.reserve 和 career.loan_uses，借用武器不进入可出售库存。
 
 ## 静态接口
 
@@ -14,6 +20,7 @@
 
 | 调用 | 时机和结果 |
 | --- | --- |
+| Gear.qualify(u) | 出战前对当代成员调用，按职业同步 allowed_kinds、rank_caps、allowed_mounts。法器仍用 magic，熟练读当前学派。 |
 | Gear.prepare(u) | 兼容旧单位，补空槽、耐久和属性来源。已配装的属性不重复加。 |
 | Gear.carry(previous, fresh, includes_bonus = true) | 在 Growth.carry 后逐个同 ID 单位调用。默认新单位已有前次个人属性（含装备加成），若传入裸属性请传 false。深拷贝武器、背包与熟练，不改坐标、战斗状态或复出策略。 |
 | Gear.loan(army, camp) | 当代部署后调用。缺武器借训练武器，库存和参战行囊均无药时按空位借至多两份药。同一战斗不可反复领取。 |
@@ -35,8 +42,9 @@
 
 ## 独立验证
 
-从仓库根目录先运行 Godot 4.8 的 --headless --path game --import。以下路径逐个用 --headless --path game --script 执行。两个 view.gd 另用 --rendering-method gl_compatibility --path game --script 执行，截图留在对应测试目录。所有夹具均在内存中建立。
+从仓库根目录先运行 Godot 4.8 的 --headless --path game --import。以下路径逐个用 --headless --path game --script 执行。营地、装备、职业的 view.gd 另用 --rendering-method gl_compatibility --path game --script 执行，截图留在对应测试目录。所有夹具均在内存中建立。
 
+- ../tests/arsenal/state.gd 与 ../tests/arsenal/view.gd。../tests/arsenal/gear_view.gd 无头继承旧装备界面用例，显式开启 has_bonds。
 - ../tests/camp/state.gd 与 ../tests/camp/view.gd
 - ../tests/gear/equipment.gd、../tests/gear/economy.gd 与 ../tests/gear/view.gd
 

@@ -138,6 +138,10 @@ func shop_rows() -> void:
         row("防具与饰品","armors","防具和饰品各占一格。")
         row("行商","supplies","钥匙、火把、修理包及训练书。")
     if page == "goods":
+        for title: String in Ledger.Desk.ITEMS:
+            var item: String = Ledger.Desk.ITEMS[title]
+            if not ledger.goods.has(item) and c.inventory.get(item,0) > 0:
+                row("%s　持有 %d" % [title,c.inventory[item]],"","特殊转职材料，不可出售。")
         for i in c.spares.size():
             var w: Dictionary = c.spares[i]
             var sale := ledger.resale(w)
@@ -166,6 +170,10 @@ func refresh() -> void:
                 row("铁匠铺", "smith", "修复武器或强化至 +%d。" % ledger.forge_cap())
                 row("食堂", "meal", "两人共餐，支援 +5。每次消耗 1 整备点。")
             row("营火", "walk", "结伴散步，支援 +5。每次消耗 1 整备点。")
+            if c.get("has_missions",false):
+                row("军团任务","missions","查看可承接的任务与悬赏。")
+            if c.get("has_visitors",false):
+                row("营地访客","visitors","会见到访营地的人。")
             row("军团纪事", "journal", "查阅各章经历、招募与活动记录。")
             row("保存进度", "save", "打开战役存档。")
             row("返回主菜单", "menu", "离开前请先保存进度。")
@@ -181,7 +189,10 @@ func refresh() -> void:
                 var member: Dictionary = party[id]
                 var label := "%02d　%s　Lv.%d" % [c.order.find(id)+1,member.name,member.level]
                 if page == "smith":
-                    row(label, "service", describe(member), id)
+                    if member.get("loan",false) or member.item_key == "loan":
+                        row(label, "", "借用武器无法修理、强化或镶嵌符文。")
+                    else:
+                        row(label, "service", describe(member), id)
                 elif page == "party":
                     row(label, "unit", describe(member), id)
                 elif page == "partner":
@@ -192,13 +203,13 @@ func refresh() -> void:
                         u.name,member.name,c.bonds.get(ledger.pair_key(unit_id,id),0)]
                     if activity == "train":
                         hint = "武器熟练 %d / %d　各 +5　支援 +5　消耗 1 点" % [
-                            u.proficiency[u.kind],member.proficiency[member.kind]]
+                            Gear.points(u,u.kind),Gear.points(member,member.kind)]
                     row(label, "pair" if why == "" else "", hint if why == "" else why, id)
                 else:
                     var hint := "选择%s的同伴，每对每项每期一次。" % member.name
                     if page == "train":
                         hint = "%s　熟练 %d　经验 %d/100　已训练 %d/2　选同伴后消耗 1 点" % [
-                            member.weapon,member.proficiency[member.kind],member.xp,c.sessions.get(id,0)]
+                            member.weapon,Gear.points(member,member.kind),member.xp,c.sessions.get(id,0)]
                     row(label, "partner", hint, id)
         "unit":
             var index: int = c.order.find(unit_id)
@@ -214,7 +225,10 @@ func refresh() -> void:
             else:
                 row("随身行囊","pack","武器与随身物品共用五格。")
             row("职业与成长","careers","查看职业、转职条件与培养方向。")
-            row("支援关系","bonds","查看成员间的支援关系。")
+            if c.get("has_personal",false):
+                row("个人任务","personal","查看所选成员的个人任务。")
+            if c.get("has_bonds",false):
+                row("支援关系","bonds","查看成员间的支援关系。")
         "gear":
             row("更换武器","weapons",describe(u))
             row("随身行囊　%d / 5" % [1+u.bag.size()],"pack","随身武器和物资共用五格。")
@@ -347,7 +361,7 @@ func choose() -> void:
         "back":
             back()
             return
-        "save","skills","careers","bonds","go","quit":
+        "save","skills","careers","bonds","missions","visitors","personal","go","quit":
             if r.key == "go" and ledger.cleared >= last_playable:
                 return
             release()
@@ -545,7 +559,7 @@ func _draw() -> void:
         if page in ["service","unit","gear","partner"]:
             var member: Dictionary = ledger.members[unit_id]
             lines.append(describe(member))
-            lines.append("%s　经验 %d/100　武器熟练 %d" % [member.role,member.xp,member.proficiency.get(member.kind,0)])
+            lines.append("%s　经验 %d/100　武器熟练 %d" % [member.role,member.xp,Gear.points(member,member.kind)])
             if page in ["gear","wear","mount","pack"]:
                 lines[0] = "移动 %d　体格 %d　总重 %d　防御 %d　魔防 %d" % [member.mov,member.con,member.wt,member.def,member.res]
                 lines[1] = "　·　".join(Gear.SLOTS.map(func(slot: String) -> String:

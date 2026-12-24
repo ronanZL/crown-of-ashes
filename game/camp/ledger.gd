@@ -3,6 +3,7 @@ extends RefCounted
 const Growth = preload("res://progression/growth.gd")
 const Gear = preload("res://camp/gear.gd")
 const Catalog = preload("res://camp/catalog.gd")
+const Desk = preload("res://camp/career_desk.gd")
 const SPECIAL := [3,7,10,15]
 const TITLES := ["王冠坠落之夜","无旗之军","断桥","北风的孩子","借来的旗帜","消失的名字",
     "叛国者","开门的人","仁王的墓碑","北境的铁蹄","白榆城的第四十七日","黑翼之下",
@@ -21,7 +22,6 @@ const EARLY_RATES := {
     8:[55,5,75,65,45,35,15,45], 9:[100,60,0,40,10,20,85,0],
     31:[60,40,10,50,75,50,15,60], 32:[75,55,5,70,75,55,30,25]
 }
-const BASE_SKILL := {1:30, 2:250, 3:30, 4:30, 5:30, 6:80, 8:80, 9:80, 31:30}
 var members: Dictionary
 var camp: Dictionary
 var flags: Dictionary
@@ -37,6 +37,7 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
     cleared = index
     camp.merge({"gold":1500, "ore":0, "ap":0, "order":[], "inventory":{}, "bonds":{},
         "rare":0, "stock":{}, "claims":{}, "activities":{}, "sessions":{}, "cycle":-1, "settled":-1, "spares":[], "journal":[]})
+    Desk.supply(camp,index+1)
     var order := []
     var ids := members.keys()
     ids.sort()
@@ -77,7 +78,7 @@ func start(index: int, party: Dictionary, data: Dictionary, decisions: Dictionar
 
 
 func title(index: int) -> String:
-    if index == 9 and flags.get("route_9","A") == "B":
+    if index == 9 and flags.get("route9",flags.get("route_9","A")) == "B":
         return "黄金的港口"
     var route: String = flags.get("route","A")
     if index >= 17 and ENDINGS.has(route):
@@ -86,7 +87,7 @@ func title(index: int) -> String:
 
 
 func region(index: int) -> String:
-    return "黄金港" if index == 9 and flags.get("route_9","A") == "B" else REGIONS[index]
+    return "黄金港" if index == 9 and flags.get("route9",flags.get("route_9","A")) == "B" else REGIONS[index]
 
 
 func ap_limit() -> int:
@@ -109,9 +110,9 @@ func bounty(id: String, cycle: int) -> int:
 
 
 func prepare_weapon(u: Dictionary) -> void:
+    Gear.qualify(u)
     Gear.prepare(u)
     u.merge({"xp":0,"level":1})
-    u.proficiency.get_or_add(u.kind, BASE_SKILL.get(u.id, 0))
 
 
 func eligible(id: int) -> bool:
@@ -245,12 +246,17 @@ func swap_weapon(id: int, spare: int, key: String = "", pack: bool = false) -> b
 
 
 func store_weapon(u: Dictionary, w: Dictionary) -> void:
+    if w.item_key == "career_loan":
+        u.career.loan_uses[w.kind] = w.durability
+        return
+    if w.item_key == "loan" or w.get("loan",false):
+        return
     w.owner = u.id if w.item_key == "" or w.bound != 0 else 0
     camp.spares.append(w)
 
 
 func resale(w: Dictionary) -> int:
-    if w.get("item_key","") == "" or w.get("bound",0) != 0 or w.get("rune","") != "":
+    if w.get("item_key","") in ["","loan","career_loan"] or w.get("loan",false) or w.get("bound",0) != 0 or w.get("rune","") != "":
         return 0
     return floori(w.price*0.4*w.durability/maxi(1,w.max_durability))
 
@@ -291,10 +297,12 @@ func study(id: int, key: String) -> bool:
     if id not in camp.order or key not in ["book","manual"] or camp.inventory.get(key,0) < 1:
         return false
     var u: Dictionary = members[id]
-    if u.proficiency.get(u.kind,0) >= 600:
+    var school := Gear.Weapons.school(u.role,u.kind)
+    if school not in Gear.Weapons.allowed(u.role) or not u.proficiency.has(school) or Gear.points(u,u.kind) >= 600:
         return false
     camp.inventory[key] -= 1
-    u.proficiency[u.kind] = mini(600,u.proficiency.get(u.kind,0)+(10 if key=="book" else 40))
+    Gear.Careers.train(u,u.kind,10 if key=="book" else 40)
+    Gear.qualify(u)
     return true
 
 
@@ -311,6 +319,8 @@ func forge_cap() -> int:
 
 
 func cost(u: Dictionary, forge: bool) -> int:
+    if u.get("loan",false) or u.item_key == "loan":
+        return 0
     if forge:
         return FORGE_COST[u.forge] if u.forge < forge_cap() else 0
     var rate := 0.45 if 16 in camp.order else 0.5
@@ -388,6 +398,8 @@ func rune(id: int, key: String) -> bool:
     if cleared < 10 or id not in camp.order:
         return false
     var u: Dictionary = members[id]
+    if u.get("loan",false) or u.item_key == "loan":
+        return false
     if key == "":
         if u.rune == "" or camp.gold < 150:
             return false
@@ -449,7 +461,8 @@ func activity(a: int, b: int, action: String) -> bool:
         for id: int in [a,b]:
             var u: Dictionary = members[id]
             camp.sessions[id] = camp.sessions.get(id,0) + 1
-            u.proficiency[u.kind] = mini(600,u.proficiency.get(u.kind,0)+5)
+            Gear.Careers.train(u,u.kind,5)
+            Gear.qualify(u)
             if u.level < average:
                 u.xp += 30
                 if u.xp >= 100:
