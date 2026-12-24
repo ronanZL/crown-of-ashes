@@ -1,5 +1,11 @@
 # Android 本地调试包
 
+## M16 战场与下屏
+
+[本地调试包](../builds/CrownOfAshes-M16-debug.apk) 使用游戏提交 `6483a63`。保留既有包标识和内部调试名称以便覆盖测试，最低 API 24，目标 API 36。已启用 Presentation 桥，打包后复查 601 项内容、242 个必需文件、v2/v3 签名，两项 APK 测试通过。对外只复制 APK。构建目录含本机调试材料。
+
+用 `python -X utf8 tools/android/build.py --bridge` 构建，复制生成的 APK 后执行 `python -X utf8 tools/android/build.py --bridge --verify builds/CrownOfAshes-M16-debug.apk`。新增[主场景联测](../tests/m16_mobile/campaign.gd)以模拟扳机、右摇杆和副屏触摸验证预测、实战战报和拔出。未连接 Android 真机，折叠、双屏输入、延迟与后台恢复还需实测。
+
 ## M14 手柄与双屏体验版
 
 [M14 调试包](../builds/CrownOfAshes-M14-debug.apk) 使用游戏提交 `059fac4`，执行 `python -X utf8 tools/android/build.py --bridge`，沿用原包标识 `org.crownofashes.m11.debug`。复制后执行 `python -X utf8 tools/android/build.py --bridge --verify builds/CrownOfAshes-M14-debug.apk`。复核 537 个条目和 210 个必需文件，v2/v3 签名验证及两个打包测试通过。最低 API 24，目标 API 36。

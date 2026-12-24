@@ -1,0 +1,101 @@
+用例	种子	敌军	第九章	计划议案	首跑结算数	首跑	中断信息	最终结算数	最终	失败原因
+47-snow-A-classic	47	经典	雪堡	A	20	后日谈		20	后日谈	—
+47-snow-A-tactical	47	战术	雪堡	A	20	后日谈		20	后日谈	—
+48-port-B-classic	48	经典	金港	B	20	后日谈		20	后日谈	—
+48-port-B-tactical	48	战术	金港	B	20	后日谈		20	后日谈	—
+49-snow-C-classic	49	经典	雪堡	C	20	后日谈		20	后日谈	—
+49-snow-C-tactical	49	战术	雪堡	C	20	后日谈		20	后日谈	—
+50-port-S-classic	50	经典	金港	S	20	后日谈		20	后日谈	—
+50-port-S-tactical	50	战术	金港	S	20	后日谈		20	后日谈	—
+51-port-A-classic	51	经典	金港	A	20	后日谈		20	后日谈	—
+51-port-A-tactical	51	战术	金港	A	14	中断	ERROR: selected T4 move 艾德里安(7, 7) 艾德里安  ·  选择「取消」可重新选人	20	后日谈	—
+52-snow-B-classic	52	经典	雪堡	B	20	后日谈		20	后日谈	—
+52-snow-B-tactical	52	战术	雪堡	B	20	后日谈		20	后日谈	—
+53-port-C-classic	53	经典	金港	C	20	后日谈		20	后日谈	—
+53-port-C-tactical	53	战术	金港	C	18	战败		18	战败	第18章 T8 艾德里安倒下了。
+54-snow-S-classic	54	经典	雪堡	S	19	战败		19	战败	第19章 T22 超过作战期限，行动失败。
+54-snow-S-tactical	54	战术	雪堡	S	20	后日谈		20	后日谈	—
+55-snow-A-classic	55	经典	雪堡	A	20	后日谈		20	后日谈	—
+55-snow-A-tactical	55	战术	雪堡	A	20	后日谈		20	后日谈	—
+56-port-B-classic	56	经典	金港	B	20	后日谈		20	后日谈	—
+56-port-B-tactical	56	战术	金港	B	20	后日谈		20	后日谈	—
+57-snow-C-classic	57	经典	雪堡	C	20	后日谈		20	后日谈	—
+57-snow-C-tactical	57	战术	雪堡	C	20	后日谈		20	后日谈	—
+58-port-S-classic	58	经典	金港	S	20	后日谈		20	后日谈	—
+58-port-S-tactical	58	战术	金港	S	20	后日谈		20	后日谈	—
+59-port-A-classic	59	经典	金港	A	20	后日谈		20	后日谈	—
+59-port-A-tactical	59	战术	金港	A	20	后日谈		20	后日谈	—
+60-snow-B-classic	60	经典	雪堡	B	20	后日谈		20	后日谈	—
+60-snow-B-tactical	60	战术	雪堡	B	3	中断	ERROR: idle T17 clear chapter 3 第 17 回合 · 我方行动	12	战败	第12章 T3 领队倒下，行动失败。
+61-port-C-classic	61	经典	金港	C	18	战败		18	战败	第18章 T8 艾德里安倒下了。
+61-port-C-tactical	61	战术	金港	C	20	后日谈		20	后日谈	—
+62-snow-S-classic	62	经典	雪堡	S	20	后日谈		20	后日谈	—
+62-snow-S-tactical	62	战术	雪堡	S	20	后日谈		20	后日谈	—
+63-snow-A-classic	63	经典	雪堡	A	20	后日谈		20	后日谈	—
+63-snow-A-tactical	63	战术	雪堡	A	20	后日谈		20	后日谈	—
+64-port-B-classic	64	经典	金港	B	9	战败		9	战败	第9章 T5 领队倒下，行动失败。
+64-port-B-tactical	64	战术	金港	B	20	后日谈		20	后日谈	—
+65-snow-C-classic	65	经典	雪堡	C	18	战败		18	战败	第18章 T8 艾德里安倒下了。
+65-snow-C-tactical	65	战术	雪堡	C	20	后日谈		20	后日谈	—
+66-port-S-classic	66	经典	金港	S	17	中断	ERROR: choice T6 move 莉娅(14, 8) 换装不消耗行动。可在战斗预测中比较其他武器。	20	后日谈	—
+66-port-S-tactical	66	战术	金港	S	20	后日谈		20	后日谈	—
+67-port-A-classic	67	经典	金港	A	20	后日谈		20	后日谈	—
+67-port-A-tactical	67	战术	金港	A	20	后日谈		20	后日谈	—
+68-snow-B-classic	68	经典	雪堡	B	20	后日谈		20	后日谈	—
+68-snow-B-tactical	68	战术	雪堡	B	20	后日谈		20	后日谈	—
+69-port-C-classic	69	经典	金港	C	20	后日谈		20	后日谈	—
+69-port-C-tactical	69	战术	金港	C	18	战败		18	战败	第18章 T8 艾德里安倒下了。
+70-snow-S-classic	70	经典	雪堡	S	18	战败		18	战败	第18章 T16 超过作战期限，行动失败。
+70-snow-S-tactical	70	战术	雪堡	S	18	战败		18	战败	第18章 T16 超过作战期限，行动失败。
+71-snow-A-classic	71	经典	雪堡	A	20	后日谈		20	后日谈	—
+71-snow-A-tactical	71	战术	雪堡	A	20	后日谈		20	后日谈	—
+72-port-B-classic	72	经典	金港	B	19	战败		19	战败	第19章 T3 艾德里安倒下了。
+72-port-B-tactical	72	战术	金港	B	12	战败		12	战败	第12章 T3 领队倒下，行动失败。
+73-snow-C-classic	73	经典	雪堡	C	20	后日谈		20	后日谈	—
+73-snow-C-tactical	73	战术	雪堡	C	20	后日谈		20	后日谈	—
+74-port-S-classic	74	经典	金港	S	20	后日谈		20	后日谈	—
+74-port-S-tactical	74	战术	金港	S	14	中断	ERROR: selected T4 move 艾德里安(7, 7) 艾德里安  ·  选择「取消」可重新选人	20	后日谈	—
+75-port-A-classic	75	经典	金港	A	18	战败		18	战败	第18章 T10 艾德里安倒下了。
+75-port-A-tactical	75	战术	金港	A	20	后日谈		20	后日谈	—
+76-snow-B-classic	76	经典	雪堡	B	12	中断	ERROR: selected T4 move 布鲁诺(13, 7) 布鲁诺  ·  选择「取消」可重新选人	20	后日谈	—
+76-snow-B-tactical	76	战术	雪堡	B	20	后日谈		20	后日谈	—
+77-port-C-classic	77	经典	金港	C	19	战败		19	战败	第19章 T20 超过作战期限，行动失败。
+77-port-C-tactical	77	战术	金港	C	19	战败		19	战败	第19章 T20 超过作战期限，行动失败。
+78-snow-S-classic	78	经典	雪堡	S	20	后日谈		20	后日谈	—
+78-snow-S-tactical	78	战术	雪堡	S	12	战败		12	战败	第12章 T3 领队倒下，行动失败。
+79-snow-A-classic	79	经典	雪堡	A	20	后日谈		20	后日谈	—
+79-snow-A-tactical	79	战术	雪堡	A	20	后日谈		20	后日谈	—
+80-port-B-classic	80	经典	金港	B	14	中断	ERROR: selected T4 move 艾德里安(7, 7) 艾德里安  ·  选择「取消」可重新选人	20	后日谈	—
+80-port-B-tactical	80	战术	金港	B	20	后日谈		20	后日谈	—
+81-snow-C-classic	81	经典	雪堡	C	19	战败		19	战败	第19章 T20 超过作战期限，行动失败。
+81-snow-C-tactical	81	战术	雪堡	C	20	后日谈		20	后日谈	—
+82-port-S-classic	82	经典	金港	S	20	后日谈		20	后日谈	—
+82-port-S-tactical	82	战术	金港	S	20	后日谈		20	后日谈	—
+83-port-A-classic	83	经典	金港	A	20	后日谈		20	后日谈	—
+83-port-A-tactical	83	战术	金港	A	20	后日谈		20	后日谈	—
+84-snow-B-classic	84	经典	雪堡	B	20	后日谈		20	后日谈	—
+84-snow-B-tactical	84	战术	雪堡	B	20	后日谈		20	后日谈	—
+85-port-C-classic	85	经典	金港	C	9	战败		9	战败	第9章 T4 领队倒下，行动失败。
+85-port-C-tactical	85	战术	金港	C	18	战败		18	战败	第18章 T8 艾德里安倒下了。
+86-snow-S-classic	86	经典	雪堡	S	20	后日谈		20	后日谈	—
+86-snow-S-tactical	86	战术	雪堡	S	19	战败		19	战败	第19章 T10 艾德里安倒下了。
+87-snow-A-classic	87	经典	雪堡	A	20	后日谈		20	后日谈	—
+87-snow-A-tactical	87	战术	雪堡	A	20	后日谈		20	后日谈	—
+88-port-B-classic	88	经典	金港	B	20	后日谈		20	后日谈	—
+88-port-B-tactical	88	战术	金港	B	20	后日谈		20	后日谈	—
+89-snow-C-classic	89	经典	雪堡	C	20	后日谈		20	后日谈	—
+89-snow-C-tactical	89	战术	雪堡	C	20	后日谈		20	后日谈	—
+90-port-S-classic	90	经典	金港	S	20	后日谈		20	后日谈	—
+90-port-S-tactical	90	战术	金港	S	20	后日谈		20	后日谈	—
+91-port-A-classic	91	经典	金港	A	20	后日谈		20	后日谈	—
+91-port-A-tactical	91	战术	金港	A	20	后日谈		20	后日谈	—
+92-snow-B-classic	92	经典	雪堡	B	20	后日谈		20	后日谈	—
+92-snow-B-tactical	92	战术	雪堡	B	20	后日谈		20	后日谈	—
+93-port-C-classic	93	经典	金港	C	20	后日谈		20	后日谈	—
+93-port-C-tactical	93	战术	金港	C	20	后日谈		20	后日谈	—
+94-snow-S-classic	94	经典	雪堡	S	19	战败		19	战败	第19章 T22 超过作战期限，行动失败。
+94-snow-S-tactical	94	战术	雪堡	S	18	战败		18	战败	第18章 T16 超过作战期限，行动失败。
+95-snow-A-classic	95	经典	雪堡	A	13	中断	ERROR: idle T26 通关 13 { 1: [(16, 7)], 18: [(5, 4)], 2: [(2, 3)], 9: [(13, 4)], 4: [(13, 10)], 5: [(13, 10)] } 第 26 回合 · 我方行动	20	后日谈	—
+95-snow-A-tactical	95	战术	雪堡	A	20	后日谈		20	后日谈	—
+96-port-B-classic	96	经典	金港	B	20	后日谈		20	后日谈	—
+96-port-B-tactical	96	战术	金港	B	14	中断	ERROR: selected T4 move 艾德里安(7, 7) 艾德里安  ·  选择「取消」可重新选人	20	后日谈	—

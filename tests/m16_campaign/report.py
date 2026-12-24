@@ -44,7 +44,7 @@ def main():
             totals["败于", count] += 1
             note = "第%d章 %s %s" % (count, note.split("defeat ")[1].split()[0], re.split(r"[}\]] ", note)[-1])
         result.append([case, x["seed"], policy, "金港" if x["harbor"] else "雪堡",
-                       branch, done, state, msg if state == "中断" else "", count, final, note])
+                       branch, done, state, msg if state == "中断" else "", count, final, note or "—"])
     with args.output.open("w", encoding="utf8", newline="") as stream:
         out = csv.writer(stream, delimiter="\t", lineterminator="\n")
         out.writerow(["用例", "种子", "敌军", "第九章", "计划议案", "首跑结算数", "首跑", "中断信息",
