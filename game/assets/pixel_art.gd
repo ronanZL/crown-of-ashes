@@ -1,0 +1,40 @@
+extends RefCounted
+
+const Trial = preload("res://core/contracts/trial.gd")
+const FIELD: Texture2D = preload("res://assets/ford.png")
+const ARMY: Texture2D = preload("res://assets/army.png")
+const ROWS := {
+    "prince": 0, "roland": 1, "elena": 2, "axe": 3,
+    "lance": 4, "bow": 5, "sword": 6, "captain": 7,
+}
+const SAMPLES := {".": Vector2(96, 0), "f": Vector2(0, 0), "r": Vector2(224, 0),
+    "b": Vector2(224, 96), "=": Vector2(32, 96), "#": Vector2(32, 192)}
+
+
+func draw_field(canvas: CanvasItem, rows: Array) -> void:
+    # The baked ford includes continuous verges and railings across cell boundaries.
+    if rows == Trial.ROWS:
+        canvas.draw_texture(FIELD, Vector2.ZERO)
+        return
+    for y in rows.size():
+        for x in rows[y].length():
+            var tile: Vector2 = SAMPLES.get(rows[y][x], Vector2(96, 0))
+            canvas.draw_texture_rect_region(FIELD, Rect2(x * 32, y * 32, 32, 32),
+                Rect2(tile, Vector2(32, 32)))
+
+
+func draw_unit(canvas: CanvasItem, unit: Dictionary, center: Vector2, pose: String, phase: float) -> void:
+    var row: int = ROWS.get(unit.sprite, 0 if unit.team == 0 else 6)
+    var t: float = clampf(phase, 0.0, 1.0)
+    var frame: int
+    match pose:
+        "walk":
+            frame = 2 + int(t * 4) % 4
+        "attack":
+            frame = 6 + mini(int(t * 4), 3)
+        "hurt":
+            frame = 10 if t < 0.6 else 11
+        _:
+            frame = int(t * 2) % 2
+    canvas.draw_texture_rect_region(ARMY, Rect2(center.round() - Vector2(16, 16), Vector2(32, 32)),
+        Rect2(frame * 32, row * 32, 32, 32))
