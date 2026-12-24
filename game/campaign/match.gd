@@ -414,8 +414,8 @@ func dialogue(opening: bool, autosave := false) -> void:
     mode = "dialogue"
     campaign.opening = opening
     reader.begin(self,opening)
-    if opening and campaign.flags.has("story_moments"):
-        campaign.initial.flags.story_moments = campaign.flags.story_moments.duplicate()
+    if opening and not campaign.story_moments.is_empty():
+        campaign.initial.story_moments = campaign.story_moments.duplicate()
     if autosave:
         campaign.report = campaign.autosave()
     campaign.line = 0
@@ -1397,18 +1397,21 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
     if not instant and (a.get("rank","")=="boss" or d.get("rank","")=="boss"):
         sound.clash = true
         sound.scene("idle",false)
+    # 跳过动画与完整播放共用相遇记录，重演时不因表现设置改变快照。
+    var exchange := duel.encounter.take(campaign.chapter,a if a.team==0 else d,d if a.team==0 else a)
+    for ev: Dictionary in main:
+        if ev.get("assist",false) and actors.has(ev.source):
+            var lines := reader.echo(self,"assist",actors[ev.source],a if a.team==0 else d)
+            if not fast and not rushing:
+                for speech: Dictionary in lines:
+                    exchange.append([speech.speaker,speech.text])
+            break
     if staged:
         hidden_ids = [a.id, d.id]
         hover_cell = NONE
         message = "%s 与 %s 交战" % [a.name, d.name]
         refresh()
-        duel.exchange = duel.encounter.take(campaign.chapter,a if a.team==0 else d,d if a.team==0 else a)
-        if not fast and not rushing:
-            for ev: Dictionary in main:
-                if ev.get("assist",false) and actors.has(ev.source):
-                    for speech: Dictionary in reader.echo(self,"assist",actors[ev.source],a if a.team==0 else d):
-                        duel.exchange.append([speech.speaker,speech.text])
-                    break
+        duel.exchange = exchange
         await duel.play(board, a, d, main, fast, false, army)
         hidden_ids = []
     for event: Dictionary in events:

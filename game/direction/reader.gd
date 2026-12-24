@@ -41,7 +41,7 @@ func begin(game, opening: bool) -> void:
             if here.has(pair[0]) and here.has(pair[1]):
                 moments = Relations.lines("choice",pair[0],pair[1],flags)
         # 同一周目不重复播报同一组同伴台词。历史关、演练和其他周目互不影响。
-        var told: Array = run.flags.get("story_moments",[])
+        var told: Array = run.story_moments
         if not moments.is_empty() and key(moments.front()) in told:
             moments = []
         if moments.is_empty():
@@ -59,7 +59,7 @@ func begin(game, opening: bool) -> void:
                     break
         if not moments.is_empty():
             lines.append_array(moments)
-            run.flags.story_moments = told + [key(moments.front())]
+            run.story_moments = told + [key(moments.front())]
     run.lines = lines
     known.clear()
     for i in lines.size():

@@ -26,10 +26,19 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--workers',type=int,default=5)
     parser.add_argument('--count',type=int,default=50)
+    parser.add_argument('--case',action='append',help='Replay a case such as 51-port-A-tactical')
     args = parser.parse_args()
-    dst = ROOT / "builds/m16-matrix"
+    dst = ROOT / ("builds/m16-replay" if args.case else "builds/m16-matrix")
     dst.mkdir(exist_ok=True, parents=True)
     cases = [(47+i,'ABCS'[i%4],i%8 in (1,3,4,6),t,dst) for i in range(args.count) for t in [False,True]]
+    if args.case:
+        cases = []
+        for label in args.case:
+            match = re.fullmatch(r'(\d+)-(port|snow)-([ABCS])-(classic|tactical)',label)
+            if not match:
+                parser.error("Invalid case: " + label)
+            seed, site, route, policy = match.groups()
+            cases.append((int(seed),route,site=="port",policy=="tactical",dst))
     with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
         results = list(pool.map(play,cases))
     lines = ['种子\t难度\t第九章\t计划议案\t已结算章节数（含序章）\t结果']

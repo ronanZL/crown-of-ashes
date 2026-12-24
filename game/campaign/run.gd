@@ -53,12 +53,14 @@ var slots: Dictionary = {}
 var saving := false
 var report := ""
 var serial := 0
+var story_moments: Array = []
 
 
 func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
     if index < 100:
         mission = {}
     if index == 0:
+        story_moments = []
         company.reset()
     elif not at_camp:
         company.commit_party(chapter,previous)
@@ -307,6 +309,8 @@ func snapshot(army: Array, turn: int, state: int) -> Dictionary:
     var saved := {"chapter":chapter, "turn":turn, "rng_state":state, "army":army.duplicate(true),
         "flags":flags.duplicate(true), "seed_value":seed_value, "average":average,
         "company":company.snapshot(), "at_camp":at_camp}
+    if not story_moments.is_empty():
+        saved.story_moments = story_moments.duplicate()
     if not mission.is_empty():
         saved.mission = mission.duplicate(true)
     if not initial.is_empty():
@@ -316,6 +320,7 @@ func snapshot(army: Array, turn: int, state: int) -> Dictionary:
 
 func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
     chapter = saved.chapter
+    story_moments = saved.get("story_moments",[]).duplicate()
     mission = saved.get("mission",{}).duplicate(true)
     at_camp = saved.get("at_camp",false)
     initial = saved.get("initial",saved).duplicate(true)
