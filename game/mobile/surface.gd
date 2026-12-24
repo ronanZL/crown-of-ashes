@@ -254,7 +254,9 @@ func _draw() -> void:
         if game.mode in BATTLE and game.confirmation == "":
             _battle(game.hud.view)
             if game.hud.controls!="touch" and game.mode!="busy":
-                var prompts := [["accept","确定"],["back","取消"]]
+                var prompts := [["accept","确定"]]
+                if game.mode!="idle" or game.hud.floating.tray:
+                    prompts.append(["back","取消"])
                 if "weapon_next" in game.hud.active:
                     prompts.append_array([["prev","上一把"],["next","下一把"]])
                 elif game.mode!="preview":

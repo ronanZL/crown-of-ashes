@@ -132,7 +132,7 @@ func prepare(h) -> void:
             pins.append(point(v,u.pos))
     if mode=="preview":
         var spots := [Vector2(400,348),Vector2(400,20),Vector2(16,188),Vector2(784,188)]
-        var pos := place("forecast",Vector2(480,308),spots).position
+        var pos := place("forecast",Vector2(480,308 if v.compare or v.can_assist else 262),spots).position
         var x := int(pos.x)
         var y := int(pos.y)
         h.button("cancel","取消",x+10,y+212,110,40)
@@ -180,8 +180,11 @@ func prepare(h) -> void:
     if Rect2(257,660,772,48).grow(radius).has_point(pins[0]):
         tips_center.y = 38
     note_box = place("notice",Vector2(506,42),[Vector2(387,14),Vector2(387,606),Vector2(387,124)])
-    if tips_center.y==38 and (note_box.position.y==14 or Rect2(253,13,780,52).intersects(cards.get("phase",Rect2()))):
-        tips_center.y = 684
+    if tips_center.y==38:
+        for kind in ["phase","tile","unit"]:
+            if Rect2(326,14,634,50).intersects(cards.get(kind,Rect2())):
+                tips_center.y = 92
+                break
 
 
 func draw(h) -> void:
@@ -219,12 +222,12 @@ func draw(h) -> void:
     var message := ""
     if mode!="preview":
         message = Orders.path_info(v)
+        if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2 and (v.report=="" or v.report=="已保存章前进度"):
+            message = "战技已开放　装备主动战技后，射程内有目标时可选用"
         if message=="" and mode=="idle" and v.report!="":
             message = v.report
         if message=="" and mode in ["moved","selected"] and (v.get("special",false) or v.pending_weapon>=0):
             message = v.art_name+"  ·  "+v.selected.weapon+"　选择目标"
-        if message=="" and mode=="idle" and unlock_seconds>0 and v.chapter==2:
-            message = "战技已开放　装备主动战技后，射程内有目标时可选用"
         if message=="" and v.get("teaching",true):
             message = Guide.tip(v)
         if message!="" and note_box.has_area() and tips_center.y>100:
@@ -239,7 +242,9 @@ func draw(h) -> void:
     if h.controls=="touch":
         return
     var pad: bool = h.controls!="keys"
-    var pairs := [["accept","确定"],["back","取消"]]
+    var pairs := [["accept","确定"]]
+    if mode!="idle" or tray:
+        pairs.append(["back","取消"])
     if mode=="preview":
         if v.compare:
             pairs.append_array([["prev","上一把"],["next","下一把"]])
@@ -251,6 +256,8 @@ func draw(h) -> void:
         if mode=="idle":
             pairs.append(["prev","上一人"])
             pairs.append(["next","下一人"])
-    var strip := Prompts.strip(h,h.bold,h.bindings,pad,pairs,tips_center,26,780)
+            if pad:
+                pairs.append(["overview","全览"])
+    var strip := Prompts.strip(h,h.bold,h.bindings,pad,pairs,tips_center,26,630 if tips_center.y<100 else 780)
     if h.bindings and not v.get("reduced",false) and quiet>3.0:
         h.draw_rect(strip,Color(0.03,0.07,0.13,smoothstep(3.0,3.45,quiet)*0.46))
