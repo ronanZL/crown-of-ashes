@@ -227,7 +227,7 @@ func refresh(data: Dictionary) -> void:
             vista = Dusk.new().render()
         if gallery:
             var kinds := ["sword","lance","axe","bow","fist"]
-            var names := ["剑    斜斩","枪    突刺","斧    重劈","弓    贯射","拳套    震击"]
+            var names := ["剑    突刺","枪    挺枪","斧    重劈","弓    贯射","拳套    震击"]
             for i in 5:
                 button("demo_" + kinds[i],names[i],152,308+i*46,300,40)
             button("back","返　回",152,538,300,42,true)

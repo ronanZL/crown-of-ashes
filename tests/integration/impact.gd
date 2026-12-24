@@ -58,7 +58,8 @@ func run() -> void:
         var regular := duel.beats[0]
         var critical := duel.beats[1]
         check(regular.kind == kind and regular.cue == 0 and critical.start == regular.end,kind)
-        check(critical.cue - critical.start > 0.8,"critical anticipation")
+        var reveal := critical.cue-critical.start
+        check(reveal>=0.50 and reveal<=0.59 and critical.phase(critical.cue)==0,"portrait before windup")
         check(critical.release - critical.contact > regular.release - regular.contact,"critical freeze")
         for beat: Rhythm in duel.beats:
             check(beat.phase(beat.contact) == beat.phase(beat.release),"pose is held")
@@ -67,7 +68,7 @@ func run() -> void:
         check(miss.release == miss.contact and miss.cue == 0,"no hit stop on dodge")
         await capture(kind,regular.contact + 0.02)
         await capture(kind + "-after",regular.release + 0.13)
-        await capture(kind + "-cue",critical.start + 0.45)
+        await capture(kind + "-cue",lerpf(critical.start,critical.cue,0.5))
         await capture(kind + "-critical",critical.contact + 0.04)
         key(KEY_TAB)
         check(not duel.visible and game.mode == "menu" and game.rng.state == rng and game.army.is_empty(),"isolated")

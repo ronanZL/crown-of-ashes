@@ -85,7 +85,7 @@ func _init(u: Dictionary) -> void:
         cloak += 0.33
 
 
-# 暴击蓄力分别为举剑、横守、回枪和压身重劈。
+# 专属蓄力姿态叠加在武器动作上。
 func flourish(power: float) -> void:
     match mark:
         "dawn":
@@ -135,13 +135,3 @@ func tier() -> int:
     if awake or mark == "boss":
         return 3
     return 2 if relic or mark != "" else 1
-
-
-func quote(kind: String) -> String:
-    match mark:
-        "dawn": return "我会带大家回去！"
-        "oath": return "到我身后去！"
-        "rose": return "跟紧我，冲过去！"
-        "boss": return "到此为止了！"
-    return {"sword":"看剑！","lance":"破阵！","axe":"接我这一斧！","bow":"风停了。",
-        "fist":"露出破绽了！","magic":"星火，听我召唤！","staff":"愿光指引我。","dragon":"听这声龙吟！"}.get(kind,"就是现在！")

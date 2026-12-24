@@ -664,7 +664,7 @@ func _duel(source: Dictionary, target: Dictionary) -> void:
             draw_line(point + ray * radius, point + ray * (radius + 6 - impact * 12), GOLD if crit else Color.WHITE, 2)
     var label := "闪避"
     if hit:
-        label = ("暴击 " if crit else "") + "-" + str(_strike.damage)
+        label = "-" + str(_strike.damage)
     var size := 14 if crit else 12
     var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
     var origin := Vector2(clampf(b.x - width / 2, 3, 477 - width), maxf(16, b.y - 11 - 15 * sqrt(impact)))

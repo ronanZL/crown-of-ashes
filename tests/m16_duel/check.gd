@@ -36,6 +36,62 @@ func shot(tag: String, at: float) -> void:
     captures += 1
 
 
+func check_footwork() -> void:
+    for distance: float in [6.0,24.0,61.0,89.6,126.0,208.0]:
+        var last_front := Vector2(15,-8)
+        var last_back := Vector2(-15,-8)
+        for frame in 241:
+            var p := frame/240.0
+            var root_pos := Vector2(distance*p,0)
+            var front := root_pos + Duel.Puppet.planted_foot(p,distance,15,true)
+            var back := root_pos + Duel.Puppet.planted_foot(p,distance,15,false)
+            var anchored := (is_equal_approx(front.y,-8) and front.is_equal_approx(last_front)) or (
+                is_equal_approx(back.y,-8) and back.is_equal_approx(last_back))
+            check(anchored,"support foot moved at %s/%s"%[frame,distance])
+            last_front = front
+            last_back = back
+        check(last_front.is_equal_approx(Vector2(distance+15,-8)) and
+            last_back.is_equal_approx(Vector2(distance-15,-8)),"settled stance")
+
+
+func check_exchange(hero: Dictionary, enemy: Dictionary) -> void:
+    var thrust := {"source":hero.id,"target":enemy.id,"hit":true,"crit":false,"damage":2}
+    var chop := {"source":enemy.id,"target":hero.id,"hit":true,"crit":false,"damage":3}
+    var army := [hero,enemy]
+    var before := hash([army,thrust,chop])
+    for sequence: Array in [[thrust,chop,thrust],[thrust,thrust],[chop],[thrust]]:
+        signals_seen.clear()
+        duel.play(board,hero,enemy,sequence,false)
+        duel.set_process(false)
+        check(duel.beats.size()==sequence.size(),"number of attacks")
+        for i in sequence.size():
+            var beat := duel.beats[i]
+            var side := 0 if sequence[i].source==hero.id else 1
+            check(beat.chained==(i+1<sequence.size()),"final recovery")
+            check(beat.planted[1-side]==beat.feet[1-side],"defender stayed")
+            check(beat.planted.x>=beat.feet.x and beat.planted.y<=beat.feet.y,"no retreat")
+            if i>0:
+                var prev := duel.beats[i-1]
+                check(beat.start==prev.end and beat.feet==prev.planted,"continuous exchange")
+                check(beat.follow==(sequence[i].source==sequence[i-1].source),"follow")
+                check(beat.counter!=beat.follow,"counter")
+                check(prev.end-prev.release<0.25,"brief linking pose")
+            else:
+                check(beat.distance>0,"approach")
+            if beat.kind=="axe":
+                var raised := beat.phase(lerpf(beat.cue,beat.contact,0.57))
+                check(raised==beat.phase(lerpf(beat.cue,beat.contact,0.73)) and
+                    raised<Duel.IMPACT and beat.advance(raised)==1,"axe planted and held high")
+            var last := 0.0
+            for frame in 101:
+                var step := beat.advance(beat.phase(lerpf(beat.start,beat.end,frame/100.0)))
+                check(step>=last,"backsliding")
+                last = step
+        duel._process(duel.ending+1)
+        check(signals_seen.size()==sequence.size(),"one impact per event")
+    check(hash([army,thrust,chop])==before,"read-only exchange")
+
+
 func run() -> void:
     root.add_child(board)
     root.add_child(duel)
@@ -108,5 +164,7 @@ func run() -> void:
     duel.skip()
     duel.skip()
     check(board.transform==original and finished==10,"skip once")
+    check_footwork()
+    check_exchange(hero,enemy)
     if not failed: print("M16_DUEL_OK captures=",captures," user=",OS.get_user_data_dir())
     quit(int(failed))
