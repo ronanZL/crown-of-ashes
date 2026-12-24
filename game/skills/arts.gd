@@ -5,7 +5,7 @@ const Bonds = preload("res://skills/bonds.gd")
 const Combat = preload("res://core/combat/combat.gd")
 const KINDS := {"sword":"剑", "lance":"枪", "axe":"斧", "bow":"弓", "magic":"法术", "fist":"拳"}
 const START := {"sword":"aim", "lance":"pierce", "axe":"split", "bow":"snipe", "magic":"flare"}
-const LABEL := {"durability":"耐久", "spell_uses":"法术次数", "mana":"法力"}
+const LABEL := {"durability":"耐久", "spell_uses":"法术次数", "mana":"法力", "energy":"龙能"}
 
 
 static func prepare(army: Array, chapter: int) -> void:
@@ -31,8 +31,10 @@ static func reset_phase(army: Array, team: int) -> void:
             u.battle.assisted = false
             u.battle.covered = false
             u.battle.moved = 0
+            u.battle.erase("duo_bonus")
         else:
             u.battle.erase("ailments")
+            u.battle.erase("move_limit")
 
 
 static func _equipped(u: Dictionary) -> Array:
@@ -251,6 +253,7 @@ static func _effects(u: Dictionary, foe: Dictionary, attack: bool, rows: Array,
         notes.append(u.name + "·" + "、".join(names))
     for status: String in battle.get("ailments", []):
         _add(mods, Catalog.STATUS.get(status, {}))
+    _add(mods,battle.get("duo_bonus",{}))
     if battle.get("immune", false):
         mods.immune = 1
     if not Catalog.ready(u):
@@ -318,7 +321,7 @@ static func _protections(a: Dictionary, d: Dictionary, army: Array, rows: Array)
 
 
 static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: RandomNumberGenerator,
-        art_id: String, assist: bool, events: Array) -> Dictionary:
+        art_id: String, assist: bool, events: Array, duo: Dictionary = {}) -> Dictionary:
     if a.is_empty() or d.is_empty() or not Catalog.ready(a) or d.get("rescued", false):
         return {}
     if not Combat._on_board(a.pos, rows) or not Combat._on_board(d.pos, rows) or a.pos == d.pos:
@@ -330,7 +333,22 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
     var defend := _effects(d, a, false, rows, army, notes)
     var ctx := {"attack":attack, "defend":defend, "plans":_protections(a,d,army,rows)}
     var fee := {}
-    if art_id != "":
+    if not duo.is_empty():
+        _add(attack,duo.mods)
+        attack.active = true
+        attack.erase("cost")
+        for plan: Dictionary in ctx.plans.values():
+            for guard: Dictionary in plan.guards.duplicate():
+                if guard.id == duo.partner:
+                    plan.guards.erase(guard)
+        if duo.has("helper"):
+            ctx.helper = duo.helper
+            ctx.support = _effects(ctx.helper,d,true,rows,army,[])
+            ctx.support.erase("cost")
+            ctx.support.partner = a.id
+            ctx.support.assist = duo.scale
+            _add(ctx.support,duo.extra)
+    elif art_id != "":
         if range_for(a, art_id) == Vector2i.ZERO:
             return {}
         var item := Catalog.entry(art_id)
@@ -351,13 +369,16 @@ static func _run(a: Dictionary, d: Dictionary, rows: Array, army: Array, rng: Ra
     if not fee.is_empty():
         events[0].art_fee = fee
         events[0].payer = a.id
-    if result.has("assist"):
+    if result.has("assist") and not duo.is_empty():
+        notes.push_front("%s联击 伤害%d 命中%d%%" % [
+            ctx.helper.name,result.assist.damage,result.assist.hit])
+    elif result.has("assist"):
         notes.push_front("%s %s协攻 伤害%d 命中%d%% %s" % [
             ctx.helper.name, ctx.grade, result.assist.damage, result.assist.hit, _price(ctx.support.cost)])
     elif ctx.has("helper"):
         notes.push_front("预计无法协攻")
     for u: Dictionary in [a, d]:
-        if u.get("battle", {}).has("spell_uses") and (u.id != a.id or art_id == ""):
+        if u.get("battle", {}).has("spell_uses") and (u.id != a.id or (art_id == "" and duo.is_empty())):
             notes.append(u.name + "每击消耗1次法术")
     for e: Dictionary in events:
         if e.has("covered"):

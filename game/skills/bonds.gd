@@ -12,7 +12,7 @@ const GATES := {
     "24-25":["truce","investigation","trial","reconciled"],
 }
 const BATTLE := {"deploy":3,"near":2,"close":1,"attack":2,"dance":2,"assist":2,"heal":3,"rescue":3,"drop":3,"cover":5}
-const CAMP := {"meal":5,"train":5,"gift":8}
+const CAMP := {"meal":5,"walk":5,"train":5,"gift":8}
 const POLICIES := {"active":"积极","normal":"常规","danger":"危急","lethal":"致命","off":"禁止"}
 const TOKENS := {"1-3":"白蔷薇银戒","1-10":"黎光双环","1-16":"双面金币","1-19":"雾林种子吊坠","1-21":"赤龙鳞坠"}
 const CONFESS := {
@@ -347,7 +347,7 @@ static func award(camp: Dictionary, a: int, b: int, source: String, token: Strin
         if p.seen.has(stamp):
             return 0
         match source:
-            "meal","train","gift":
+            "meal","walk","train","gift":
                 var base: int = CAMP[source] if source != "gift" else clampi(value,0,8)
                 var sums: Dictionary = p.get_or_add("base",{})
                 var prev: int = sums.get(source,0)
@@ -393,6 +393,12 @@ static func record(camp: Dictionary, events: Array, turn: int) -> void:
     if battle.is_empty():
         return
     for e: Dictionary in events:
+        if e.has("duo") and e.duo.success:
+            award(camp,e.duo.lead,e.duo.ally,"assist",str(turn))
+        if e.get("effect",false):
+            if e.get("heal",0) > 0:
+                award(camp,e.source,e.target,"heal",str(turn),e.heal)
+            continue
         if e.has("partner") and e.hit:
             award(camp,e.source,e.partner,"assist",str(turn))
         if e.has("guard_id"):
