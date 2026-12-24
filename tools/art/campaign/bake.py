@@ -304,7 +304,12 @@ for scene in (palace,village):
     rows = re.findall(r'"([frb.=#]+)"',block)
     start(len(rows[0])*32,len(rows)*32)
     scene()
-    art.save(out/(name+".png"))
+    if scene == palace:
+        # Keep consuming the original RNG sequence for village and recruits.
+        import runpy
+        runpy.run_path(str(Path(__file__).resolve().parents[1]/"scenery/bake.py"))
+    else:
+        art.save(out/(name+".png"))
 
 
 ink, gold, white = "19162b","ffcd53","fffbe1"
