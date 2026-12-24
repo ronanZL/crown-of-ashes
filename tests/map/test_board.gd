@@ -117,18 +117,33 @@ func _input_cases() -> void:
 
 
 func _pixels() -> void:
+    units[3].hp = 9
+    board.refresh(view)
+    await RenderingServer.frame_post_draw
     var image := root.get_texture().get_image()
     check(image.get_pixel(167, 333).is_equal_approx(Color.MAGENTA), "路径未覆盖角色")
-    check(image.get_pixel(160, 354).b > 0.8, "我方血条")
+    check(image.get_pixel(160, 357).is_equal_approx(Color.BLACK), "满血默认隐藏血条")
+    check(image.get_pixel(113, 465).is_equal_approx(Color.BLACK), "已行动满血默认隐藏血条")
+    check(image.get_pixel(375, 249).is_equal_approx(Board.RED), "受伤敌人显示红色血条")
+    check(image.get_pixel(391, 249).is_equal_approx(Board.INK), "半血保留右半空槽")
     check(image.get_pixel(100, 320).r > 0.1, "危险格")
-    check(image.get_pixel(205, 320).b > 0.3, "移动格")
+    var move := image.get_pixel(205, 320)
+    check(absf(move.b - 0.25) < 0.01 and move.b > move.g and move.g > move.r, "移动格淡蓝底色")
     check(image.get_pixel(167, 279).r > 0.1, "攻击格")
     check(image.get_pixel(198, 333).r > 0.8, "路径线")
     check(image.get_pixel(144, 310).r > 0.8, "选中角标")
-    var gray := image.get_pixel(113, 441)
-    check(gray.r > 0.2 and gray.r == gray.g and gray.g == gray.b, "已行动角色灰度")
-    check(image.get_pixel(113, 462).b > 0.8, "已行动血条保留阵营色")
+    check(image.get_pixel(113, 441).is_equal_approx(Color.MAGENTA), "已行动角色保留原色")
     check(image.get_pixel(130, 425).g > 0.6, "已行动勾标")
+    view.show_bars = true
+    board.refresh(view)
+    await RenderingServer.frame_post_draw
+    image = root.get_texture().get_image()
+    check(image.get_pixel(160, 357).is_equal_approx(Board.BLUE), "开启常显后我方满血条为蓝色")
+    check(image.get_pixel(113, 465).is_equal_approx(Board.BLUE), "已行动满血常显保留阵营色")
+    check(image.get_pixel(160, 354).is_equal_approx(Color.BLACK), "细血条让出脚部")
+    view.erase("show_bars")
+    units[3].hp = units[3].max_hp
+    board.refresh(view)
 
 
 func _run() -> void:
@@ -145,8 +160,7 @@ func _run() -> void:
     await process_frame
     check(probe.frames > 0 and probe.sprites.size() == 9, "绘制地形和九人")
     if DisplayServer.get_name() != "headless":
-        await RenderingServer.frame_post_draw
-        _pixels()
+        await _pixels()
     var path: Array = view.path
     units[0].pos = path.back()
     board.play_move(1, path, 1)
