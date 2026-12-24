@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://w7oiaoewrj7n"
+path="res://.godot/imported/terrain.png-b96f3598327cddb8fa02a6bc85e050e3.image"
+
+[deps]
+
+source_file="res://assets/extra/terrain.png"
+dest_files=["res://.godot/imported/terrain.png-b96f3598327cddb8fa02a6bc85e050e3.image"]
+
+[params]
