@@ -18,15 +18,25 @@ func commit_party(chapter: int, army: Array) -> void:
     if chapter < 0 or chapter in Frontier.SPECIAL:
         return
     for unit: Dictionary in army:
-        if unit.team == 0 and unit.id >= 1 and unit.id <= 34:
+        if unit.team == 0 and unit.id >= 1 and unit.id <= 34 and not unit.get("temporary",false):
             members[unit.id] = unit.duplicate(true)
+            members[unit.id].erase("battle")
+            members[unit.id].acted = false
 
 
 func party() -> Array:
     var ids := members.keys()
     ids.sort()
+    var order: Array = camp.get("order",[])
+    # Ignore stale and duplicate IDs from earlier deployments.
+    var chosen := []
+    for id: int in order:
+        if id in ids and id not in chosen:
+            chosen.append(id)
+            ids.erase(id)
+    chosen.append_array(ids)
     var result := []
-    for id: int in ids:
+    for id: int in chosen:
         result.append(members[id].duplicate(true))
     return result
 

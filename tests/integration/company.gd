@@ -28,6 +28,9 @@ func _initialize() -> void:
         run.company.commit_party(index,historical)
     var normal := run.company.party()
     check(normal.size() == 3 and normal[0].xp == 49 and normal[0].name == "艾德里安","特殊视角不得覆盖常规队伍")
+    run.company.camp.order = [2,99,2,3]
+    var ordered := run.company.party()
+    check(ordered.size() == 3 and ordered[0].id == 2 and ordered[1].id == 3 and ordered[2].id == 1,"编队顺序过滤重复和缺席")
     run.company.camp = {"ap":2, "stock":[{"qty":4}]}
     run.company.choices = {"route":"9B"}
     run.flags.event = {"taken":[7]}

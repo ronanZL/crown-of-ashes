@@ -164,6 +164,8 @@ func restore(saved: Dictionary, note: String) -> void:
     rows = campaign.data.rows
     position_board()
     army = saved.army.duplicate(true)
+    # 补齐旧版缺失的武器、成长字段，保留入场时的冻结均级。
+    Run.Growth.prepare(army)
     team = 0
     turn = saved.turn
     campaign.serial += 1
@@ -429,17 +431,24 @@ func travel(u: Dictionary, dest: Vector2i) -> void:
 
 func fight(a: Dictionary, d: Dictionary) -> void:
     var events: Array = combat.resolve(a, d, rows, rng)
+    await present_exchange(a,d,events)
+
+
+func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
+    var actors: Dictionary = {a.id:a,d.id:d}
+    for unit: Dictionary in army:
+        actors[unit.id] = unit
     var staged := cinematic and not instant and not events.is_empty()
     if staged:
         hidden_ids = [a.id, d.id]
         hover_cell = NONE
         message = "%s 与 %s 交战" % [a.name, d.name]
         refresh()
-        await duel.play(board, a, d, events, fast)
+        await duel.play(board, a, d, events, fast, false, army)
         hidden_ids = []
     for event: Dictionary in events:
-        var source: Dictionary = a if event.source == a.id else d
-        var victim: Dictionary = d if event.target == d.id else a
+        var source: Dictionary = actors[event.source]
+        var victim: Dictionary = actors[event.target]
         victim.hp = maxi(0, victim.hp - event.damage)
         var result := "闪避"
         if event.hit:

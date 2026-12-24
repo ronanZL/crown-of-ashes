@@ -19,6 +19,7 @@ var font := SystemFont.new()
 var backdrop: Texture2D
 var stages: Dictionary = {}
 var units: Array[Dictionary] = []
+var actors: Dictionary = {}
 var cells: Array[Vector2] = []
 var records: Array = []
 var elapsed := 0.0
@@ -49,11 +50,14 @@ func set_stage(chapter: int) -> void:
     backdrop = stages[chapter]
 
 
-func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool, showcase := false) -> void:
+func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool, showcase := false, participants: Array = []) -> void:
     demo = showcase
     field = board
     original = board.transform
     units.assign([a, b] if a.team == 0 else [b, a])
+    actors = {a.id:a,b.id:b}
+    for participant: Dictionary in participants:
+        actors[participant.id] = participant
     cells.clear()
     for u: Dictionary in units:
         cells.append(board.to_global(Vector2(u.pos) * 32 + Vector2(16, 16)))
@@ -62,7 +66,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     beats.clear()
     ending = ENTER if not demo else 0.0
     for event: Dictionary in events:
-        var source := a if event.source == a.id else b
+        var source: Dictionary = actors[event.source]
         var beat := Rhythm.new(source.kind, event, ending)
         beats.append(beat)
         ending = beat.end
@@ -130,12 +134,16 @@ func gauges(index: int, t: float, alpha: float) -> void:
             break
     if demo:
         title = "暴 击" if current.crit else "普 通"
+    elif current.get("assist",false):
+        title = "协 攻"
     draw_rect(Rect2(0, 0, 1280, 114), Color(INK, alpha * 0.94))
     draw_rect(Rect2(0, 112, 1280, 2), Color(GOLD, alpha * 0.75))
     caption(title, 640, 60, 30, Color(GOLD, alpha))
     caption("第 %d 击" % [index + 1], 640, 91, 17, Color(CREAM, alpha))
     for i in 2:
         var u := units[i]
+        if current.get("assist",false) and actors[current.source].team == i and t < 0.98:
+            u = actors[current.source]
         var x := 52 + i * 680
         var color := Color("75d9ff") if i == 0 else Color("ff8d79")
         var hp := hp_before(index, u)
@@ -266,9 +274,13 @@ func _draw() -> void:
     var t := beat.phase(elapsed)
     var zoom := transition()
     var event: Dictionary = records[index]
-    var attacker := 0 if event.source == units[0].id else 1
+    var striker: Dictionary = actors[event.source]
+    var attacker: int = striker.team
+    var support: bool = event.get("assist",false) and striker.id != units[attacker].id
     var d := 1.0 if attacker == 0 else -1.0
     var bow := beat.kind == "bow"
+    var casting := beat.kind in ["magic","dragon"]
+    var ranged := bow or casting
     var landed: bool = event.hit and t >= IMPACT
     var dead: bool = landed and event.damage >= hp_before(index, units[1 - attacker])
     var kick := beat.impulse(t) if landed else 0.0
@@ -303,6 +315,13 @@ func _draw() -> void:
         var phase := fmod(elapsed * 1.7, 1.0)
         var angle := 0.0
         if i == attacker:
+            if support:
+                # 同伴从画外接力，主攻者留在后排，末击结束仍由原角色回到地图。
+                var step := smoothstep(0.0,0.16,t) * (1.0 - smoothstep(0.80,0.98,t))
+                draw_set_transform(pos + Vector2(-d*160, -25)*step,0,Vector2.ONE * size * (1.0-0.26*step))
+                art.draw_unit(self,units[i],Vector2.ZERO,"idle",phase)
+                draw_set_transform(Vector2.ZERO)
+                pos.x -= d*490*(1.0-step)
             var load := smoothstep(0.03,0.20,t) - smoothstep(0.22,0.36,t)
             var dash := smoothstep(0.23 if heavy else 0.15, IMPACT,t) - smoothstep(0.69,0.97,t)
             pos.x += d * ((630 - beat.distance) * dash - (44 if heavy else 23) * load)
@@ -311,13 +330,13 @@ func _draw() -> void:
                 angle = d * (-0.18 * load + 0.13 * kick)
             elif beat.kind == "fist":
                 pos.y += 13 * load
-            if t > (0.04 if bow or heavy else 0.29) and t < 0.72:
+            if t > (0.04 if ranged or heavy else 0.29) and t < 0.72:
                 pose = "attack"
-                var snap := 0.28 if bow else (0.43 if heavy else 0.40)
+                var snap := 0.28 if ranged else (0.43 if heavy else 0.40)
                 phase = 0.1 if t < snap else 0.36
-                if t > (0.31 if bow else 0.54):
+                if t > (0.31 if ranged else 0.54):
                     phase = 0.60 if t < 0.66 else 0.86
-            elif not bow and dash > 0:
+            elif not ranged and dash > 0:
                 pose = "walk"
                 phase = fmod(t * 4, 1.0)
         elif event.hit:
@@ -336,8 +355,10 @@ func _draw() -> void:
             pos += Vector2(d * 106, -32) * dodge
         if size > 0.01:
             draw_set_transform(pos, angle, Vector2.ONE * size)
-            art.draw_unit(self, units[i], Vector2.ZERO, pose, phase)
+            art.draw_unit(self, striker if i == attacker else units[i], Vector2.ZERO, pose, phase)
             draw_set_transform(Vector2.ZERO)
+    if casting:
+        spell(t,d,hit_pos,landed,beat.kind == "dragon")
     if bow and t >= 0.28:
         var flight := inverse_lerp(0.28, IMPACT, t)
         if flight < 1.0 or (not event.hit and flight < 1.85):
@@ -352,3 +373,26 @@ func _draw() -> void:
     if elapsed < beat.cue and event.crit:
         critical_cue(beat,attacker)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
+
+
+func spell(t: float, d: float, target: Vector2, hit: bool, fire: bool) -> void:
+    if t < 0.09 or t >= 0.67:
+        return
+    var tint := Color("ffad4f") if fire else Color("7fe5ff")
+    var origin := target - Vector2(512*d,54)
+    var windup := smoothstep(0.09,0.27,t)
+    var fade := 1.0 - smoothstep(0.31,0.45,t)
+    if fade > 0:
+        for i in 2:
+            draw_arc(origin,windup*(44+i*15),t*8,TAU+t*8,6,Color(tint,fade),3)
+        glint(origin,23*windup,Color(CREAM,fade))
+    var flight := maxf(0.0,(t-0.28)/(IMPACT-0.28))
+    if hit:
+        flight = minf(flight,1.0)
+    for i in 13:
+        var progress := maxf(0.0,flight-i*0.024)
+        var point := origin.lerp(target,progress)
+        point.y -= sin(PI*progress)*60
+        var power := windup * (1.0-i/13.0) * (1.0-smoothstep(IMPACT,0.62,t))
+        draw_circle(point,26*power,Color(tint,0.54*power))
+        draw_circle(point,14*power,Color(CREAM,power))

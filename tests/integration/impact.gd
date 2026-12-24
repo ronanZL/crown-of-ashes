@@ -93,6 +93,31 @@ func run() -> void:
     key(KEY_ESCAPE)
     check(game.board.transform == initial and game.hidden_ids.is_empty() and game.hud.modulate.a == 1.0,"skip restores camera")
     check(game.army[3].hp == 0 and game.army[2].acted,"skip during cue applies once")
+    # 跳过协攻时只能扣一次血，反击仍指向主攻人，不能误伤援手。
+    game.start()
+    game.mode = "busy"
+    var leader: Dictionary = game.army[2]
+    var foe: Dictionary = game.army[3]
+    var helper: Dictionary = game.army[1]
+    leader.pos = Vector2i(5,3)
+    helper.pos = Vector2i(6,4)
+    var strikes := [
+        {"source":leader.id,"target":foe.id,"hit":true,"damage":6,"crit":false},
+        {"source":helper.id,"target":foe.id,"hit":true,"damage":5,"crit":false,"assist":true},
+        {"source":foe.id,"target":leader.id,"hit":true,"damage":4,"crit":false},
+    ]
+    game.present_exchange(leader,foe,strikes)
+    duel.set_process(false)
+    check(duel.beats[1].kind == helper.kind and duel.actors[helper.id].name == "罗兰","援手身份及武器")
+    await capture("assist",duel.beats[1].contact)
+    key(KEY_ESCAPE)
+    check(leader.hp == 14 and helper.hp == helper.max_hp and foe.hp == 7,"协攻、反击各一次")
+    helper.kind = "magic"
+    game.present_exchange(helper,foe,[{"source":2,"target":101,"hit":true,"damage":3,"crit":false}])
+    duel.set_process(false)
+    await capture("spell",duel.beats[0].contact*0.86 + duel.ENTER*0.14)
+    key(KEY_ESCAPE)
+    check(foe.hp == 4 and not duel.visible,"法术结算")
     if not failed:
         print("IMPACT_OK")
     quit(int(failed))

@@ -37,6 +37,8 @@ func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
         flags = {}
     var army := Growth.carry([] if index in Frontier.SPECIAL else company.party(), data.army)
     for u: Dictionary in army:
+        if index in Frontier.SPECIAL and u.team == 0:
+            u.temporary = true
         u.acted = false
     average = Growth.prepare(army)
     book.reset()
@@ -85,7 +87,8 @@ func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
     for event: Dictionary in events:
         if event.source == ally.id:
             damage += event.damage
-    var result := Growth.award(ally,foe,damage,foe.hp <= 0,average,seed_value)
+    var lethal: bool = foe.hp <= 0 and not events.is_empty() and events.back().source == ally.id
+    var result := Growth.award(ally,foe,damage,lethal,average,seed_value)
     if result.gain > 0:
         report = "%s  经验 +%d" % [ally.name,result.gain]
         if result.levels:

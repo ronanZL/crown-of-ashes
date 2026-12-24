@@ -2,6 +2,7 @@ extends RefCounted
 
 const Maps := preload("res://core/contracts/campaign_maps.gd")
 const Trial := preload("res://core/contracts/trial.gd")
+const Roster := preload("res://progression/roster.gd")
 
 
 static func chapter(index: int) -> Dictionary:
@@ -55,17 +56,12 @@ static func chapter(index: int) -> Dictionary:
 
 static func _army(index: int) -> Array:
     var roster := Trial.roster()
-    var army := roster.slice(0, 3)
+    var army := []
     var positions := [Vector2i(7, 1), Vector2i(5, 2), Vector2i(9, 2)]
     if index == 1:
         positions = [Vector2i(4, 11), Vector2i(6, 10), Vector2i(3, 10)]
-    for i in army.size():
-        var ally: Dictionary = army[i]
-        ally.pos = positions[i]
-        ally.merge({
-            "level": [1, 18, 1][i], "xp": 0, "rank": "normal",
-            "mag": [2, 2, 1][i], "res": [3, 8, 4][i],
-        })
+    for i in positions.size():
+        army.append(Roster.make(i + 1, positions[i]))
 
     var templates: Dictionary = {}
     for enemy: Dictionary in roster.slice(3):
@@ -157,20 +153,8 @@ static func _visit(site: Vector2i, army: Array, flags: Dictionary, event: Dictio
     flags[key] = true
     event.message = ("布鲁诺加入！「妹妹，带大伙儿走。门口有我！」" if forge
         else "莉娅加入！「他们踩坏了我的套索。桥头的弓手交给我。」")
-    var reach := 1 if forge else 2
-    var hp := 25 if forge else 18
-    event.recruit = {
-        "id": id, "team": 0, "name": "布鲁诺" if forge else "莉娅",
-        "role": "战士" if forge else "猎人", "sprite": "bruno" if forge else "lia",
-        "pos": pos, "level": 3 if forge else 2, "xp": 0, "rank": "normal",
-        "hp": hp, "max_hp": hp, "str": 10 if forge else 6, "mag": 0,
-        "skl": 6 if forge else 10, "spd": 7 if forge else 9, "luck": 5,
-        "def": 6 if forge else 3, "res": 1 if forge else 3, "con": 12 if forge else 6,
-        "mov": 5 if forge else 6, "mounted": false, "acted": true,
-        "weapon": "铁斧" if forge else "铁弓", "kind": "axe" if forge else "bow",
-        "mt": 10 if forge else 6, "hit": 75 if forge else 85, "wt": 11 if forge else 5,
-        "crit": 0, "min_range": reach, "max_range": reach,
-    }
+    event.recruit = Roster.make(id, pos)
+    event.recruit.acted = true
 
 
 # 按地形连通距离搜索，等距时固定上右下左，确保回溯后落点一致。
