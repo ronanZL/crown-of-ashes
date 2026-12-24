@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal closed()
 
 const Ledger = preload("res://camp/ledger.gd")
@@ -270,7 +272,7 @@ func _details(key: String) -> void:
     _text("单价 %d 金　　库存 %d　　%s" % [ledger.price(key),c.inventory.get(key,0),supply],689,321,533,19,SOFT)
     if not c.order.is_empty():
         var u: Dictionary = ledger.members[c.order[member]]
-        _button(MEMBER,"%s　·　%s　　 切换成员  Tab / Y" % [u.name,u.role])
+        _button(MEMBER,"%s　·　%s　　 切换成员" % [u.name,u.role])
         var info := preview(u,key,item)
         _text(info[0],689,444,533,21,RED if str(info[0]).begins_with("需") or info[0]=="职业不符" else SEA)
         _text(info[1],689,485,533,19,PALE)
@@ -325,6 +327,14 @@ func _draw() -> void:
     _text("%d / %d" % [_page()+1,ceili(float(items.size())/PAGE)],404,601,122,19,SOFT,HORIZONTAL_ALIGNMENT_CENTER)
     _details(items[selected])
     draw_rect(Rect2(34,634,1210,1),BORDER)
-    _text("左右分类　上下选择　Q / E 或肩键翻页　回车 / A 购买　Esc / B 返回",34,672,1020,18,PALE)
+    var pairs := [["accept","确认购买" if confirming else "购买"],["back","取消" if confirming else "返回"]]
+    if not confirming:
+        if not c.order.is_empty():
+            var host := get_parent().get_parent()
+            var hud: Variant = host.get("hud") if host else null
+            pairs.append(["panel" if hud != null and hud.controls == "keys" else "threat","切换成员"])
+        pairs.append_array([["prev","上一页"],["next","下一页"],["left","上类"],["right","下类"],
+            ["up","上一项"],["down","下一项"]])
+    Prompts.footer(self,font,pairs,Vector2(551,661),1034.0)
     _text(note if note!="" else "购入后送至军团仓库。售出物品仍保留收藏记录。",34,702,1010,17,SEA)
     _button(BACK,"取消购买" if confirming else "返回")

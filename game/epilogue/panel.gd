@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal closed()
 signal new_cycle(data: Dictionary)
 
@@ -347,9 +349,16 @@ func _draw() -> void:
     draw_rect(Rect2(415,596,794,1),EDGE)
     label("本周目 %d 人　 阵亡 %d　 负伤 %d　 离队 %d　 个人任务 %d　 S %d　 A★ %d" % [
         c.total,c.lost,c.hurt,c.away,c.tasks,c.lovers,c.stars],415,632,19,MUTED,794,CENTER)
-    label("上下 / 滚轮　翻页　　 左右 / 肩键　换章　　 回车 / A　下一页　　 Tab / Y　新周目　　 Esc / B　返回",38,697,18,MUTED,1204,CENTER)
     if menu>=0:
         draw_menu()
+        return
+    # 键盘左右换章、侧栏键开新周目，手柄则用肩键和威胁键。
+    var hud: Variant = get_parent().get("hud")
+    var keyboard: bool = hud != null and hud.controls == "keys"
+    var pairs := [["accept","下一页"],["back","返回"],["panel" if keyboard else "threat","新周目"],
+        ["up","上一页"],["down","下一页"],["left" if keyboard else "prev","上一章"],
+        ["right" if keyboard else "next","下一章"]]
+    Prompts.footer(self,font,pairs,Vector2(640,690),1180.0)
 
 
 func draw_menu() -> void:
@@ -370,4 +379,6 @@ func draw_menu() -> void:
         label(captions[i],351,int(option(i).position.y)+35,20,GOLD if i==menu else PALE,578,CENTER)
     if confirm:
         label("本次使用 %d 积分。开始后由主菜单接管新旅程。" % Cycle.cost(choices),342,480,20,PALE,596,CENTER)
-    label(note if note!="" else "上下选择　 A 确认　 B 返回",342,565,18,SEA,596,CENTER)
+    label(note,342,565,18,SEA,596,CENTER)
+    Prompts.footer(self,font,[["accept","确认"],["back","返回调整" if confirm else "取消"],
+        ["up","上一项"],["down","下一项"]],Vector2(640,690),800.0)

@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal closed()
 
 const Q = preload("res://personal/quests.gd")
@@ -273,12 +275,17 @@ func _draw() -> void:
         _growth()
         _story()
         _equipment()
-    _text("方向键 / 左摇杆   选择       Enter / A   确定       Esc / B   返回", 46, 688, 630, 16, MUTED)
     _text(_message, 690, 688, 540, 16, GOLD, false, HORIZONTAL_ALIGNMENT_RIGHT)
     if _conditions:
         _requirements()
     elif not _pending.is_empty():
         _warning()
+    var pairs := [["accept", "确认"], ["back", "返回" if _pending.is_empty() else "取消"]]
+    if not _pending.is_empty():
+        pairs.append_array([["left", "左选项"], ["right", "右选项"]])
+    elif not _conditions and buttons.size() > 1:
+        pairs.append_array([["up", "上一项"], ["down", "下一项"]])
+    Prompts.footer(self, _regular, pairs, Vector2(360, 682), 630.0)
     for i in buttons.size():
         var b := buttons[i]
         var rect: Rect2 = b.rect

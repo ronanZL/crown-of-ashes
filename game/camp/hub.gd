@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal command(key: String, unit_id: int)
 
 const Gear = preload("res://camp/gear.gd")
@@ -458,6 +460,15 @@ func marker(i: int) -> Rect2:
     return Rect2(p-Vector2(74,68),Vector2(148,110))
 
 
+func _touch_footer() -> bool:
+    var hud: Variant = get_parent().get("hud")
+    return hud != null and hud.controls == "touch"
+
+
+func _touch_slot(i: int) -> Rect2:
+    return Rect2(866+i*127,650,120,50)
+
+
 func _input(event: InputEvent) -> void:
     if collection.visible or not is_visible_in_tree() or rows.is_empty():
         return
@@ -474,6 +485,14 @@ func _input(event: InputEvent) -> void:
             return
         if not event is InputEventMouseMotion and not (click and event.button_index == MOUSE_BUTTON_LEFT):
             return
+        if click and _touch_footer():
+            for i in 3:
+                if _touch_slot(i).has_point(pos):
+                    if i == 2:
+                        back()
+                    else:
+                        step("up" if i == 0 else "down")
+                    return
         for i in rows.size():
             var over := i >= first_row and i < first_row+VISIBLE_ROWS and slot(i).has_point(pos)
             if over or (page == "world" and i < (5 if ledger.cleared >= 10 else 4) and marker(i).has_point(pos)):
@@ -610,5 +629,11 @@ func _draw() -> void:
         hint = "确认出售一件。强化费用与材料不退还。"
     label(hint,36,667,19,PALE,850)
     label(note,36,699,18,SEA,850)
-    label("方向键 / 左摇杆　选择",898,667,17,SOFT,346,HORIZONTAL_ALIGNMENT_RIGHT)
-    label("回车 / A　确认　　 Esc / B　返回",898,699,17,SOFT,346,HORIZONTAL_ALIGNMENT_RIGHT)
+    if _touch_footer():
+        for i in 3:
+            var rect := _touch_slot(i)
+            panel(rect,INK,BORDER)
+            label(["上一项","下一项","返回"][i],int(rect.position.x),682,18,PALE,120,HORIZONTAL_ALIGNMENT_CENTER)
+    else:
+        Prompts.footer(self,font,[["up","上一项"],["down","下一项"]],Vector2(1060,660),360.0)
+        Prompts.footer(self,font,[["accept","确认"],["back","返回"]],Vector2(1060,695),360.0)

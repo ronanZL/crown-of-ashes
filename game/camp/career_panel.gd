@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal closed()
 
 const Desk = preload("res://camp/career_desk.gd")
@@ -205,6 +207,13 @@ func _draw() -> void:
         610,48,632,21,Hub.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
     _box(BACK,Hub.INK,Hub.BORDER)
     _text("取消确认" if confirming else "返回营地",1070,681,172,19,Hub.PALE,HORIZONTAL_ALIGNMENT_CENTER)
+    var pairs := [["back","取消" if confirming else "返回"]]
+    if not rows.is_empty():
+        if rows[selected].reason == "":
+            pairs.push_front(["accept","确认" if confirming else "选择"])
+        if not confirming:
+            pairs.append_array([["up","上一项"],["down","下一项"]])
+    Prompts.footer(self,font,pairs,Vector2(538,660),1004.0)
     if current.is_empty():
         _text("此成员没有可用的职业资料。",36,118,700,22,Hub.SOFT)
         return
@@ -237,7 +246,7 @@ func _draw() -> void:
         _box(ACTION,SELECT if row.reason == "" else Hub.INK,Hub.GOLD if confirming else Hub.BORDER)
         var action: String = ("确认转为" if confirming else "选择")+row.id
         _text(action if row.reason == "" else "暂不可转职",898,597,344,21,Hub.PALE,HORIZONTAL_ALIGNMENT_CENTER)
-    var hint := "方向键 / 摇杆选择　　回车 / A 确认　　Esc / B 返回"
+    var hint := ""
     if not row.is_empty() and not row.returned.is_empty():
-        hint += "　　归库："+"、".join(row.returned)
-    _text(note if note != "" else hint,36,681,1004,19,Hub.SEA if note != "" else Hub.SOFT)
+        hint = "归库："+"、".join(row.returned)
+    _text(note if note != "" else hint,36,703,1004,19,Hub.SEA if note != "" else Hub.SOFT)

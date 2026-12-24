@@ -1,5 +1,7 @@
 extends Control
 
+const Prompts = preload("res://ui/prompts.gd")
+
 signal closed()
 
 const Bonds = preload("res://skills/bonds.gd")
@@ -33,7 +35,6 @@ var pending := ""
 var hover := ""
 var stick := Vector2.ZERO
 var latched := false
-var pad := false
 var regular := SystemFont.new()
 var bold := SystemFont.new()
 var sky: Texture2D
@@ -324,7 +325,6 @@ func _input(event: InputEvent) -> void:
         return
     var op := ""
     if event is InputEventMouse:
-        pad = false
         _mouse(event)
         get_viewport().set_input_as_handled()
         return
@@ -332,10 +332,8 @@ func _input(event: InputEvent) -> void:
         op = KEYS.get(event.keycode,"")
         if event.echo and op not in ["up","down"]:
             return
-        pad = false
     elif event is InputEventJoypadButton and event.pressed:
         op = PAD.get(event.button_index,"")
-        pad = true
     elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
         stick[event.axis] = event.axis_value
         if stick.length() < 0.4:
@@ -343,7 +341,6 @@ func _input(event: InputEvent) -> void:
         if latched or stick.length() < 0.6:
             return
         latched = true
-        pad = true
         if absf(stick.x) > absf(stick.y):
             op = "right" if stick.x > 0 else "left"
         else:
@@ -386,8 +383,16 @@ func _panel_header() -> void:
     _box(Rect2(1125,22,115,47),Color("20344f"),GOLD if hover == "close" else EDGE)
     _text(1125,52,"返  回",19,IVORY,115,HORIZONTAL_ALIGNMENT_CENTER)
     draw_rect(Rect2(0,666,1280,54),Color("0c1627"))
-    _text(42,700,"方向键  选择     ← →  切换栏     Q / E  换页     Enter  确认     Esc  返回" if not pad
-        else "十字键 / 左摇杆  选择     左右  切换栏     LB / RB  换页     A  确认     B  返回",17,MUTED)
+    if modal.is_empty():
+        var pairs := [["back","返回"]]
+        if not peers.is_empty():
+            # 键盘空格用于确认，此页用侧栏键翻到下一页。
+            var hud: Variant = get_parent().get("hud")
+            var next_page := "panel" if hud != null and hud.controls == "keys" else "next"
+            pairs.push_front(["accept","确认" if right else "进入"])
+            pairs.append_array([["prev","上一页"],[next_page,"下一页"],["left","伙伴"],["right","操作"],
+                ["up","上一项"],["down","下一项"]])
+        Prompts.footer(self,regular,pairs,Vector2(539,693),1010.0)
     _text(930,700,"单身模式  " + ("开" if camp.relationships.get("single",false) else "关"),17,GOLD,306,HORIZONTAL_ALIGNMENT_RIGHT)
 
 
@@ -529,3 +534,5 @@ func _draw() -> void:
         var x := 560 if pending == "" else 662
         _box(Rect2(x,435,160,44),IVORY if hover == "ok" else GOLD,GOLD)
         _text(x,464,"确认" if pending != "" else "继续",18,PANEL,160,HORIZONTAL_ALIGNMENT_CENTER,true)
+        Prompts.footer(self,regular,[["accept","确认" if pending != "" else "继续"],
+            ["back","取消" if pending != "" else "返回"]],Vector2(640,693),740.0)
