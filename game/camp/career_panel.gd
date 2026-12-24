@@ -3,6 +3,7 @@ extends Control
 const Prompts = preload("res://ui/prompts.gd")
 
 signal closed()
+signal promoted(before: Dictionary, after: Dictionary)
 
 const Desk = preload("res://camp/career_desk.gd")
 const Careers = Desk.Careers
@@ -85,9 +86,12 @@ func _accept() -> void:
         return
     note = ""
     if confirming:
+        var before := unit.duplicate(true)
         var result := Desk.change(unit,camp,chapter,rows[selected].id)
         note = result.message
         _refresh()
+        if result.ok:
+            promoted.emit(before,unit.duplicate(true))
     else:
         confirming = true
         queue_redraw()

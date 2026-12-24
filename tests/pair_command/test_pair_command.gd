@@ -99,7 +99,15 @@ func run() -> void:
     check(game.duel.visible and game.duel.records[1].get("assist",false),"联击演出")
     await process_frame
     game.duel.skip()
-    await create_timer(1.25).timeout
+    var rewarded := false
+    for frame in 180:
+        await process_frame
+        if game.celebration.visible:
+            rewarded = true
+            game.celebration.skip()
+        if game.mode=="idle":
+            break
+    check(rewarded and game.campaign.celebrations.is_empty(),"双人战技成长演出完成")
     check(game.mode == "idle" and a.acted and b.battle.assisted and not b.acted,"行动结束")
     check(d.hp < 150 and a.durability == 4 and b.durability == 4,"真实伤害与一次收费")
     check(a.battle.has("duo_bonus") and a.battle.duos == ["1-3"],"战后效果")

@@ -33,6 +33,9 @@ func prepare_arts(army: Array) -> void:
     Magic.prepare(army,skill_chapter())
 
 
+# 这一队列只供本次演出使用，不进入战役快照。
+var capture_growth := false
+var celebrations: Array = []
 var mission: Dictionary = {}
 var at_camp := false
 var company := Company.new()
@@ -332,9 +335,12 @@ func markers() -> Dictionary:
 
 func grant_objective(u: Dictionary, points: int) -> String:
     var rate := roundi(mission.get("rate",100)*company.camp.get("xp_percent",100)/100.0)
+    var before := u.duplicate(true) if capture_growth else {}
     var result := Growth.objective(u,points,average,seed_value,rate)
     if result.gain==0:
         return ""
+    if capture_growth:
+        celebrations.append([before,u.duplicate(true)])
     return "　%s 经验 +%d" % [u.name,result.gain] + ("　升至 Lv.%d"%u.level if result.levels else "")
 
 
@@ -358,8 +364,11 @@ func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
             points += 1
         Careers.train(ally,ally.kind,points)
     var rate := roundi(mission.get("rate",100)*company.camp.get("xp_percent",100)/100.0)
+    var before := ally.duplicate(true) if capture_growth else {}
     var result := Growth.award(ally,foe,damage,lethal,average,seed_value,rate)
     if result.gain > 0:
+        if capture_growth:
+            celebrations.append([before,ally.duplicate(true)])
         report = "%s  经验 +%d" % [ally.name,result.gain]
         if result.levels:
             report += "  升至 Lv.%d" % ally.level

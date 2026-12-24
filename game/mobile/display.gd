@@ -383,7 +383,11 @@ func _inspect(pos: Vector2) -> void:
 
 func _activate(key: String, p: Vector2) -> void:
     match key:
-        "@back": _back()
+        "@back": _key(KEY_ESCAPE)
+        "@left": _key(KEY_LEFT)
+        "@right": _key(KEY_RIGHT)
+        "@prev": _key(KEY_Q)
+        "@next": _key(KEY_SPACE)
         "@up": _key(KEY_UP)
         "@down": _key(KEY_DOWN)
         "@accept": _key(KEY_ENTER)

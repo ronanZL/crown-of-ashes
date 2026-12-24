@@ -57,7 +57,13 @@ var cinematic := true
 var duel := Duel.new()
 var hidden_ids: Array = []
 var threat := false
-var instant := false
+var status_screen := preload("res://status/panel.gd").new()
+var status_reasons: Array = []
+var celebration := preload("res://celebration/panel.gd").new()
+var instant := false:
+    set(value):
+        instant = value
+        campaign.capture_growth = not instant
 var message := ""
 var previous := ""
 var confirmation := ""
@@ -140,6 +146,10 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(ending)
     ending.closed.connect(func() -> void: action("menu"))
     ending.new_cycle.connect(start_cycle)
+    add_child(status_screen)
+    add_child(celebration)
+    careers.promoted.connect(celebrate.bind("career"))
+    campaign.capture_growth = not instant
     position_board()
     refresh()
 
@@ -152,7 +162,7 @@ func at(cell: Vector2i) -> Dictionary:
 
 
 func outside_hud() -> bool:
-    return mode in ["camp","careers","personal","bonds","ending"]
+    return mode in ["camp","careers","personal","bonds","ending","reward","status"]
 
 
 func refresh() -> void:
@@ -288,6 +298,8 @@ func leave_campaign() -> void:
 
 
 func position_board() -> void:
+    duel.encounter.seen.clear()
+    campaign.celebrations.clear()
     pins = []
     intel_dirty = true
     var dims := Vector2(rows[0].length(),rows.size())
@@ -611,7 +623,12 @@ func skill_action(key: String) -> void:
         return_camp()
         return
     if key == "study":
+        var before := skill_unit.duplicate(true)
         await SpellCommands.study(self)
+        if message.begins_with("已习得") and before.get("spells",[])!=skill_unit.get("spells",[]):
+            var after := skill_unit.duplicate(true)
+            after.learned_name = message.trim_prefix("已习得").trim_suffix("。")
+            await celebrate(before,after,"skill")
         return
     if key == "presets":
         var options := []
@@ -695,6 +712,7 @@ func start_cycle(data: Dictionary) -> void:
     next.book = campaign.book
     next.book.reset()
     campaign = next
+    campaign.capture_growth = not instant
     rng = stream
     army = party
     team = 0
@@ -931,7 +949,22 @@ func press(cell: Vector2i) -> void:
     refresh()
 
 
+func inspect_unit(unit: Dictionary) -> void:
+    var prior := mode
+    status_reasons = ContextOrders.unavailable(self)
+    mode = "status"
+    refresh()
+    status_screen.open(self,unit)
+    await status_screen.closed
+    status_screen.hide()
+    status_reasons = []
+    mode = prior
+    refresh()
+
+
 func request(key: String) -> void:
+    if mode in ["status","reward"]:
+        return
     sound.cue("dismiss" if key in ["cancel","dismiss","answer_return"] else "button")
     if not confirmation.is_empty():
         var pending := confirmation
@@ -1030,14 +1063,14 @@ func action(key: String) -> void:
         toggle_overview()
         return
     elif key=="inspect" and mode=="idle" and not at(hover_cell).is_empty():
-        await Orders.inspect_unit(self,at(hover_cell))
+        await inspect_unit(at(hover_cell))
         return
     elif key in ["weapons","strike","inspect","bag","heal","magic","duo","personal","art"] and mode in ["selected","moved"]:
         if pending_weapon>=0 and key!="inspect":
             pending_weapon = -1
             update_range()
         if key=="inspect":
-            await Orders.inspect_unit(self)
+            await inspect_unit(selected)
             return
         if key in ["weapons","strike"]:
             if campaign.chapter<0:
@@ -1277,6 +1310,24 @@ func fight(a: Dictionary, d: Dictionary) -> void:
     await present_exchange(a,d,events)
 
 
+func celebrate(before: Dictionary, after: Dictionary, kind: String) -> void:
+    if instant:
+        return
+    var prior := mode
+    mode = "reward"
+    careers.hide()
+    hud.hide()
+    await celebration.play(before,after,kind,fast,duel.reduced)
+    mode = prior
+    refresh()
+
+
+func present_growth() -> void:
+    while not campaign.celebrations.is_empty():
+        var pair: Array = campaign.celebrations.pop_front()
+        await celebrate(pair[0],pair[1],"xp")
+
+
 func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
     var actors: Dictionary = {a.id:a,d.id:d}
     for unit: Dictionary in army:
@@ -1288,6 +1339,7 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         hover_cell = NONE
         message = "%s 与 %s 交战" % [a.name, d.name]
         refresh()
+        duel.exchange = duel.encounter.take(campaign.chapter,a if a.team==0 else d,d if a.team==0 else a)
         await duel.play(board, a, d, main, fast, false, army)
         hidden_ids = []
     for event: Dictionary in events:
@@ -1323,6 +1375,7 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
             sound.cue("reward")
     if staged:
         refresh()
+    await present_growth()
 
 
 func ask(title: String, body: String, options: Array) -> String:
@@ -1414,6 +1467,7 @@ func ended(phase: String = "action") -> bool:
             if not claimed.has(selected.pos):
                 claimed[selected.pos] = selected.id
                 campaign.report += campaign.grant_objective(selected,20)
+                await present_growth()
         if outcome.result.is_empty():
             return false
         clear_selection()
@@ -1451,6 +1505,7 @@ func phase_start(side: int, round_number: int) -> void:
 
 
 func finish_unit(waited := false) -> void:
+    await present_growth()
     if campaign.contemporary():
         Run.Quests.Battle.end_action(selected,waited,moved)
     selected.acted = true

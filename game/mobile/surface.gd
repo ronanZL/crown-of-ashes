@@ -120,6 +120,18 @@ func _camp() -> void:
     var hub: Node = game.hub
     heading = {"careers":"职业","personal":"个人资料","bonds":"支援","ending":"后日谈"}.get(game.mode,"行军营地")
     note = "在主画面查看详情"
+    if game.mode=="reward":
+        heading = "成长记录"
+        button("@accept","跳过",Rect2(390,480,500,84))
+        return
+    if game.mode=="status":
+        heading = "战场档案"
+        note = "横向翻页，上下滚动长文"
+        for i in 7:
+            button(["@prev","@next","@left","@right","@up","@down","@back"][i],
+                ["上一人","下一人","上一页","下一页","向上滚动","向下滚动","返回"][i],
+                Rect2(56+(i%2)*592,180+floori(i/2.0)*112,576,92))
+        return
     if game.mode == "camp" and not hub.collection.visible:
         heading = hub.NAMES.get(hub.page,"行军营地")
         if not hub.rows.is_empty():

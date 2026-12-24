@@ -27,6 +27,9 @@ var units: Array[Dictionary] = []
 var actors: Dictionary = {}
 var cells: Array[Vector2] = []
 var records: Array = []
+var encounter := preload("res://battle/duel/encounter.gd").new()
+var exchange: Array = []
+var speech_time := 0.0
 var elapsed := 0.0
 var speed := 1.0
 var map_scale := 1.0
@@ -84,6 +87,9 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         var beat := Rhythm.new(source.kind, event, ending)
         beats.append(beat)
         ending = beat.end
+    speech_time = 0.0
+    if demo:
+        exchange.clear()
     elapsed = 0.0
     speed = 1.65 if fast else 1.0
     show()
@@ -94,6 +100,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
 
 func skip() -> void:
     if visible:
+        exchange.clear()
         interrupted.emit()
         field.transform = original
         if sidebar:
@@ -106,6 +113,13 @@ func skip() -> void:
 func _process(delta: float) -> void:
     var before := elapsed
     elapsed += delta * speed
+    if not exchange.is_empty() and elapsed>=ENTER:
+        # 固定在双方落地的一帧，避免提前触发暴击与打击音效。
+        speech_time += elapsed-ENTER
+        elapsed = ENTER-0.0001
+        if speech_time>=2.05:
+            exchange.pop_front()
+            speech_time = 0.0
     for i in beats.size():
         var beat := beats[i]
         var hit: Dictionary = records[i]
@@ -470,6 +484,13 @@ func _draw() -> void:
     if elapsed < beat.cue and event.crit:
         critical_cue(beat,attacker,striker)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
+    if not exchange.is_empty() and speech_time>0:
+        var frame := Rect2(238,540,804,102)
+        draw_rect(frame,Color("0c1429f5"))
+        draw_rect(frame,GOLD,false,2)
+        var line: Array = exchange.front()
+        draw_string(font,Vector2(266,576),line[0],HORIZONTAL_ALIGNMENT_LEFT,750,22,GOLD)
+        draw_string(font,Vector2(266,616),line[1],HORIZONTAL_ALIGNMENT_LEFT,750,23,CREAM)
 
 
 func spell(t: float, hand: Vector2, target: Vector2, hit: bool, fire: bool) -> void:

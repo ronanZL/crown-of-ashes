@@ -22,7 +22,7 @@ func run() -> void:
     game.hover(Vector2i(7,6))
     await capture("m13-ready")
     button("inspect")
-    button("answer_stats")
+    check(game.status_screen.visible and game.status_screen.page==0,"查看能力")
     pad(JOY_BUTTON_B)
     check(game.mode=="selected" and game.snapshot()==saved,"查看角色未修改战局")
     button("weapons")

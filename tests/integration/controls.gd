@@ -129,7 +129,7 @@ func run() -> void:
     key(KEY_SPACE)
     pad(JOY_BUTTON_A)
     pad(JOY_BUTTON_X)
-    check(game.mode=="choice" and not game.army[1].acted,"X opens details")
+    check(game.mode=="status" and game.status_screen.visible and not game.army[1].acted,"X opens details")
     pad(JOY_BUTTON_B)
     key(KEY_X)
     check(game.mode == "idle" and game.army[1].acted, "wait")
