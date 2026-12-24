@@ -130,6 +130,15 @@ func fight(ch: int, lead: int) -> void:
                 var plan := Match.AI.choose(u,game.army,game.rows,game.board_script,game.combat)
                 if harbor and (plan.victim.is_empty() or plan.dest.x > 6):
                     move(index,u.pos)
+                elif ch == 9 and not harbor and plan.dest in path:
+                    # 雪堡的绞盘和城门留给王子，否则友军占位会使寻路失败。
+                    var stop: Vector2i = u.pos
+                    if stop in path:
+                        for cell: Vector2i in game.board_script.reachable(u,game.army,game.rows):
+                            if cell not in path:
+                                stop = cell
+                                break
+                    move(index,stop)
                 else:
                     move(index,plan.dest,plan.victim.get("pos",Match.NONE))
             decide()
