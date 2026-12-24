@@ -29,7 +29,7 @@ func _initialize() -> void:
     sample[12] = "rrbrrrrrrrr..=..=..f"
     for rows: Array in [[], [""], ["..", "."], [1], [".", null], ["?"], ["f\nr"]]:
         check(Atlas.field(rows, 5) == null, "非法地形")
-    for chapter in [-1, 4, 11]:
+    for chapter in [-1, 4, 20]:
         check(Atlas.field(sample, chapter) == null and Atlas.backdrop(chapter) == null, "章节范围")
     check(Atlas.field(sample, 9, "C") == null and Atlas.backdrop(9, "C") == null, "路线范围")
     check(Atlas.backdrop(9) == Atlas.backdrop(9, "A"), "北境默认路线")
@@ -46,7 +46,7 @@ func _initialize() -> void:
     _masks()
     var maps: Dictionary = {}
     var scenes: Dictionary = {}
-    var source := Atlas.TILES.get_image()
+    var source := Atlas.TILES
     for i in CHAPTERS.size():
         var texture := Atlas.field(sample, CHAPTERS[i], ROUTES[i])
         var background := Atlas.backdrop(CHAPTERS[i], ROUTES[i])

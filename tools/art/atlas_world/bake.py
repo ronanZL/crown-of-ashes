@@ -1,8 +1,9 @@
 """Python 3.12 + Pillow 13.0.0. Rebuild all seven regions without external art."""
-from math import sin
+from math import sin, cos, pi
 from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw, ImageColor
+from vistas import REGIONS, paint
 
 OUT = Path(__file__).resolve().parents[3] / 'game/assets/atlas_world'
 NAMES = ['cells', 'fort', 'west', 'ruins', 'snow', 'port', 'elm']
@@ -117,7 +118,7 @@ def elm(x, y, w):
 
 def ground(variant):
     start(32,32,floor)
-    if theme in (0,2,5):
+    if theme in (0,2,5,9,11,12,15,20,21,22,23,24):
         bricks(0,0,32,32,floor,8)
         if variant==0:
             d.line((2,0,8,5,5,11,12,14),tone(floor,.6))
@@ -129,16 +130,112 @@ def ground(variant):
         for _ in range(28):
             x,y = r(0,31),r(0,31)
             rect(x,y,r(1,4),1,tone(floor,choice([.78,1.17])))
-            if theme in (1,6):
+            if theme in (1,6,10,16,17,19):
                 d.line((x-2,y-2,x,y,x+1,y-3),tone(floor,.82))
         if theme==3 and variant%2==0:
             d.line((2,0,11,8,9,16,16,18,13,22),tone(floor,.63))
 
 
+def landmark(v):
+    """Only solid # cells receive architecture. No implied active objectives."""
+    name = REGIONS[theme-7][0]
+    if name in ('ravine','march','rampart'):
+        for x in range(0,32,6):
+            y = r(0,7)
+            rect(x,y,6,29-y,tone(stone,r(6,10)/10))
+            rect(x,y,2,r(8,19),tone(stone,1.3))
+            rect(x,y,6,4,'#e1f6ff' if name!='ravine' else '#f2a965')
+        if name=='rampart':
+            for x in (4,15,25):
+                d.polygon([(x-5,28),(x,r(1,10)),(x+4,28)],'#75b4dd')
+                d.line((x-4,25,x,8,x,21),'#f3ffff',2)
+    elif name in ('grove','ring'):
+        for x in (6,18,26):
+            d.line((x,0,x-3,14,x+3,23,x,29),tone(stone,.45),6)
+            d.line((x,0,x-3,14,x+3,23,x,29),tone(stone,1.37),2)
+        for _ in range(19):
+            oval(r(0,31),r(0,10),4,3,tone(leaf,r(6,13)/10))
+        if name=='ring':
+            d.ellipse((9,10,23,24),outline=cloth,width=2)
+        else:
+            for _ in range(6):
+                rect(r(2,30),r(8,19),2,2,'#b4ffd3')
+    elif name=='archive':
+        for y in (3,15):
+            rect(2,y,28,11,INK)
+            for x in range(3,29,3):
+                h = r(6,10)
+                rect(x,y+10-h,2,h,choice([cloth,'#ab4756','#528e88','#c3934b']))
+                rect(x,y+8,2,1,LIGHT)
+    elif name in ('standard','comrades','dawn'):
+        if name=='dawn':
+            arch(16,14,11,14,True)
+            flame(6+v,21,16)
+        else:
+            for x in range(0,32,5):
+                d.polygon([(x,28),(x,6),(x+2,r(0,4)),(x+4,6),(x+4,28)],tone(stone,1.32))
+                rect(x,10,1,18,tone(stone,.52))
+            rect(0,20,32,4,tone(stone,.55))
+            if name=='standard':
+                banner(16,4,7,21)
+            else:
+                for dx in (-1,1):
+                    d.line((16+9*dx,6,16-8*dx,25),INK,4)
+                    d.line((16+9*dx,6,16-8*dx,25),LIGHT,2)
+    elif name=='resonance':
+        # Recessed conduits, visually separate from objective icons.
+        rect(0,7,32,16,INK)
+        for y in (8,14,20):
+            rect(0,y,32,2,tone(cloth,.56))
+            rect(0,y,32,1,tone(cloth,.84))
+        for x in (4,23):
+            rect(x,4,5,22,stone)
+            rect(x,4,1,22,tone(stone,1.8))
+            for y in (5,23):
+                rect(x+1,y,3,2,GOLD)
+    elif name in ('founders','forgotten','balance'):
+        for rad in (13,10,6):
+            d.ellipse((16-rad,15-rad,16+rad,15+rad),fill=tone(stone,.6),outline=cloth)
+        for j in range(8):
+            a = j*pi/4
+            rect(15+int(12*cos(a)),14+int(12*sin(a)),3,3,LIGHT)
+        if name=='forgotten':
+            d.line((14,1,17,9,12,18,16,23,13,29),INK,3)
+        elif name=='balance':
+            d.line((2,15,30,15),LIGHT)
+            d.line((16,1,16,29),LIGHT)
+        else:
+            d.regular_polygon((16,15,6),8,fill=GOLD)
+    else:
+        for x in (0,26):
+            rect(x,0,6,29,tone(stone,1.45))
+            rect(x+2,3,3,22,tone(stone,.82))
+        if name=='sanctuary':
+            arch(16,12,9,15)
+            for x in (11,15,19):
+                rect(x,10,3,15,choice([GOLD,'#98efff','#ef798d']))
+        elif name=='covenant':
+            oval(16,14,10,10,GOLD)
+            oval(16,14,8,8,INK)
+            d.line((16,5,16,23),LIGHT,2)
+            d.line((8,13,24,13),LIGHT,2)
+        else:
+            banner(16,4,8,21)
+            if name=='crown':
+                d.polygon([(10,10),(13,14),(16,9),(19,14),(22,10),(21,18),(11,18)],LIGHT)
+            if name=='frontier':
+                for x in (0,8,16,24):
+                    rect(x,0,6,4,INK)
+            if name=='council':
+                rect(9,5,14,4,['#be5654','#4288aa','#6ca964','#a36ab3',GOLD][v%5])
+
+
 def obstacle(v):
     bricks(0,0,32,32,stone)
     rect(0,29,32,3,INK)
-    if theme==0:
+    if theme>=7:
+        landmark(v)
+    elif theme==0:
         arch(16,13,12,15,True)
         rect(14,18,5,5,'#a16b40')
         rect(16,19,1,3,INK)
@@ -197,6 +294,8 @@ def path(mask, bridge):
         ground(2)
     # Draw nested linked regions. All continuations meet exactly at cell edges.
     base = '#ba7544' if bridge else road
+    if bridge and theme >= 7:
+        base = '#728eaa' if theme in (13,14,15) else '#ac8652' if theme>=19 else '#b46b42'
     for w,c in [(13,INK if bridge else tone(base,.65)),(11,tone(base,1.3)),(10,base)]:
         rect(16-w,16-w,2*w,2*w,c)
         for i,(x,y) in enumerate([(16,0),(31,16),(16,31),(0,16)]):
@@ -213,7 +312,8 @@ def path(mask, bridge):
                 a,b = (j,i) if vertical else (i,j)
                 if img.getpixel((i,j))==ImageColor.getrgb(base):
                     if a%4 in (0,1):
-                        d.point((i,j), '#5b3638' if a%4==0 else '#ffbe68')
+                        d.point((i,j), (tone(base,.48) if a%4==0 else tone(base,1.53))
+                                if theme >= 7 else ('#5b3638' if a%4==0 else '#ffbe68'))
                     elif a%8==3 and b in (8,23):
                         d.point((i,j),INK)
     else:
@@ -221,6 +321,9 @@ def path(mask, bridge):
             rect(r(7,23),r(7,24),r(1,3),1,tone(base,choice([.86,1.15])))
         if theme==2:
             d.polygon([(16,11),(20,16),(16,21),(12,16)],outline='#dc9a60')
+        if theme in (11,12,15,20,21,22,23,24):
+            d.polygon([(16,10),(22,16),(16,22),(10,16)],outline=tone(road,1.36))
+            rect(15,15,3,3,tone(road,1.46))
 
 
 def river(mask):
@@ -244,7 +347,7 @@ def terrain(sheet):
                 ground(v%4)
                 if 4<=v<8:
                     oval(16,26,14,5,tone(floor,.55))
-                    if theme==4:
+                    if theme in (4,8,13,14,15):
                         pine(9,27,24)
                         pine(21,29,28)
                     else:
@@ -486,11 +589,16 @@ def duel():
 
 
 if __name__=='__main__':
-    sheet = Image.new('RGB',(512,896))
-    for theme,palette in enumerate(PALETTES):
+    palettes = PALETTES + [entry[1] for entry in REGIONS]
+    sheet = Image.new('RGB',(512,128*len(palettes)))
+    for theme,palette in enumerate(palettes):
         rng = Random(534+theme)
         r, choice = rng.randint, rng.choice
         floor,road,stone,leaf,water,cloth = ['#'+c for c in palette.split()]
         terrain(sheet)
-        duel()
+        if theme < 7:
+            duel()
+        else:
+            name, _, sky_colors = REGIONS[theme-7]
+            paint(name, sky_colors, rng).save(OUT/(name+'.png'))
     sheet.save(OUT/'terrain.png')
