@@ -13,6 +13,8 @@ const AndroidBridge = preload("res://mobile/android_bridge.gd")
 const Remap = preload("res://remap/panel.gd")
 var display: Display
 var remap: Remap
+var layout_index := 0
+const LAYOUTS := ["自动","上下交换","单屏","强制上下分区"]
 var session := Match.new()
 
 
@@ -41,6 +43,13 @@ func install_controls() -> void:
     session.remap_requested.connect(open_remap)
     if display:
         display.overlay = remap
+        session.hud.layout_name = LAYOUTS[0]
+        session.hud.action.connect(func(key: String) -> void:
+            if key=="layout":
+                layout_index = (layout_index+1)%LAYOUTS.size()
+                session.hud.layout_name = LAYOUTS[layout_index]
+                display.set_layout(layout_index==2,layout_index==1,layout_index==3)
+                session.refresh())
         display.layout_changed.connect(func(_layout: String,_token: int) -> void:
             if remap.visible:
                 remap.open(display.primary.region))

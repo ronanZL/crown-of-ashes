@@ -2,6 +2,10 @@ extends Node
 
 const OPTIONS := "user://preferences-v1.cfg"
 const TRACKS := {
+    "ending_a":preload("res://assets/sound/ending_a.wav"),
+    "ending_b":preload("res://assets/sound/ending_b.wav"),
+    "ending_c":preload("res://assets/sound/ending_c.wav"),
+    "ending_s":preload("res://assets/sound/ending_s.wav"),
     "embers":preload("res://assets/sound/embers.wav"),
     "march":preload("res://assets/sound/march.wav"),
     "river":preload("res://assets/sound/river.wav"),
@@ -19,6 +23,7 @@ var path := ""
 var active := false
 var players := {}
 var index := 0
+var fade: Tween
 var track := ""
 var session: Node
 
@@ -60,6 +65,8 @@ func save() -> void:
 
 
 func apply() -> void:
+    if fade and fade.is_valid():
+        fade.kill()
     for channel: String in players:
         var bus := channel if channel in ["ambient","music"] else "effects"
         var volume: float = levels.master*levels[bus]/10000.0
@@ -81,13 +88,39 @@ func loop(channel: String, name: String) -> void:
     var player: AudioStreamPlayer = players[channel]
     if levels.master==0 or levels[channel]==0:
         return
+    if channel=="music" and fade and fade.is_valid():
+        return
     if player.playing and player.stream==TRACKS[name]:
         return
     var stream: AudioStreamWAV = TRACKS[name]
     stream.loop_end = roundi(stream.get_length()*stream.mix_rate)
     stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    if channel=="music" and player.playing:
+        if fade and fade.is_valid():
+            fade.kill()
+        fade = create_tween()
+        fade.tween_property(player,"volume_db",-52.0,0.22)
+        fade.tween_callback(switch_track.bind(name))
+    else:
+        player.stream = stream
+        player.play()
+
+
+func switch_track(name: String) -> void:
+    if levels.master==0 or levels.music==0:
+        return
+    var player: AudioStreamPlayer = players.music
+    var stream: AudioStreamWAV = TRACKS[track if track!="" else name]
+    stream.loop_end = roundi(stream.get_length()*stream.mix_rate)
+    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
     player.stream = stream
     player.play()
+    fade = create_tween()
+    fade.tween_property(player,"volume_db",linear_to_db(levels.master*levels.music/10000.0),0.36)
+    fade.finished.connect(func() -> void:
+        fade = null
+        if players.music.playing and players.music.stream!=TRACKS[track]:
+            loop("music",track))
 
 
 func scene(mode: String, camp: bool) -> void:
@@ -95,6 +128,8 @@ func scene(mode: String, camp: bool) -> void:
         return
     if mode not in ["slots","choice","busy"]:
         track = "embers" if camp or mode in ["menu","ending","victory","defeat","dialogue"] else "march"
+    if session.campaign.chapter==19 and mode in ["ending","victory"] and session.campaign.route() in ["A","B","C","S"]:
+        track = "ending_"+session.campaign.route().to_lower()
     loop("music",track if track!="" else "embers")
     if track=="march":
         loop("ambient","river")

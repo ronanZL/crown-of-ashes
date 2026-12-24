@@ -34,3 +34,6 @@ if __name__ == "__main__":
     prepare("music-48s-407ba0c7971b.wav", "embers", 0, 48, 20000, 1.25, 0.075)
     prepare("music-60s-f6035fecb039.wav", "march", 0, 60, 20000, 0.5, 0.025)
     prepare("music-18s-c305bf5ebb89.wav", "river", 0, 18, 13000, 0.5, 0.5)
+    for index, route in enumerate("abcs"):
+        prepare("music-96s-3d2e46cba601.wav", "ending_" + route,
+                24 * index, 24 * (index + 1), 20500, 0.28, 0.01)

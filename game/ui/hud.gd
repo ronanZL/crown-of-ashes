@@ -36,6 +36,7 @@ var view: Dictionary
 var buttons: Dictionary = {}
 var active: Array[String] = []
 var bindings := preload("res://remap/bindings.gd").new()
+var layout_name := ""
 var audio_page := false
 var settings := false
 var gallery := false
@@ -154,7 +155,11 @@ func refresh(data: Dictionary) -> void:
             button("reduced","减弱晃动与闪光   " + ("开" if view.get("reduced",false) else "关"),152,424,300,36)
             button("audio","声音设置",152,464,300,36)
             button("remap","键盘与手柄",152,504,300,36)
-            button("back","返　回",152,544,300,36,true)
+            if layout_name!="":
+                button("layout","屏幕　"+layout_name,152,544,300,36)
+                button("back","返　回",152,584,300,32,true)
+            else:
+                button("back","返　回",152,544,300,36,true)
         else:
             button("campaign","开启战役",152,307,300,49,true)
             button("load","读取存档",152,364,300,40)
@@ -299,7 +304,8 @@ func menu() -> void:
     box(432,279,50,1,GOLD)
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
-    label("点按增大音量，满格后静音" if audio_page else ("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜"),152,620,300,19,IVORY,CENTER,true)
+    if not settings or audio_page or layout_name=="":
+        label("点按增大音量，满格后静音" if audio_page else ("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜"),152,620,300,19,IVORY,CENTER,true)
     label("固定演示  ·  不影响实战" if gallery else "序章 至 终章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:

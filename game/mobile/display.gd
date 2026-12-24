@@ -17,6 +17,7 @@ var generation := 0
 var layout := "single"
 var swapped := false
 var force_single := false
+var stack := false
 var buttons_left := false
 var details := false
 var zoom := 1.0
@@ -74,8 +75,9 @@ func configure(options: Dictionary = {}) -> void:
     _layout()
 
 
-func set_layout(single: bool, swap: bool = false) -> void:
+func set_layout(single: bool, swap: bool = false, stacked: bool = false) -> void:
     force_single = single
+    stack = stacked
     swapped = swap
     _layout()
 
@@ -93,6 +95,8 @@ func _layout() -> void:
     if not safe.has_area():
         safe = bounds
     var hinge: Rect2 = _options.get("hinge",Rect2())
+    if stack and not hinge.has_area():
+        hinge = Rect2(safe.position.x,safe.get_center().y-10,safe.size.x,20)
     var pixels: Vector2i = _options.get("external",Vector2i.ZERO)
     var other := Rect2()
     layout = "single"

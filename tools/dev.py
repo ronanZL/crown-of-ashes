@@ -86,7 +86,7 @@ def main():
             ("spell_field","spells/field.gd","failures 0"),
             ("epilogue","epilogue/matrix.gd","failures 0"),
             ("ending_view","epilogue/view.gd","failures 0"),
-            ("map_commands","hero_battle/test_map_commands.gd","0 failures"),
+            ("map_commands", "hero_battle/test_map_commands.gd","0 failures"),
             ("release_controls","integration/release_controls.gd","RELEASE_CONTROLS_OK"),
             ("hero_battle","hero_battle/test_hero_battle.gd","0 failures"),
             ("full_run","integration/full_run.gd","FULL_RUN_OK"),
@@ -119,6 +119,8 @@ def main():
             ("roster", "company_roster/test_roster.gd", "0 failures"),
         ]:
             run(label, cmd + ["--headless", "--fixed-fps", "60", "--script", f"../tests/{suite}", "--quit-after", "3600"], marker)
+        run("mobile_scene", cmd + ["--headless", "--fixed-fps", "60", "--script",
+            "../tests/integration/release_controls.gd", "--quit-after", "300", "--", "--mobile"], "RELEASE_CONTROLS_OK")
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]
     run("headless", cmd + ["--headless", *smoke], "COA_SMOKE_OK")
     old_time = BUILD.stat().st_mtime_ns if BUILD.exists() else 0

@@ -56,7 +56,7 @@ class Session:
 
     func update_terrain() -> void:
         order.append("terrain")
-        rows = G.terrain(rows,campaign.flags.spell_field)
+        rows = G.terrain(rows,campaign.flags.get("spell_field",{}))
 
     func update_range() -> void:
         order.append("range")
@@ -174,7 +174,7 @@ func travel() -> void:
     await Commands.choose(s)
     verify(s)
     check(s.rows[1][0]=="f" and s.campaign.flags.spell_field.tiles.has(Vector2i.DOWN),"terrain")
-    check(s.snapshot.flags.spell_field.is_empty() and s.selected.acted,"before terrain")
+    check(not s.snapshot.flags.has("spell_field") and s.selected.acted,"before terrain")
 
 
 func courses() -> void:

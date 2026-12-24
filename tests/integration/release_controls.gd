@@ -45,6 +45,9 @@ func run() -> void:
     game.begin_chapter(0)
     game.action("skip_lines")
     check(game.sound.track=="march" and game.sound.players.ambient.playing,"战场配乐与环境")
+    for frame in 50:
+        await process_frame
+    check(game.sound.players.music.stream==game.sound.TRACKS.march,"切换战斗曲目")
     var book := game.campaign.book
     var old := game.snapshot()
     old.legacy = {"points":3}
@@ -60,8 +63,18 @@ func run() -> void:
         check(main.display.layout=="external","独立双屏")
         main.display.configure()
         check(main.display.layout=="single","拔出副屏")
+        game.hud.choose("layout")
+        check(main.display.swapped,"交换画面")
+        game.hud.choose("layout")
+        check(main.display.force_single,"手动单屏")
+        game.hud.choose("layout")
+        check(main.display.layout=="fold","强制上下分区")
     game.action("answer_return")
     for player: AudioStreamPlayer in game.sound.players.values():
         player.stop()
-    await create_timer(0.15).timeout
+        player.stream = null
+    # Dummy 音频线程仍按实时时间回收播放实例。
+    for i in 12:
+        OS.delay_msec(35)
+        await process_frame
     finish_suite("RELEASE_CONTROLS_OK")

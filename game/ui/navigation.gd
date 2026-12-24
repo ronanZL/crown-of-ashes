@@ -137,7 +137,7 @@ func next_unit(step: int) -> void:
 
 
 func sync() -> void:
-    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.gallery) + str(game.campaign.serial)
+    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.audio_page) + str(hud.gallery) + str(game.campaign.serial)
     if page == state:
         return
     state = page
