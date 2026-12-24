@@ -56,6 +56,34 @@ func _directory() -> String:
     return "user://chronicle"
 
 
+func next_auto() -> String:
+    var oldest := "auto_1"
+    var stamp := 9223372036854775807
+    for slot: String in ["auto_1","auto_2","auto_3"]:
+        var path := _directory().path_join(slot + ".sav")
+        if not FileAccess.file_exists(path):
+            return slot
+        var time := FileAccess.get_modified_time(path)
+        if time < stamp:
+            oldest = slot
+            stamp = time
+    return oldest
+
+
+func summary(slot: String) -> String:
+    if slot not in SLOTS:
+        return "无效"
+    var path := _directory().path_join(slot + ".sav")
+    last_error = ""
+    var data := _read(path)
+    if data.is_empty() and last_error.is_empty():
+        data = _read(path + ".bak")
+    if data.is_empty():
+        return "无法读取" if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak") else "空"
+    var state: Dictionary = data.current
+    return "%s · 第 %d 回合" % ["序章" if state.chapter == 0 else "第一章",state.turn]
+
+
 func save_slot(slot: String, snapshot: Dictionary) -> Error:
     last_error = ""
     if slot not in SLOTS:

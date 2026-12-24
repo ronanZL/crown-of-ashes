@@ -44,6 +44,8 @@ func run() -> void:
     var rng := game.rng.state
     key(KEY_DOWN)
     key(KEY_DOWN)
+    key(KEY_DOWN)
+    key(KEY_DOWN)
     key(KEY_ENTER)
     var duel := game.duel
     for kind in ["sword","lance","axe","bow","fist"]:
@@ -71,6 +73,8 @@ func run() -> void:
         check(not duel.visible and game.mode == "menu" and game.rng.state == rng and game.army.is_empty(),"isolated")
         key(KEY_DOWN)
     key(KEY_ESCAPE)
+    key(KEY_DOWN)
+    key(KEY_DOWN)
     key(KEY_ENTER)
     check(game.mode == "idle","back to trial")
     game.instant = true

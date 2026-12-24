@@ -83,7 +83,7 @@ func run() -> void:
     root.add_child(board)
     root.add_child(hud)
     hud.action.connect(func(key: String) -> void: sent.append(key))
-    await capture("menu",["start","settings","gallery","quit"])
+    await capture("menu",["campaign","load","start","settings","gallery","quit"])
     click("gallery")
     await capture("menu",["demo_sword","demo_lance","demo_axe","demo_bow","demo_fist","back"],"gallery")
     click("back")

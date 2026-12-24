@@ -3,6 +3,7 @@ extends Node2D
 signal finished
 
 const Ford = preload("res://battle/duel/ford.gd")
+const Locations = preload("res://battle/duel/locations.gd")
 const Art = preload("res://assets/pixel_art.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
 const ENTER := 0.78
@@ -16,6 +17,7 @@ const SKIP := Rect2(1000, 668, 280, 52)
 var art := Art.new()
 var font := SystemFont.new()
 var backdrop: Texture2D
+var stages: Dictionary = {}
 var units: Array[Dictionary] = []
 var cells: Array[Vector2] = []
 var records: Array = []
@@ -29,6 +31,7 @@ var demo := false
 var field: Node2D
 var original: Transform2D
 var sidebar: CanvasItem
+var location := "白 榆 河 渡 口"
 
 
 func _ready() -> void:
@@ -37,6 +40,13 @@ func _ready() -> void:
     hide()
     set_process(false)
     backdrop = Ford.new().landscape()
+    stages[-1] = backdrop
+
+
+func set_stage(chapter: int) -> void:
+    if not stages.has(chapter):
+        stages[chapter] = Locations.new().landscape(chapter)
+    backdrop = stages[chapter]
 
 
 func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool, showcase := false) -> void:
@@ -138,7 +148,7 @@ func gauges(index: int, t: float, alpha: float) -> void:
         draw_rect(Rect2(x, 72, 496, 13), Color("384058", alpha))
         draw_rect(Rect2(x, 72, 496.0 * hp / u.max_hp, 13), Color(GOLD, alpha))
         draw_rect(Rect2(x, 72, 496.0 * shown / u.max_hp, 13), Color(color, alpha))
-    caption("演 武 场   /   试 映" if demo else "白 榆 河 渡 口", 147, 704, 18, Color(GOLD, alpha))
+    caption("演 武 场   /   试 映" if demo else location, 147, 704, 18, Color(GOLD, alpha))
     caption("跳过   Esc  /  B   ››", 1140, 704, 20, Color(CREAM, alpha))
 
 

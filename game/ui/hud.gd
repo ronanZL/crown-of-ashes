@@ -94,7 +94,8 @@ func refresh(data: Dictionary) -> void:
     view = data
     mode = view.mode
     var confirming: bool = view.get("confirmation","") != ""
-    var modal := mode in ["menu","victory","defeat"] or confirming
+    var modal := mode in ["menu","victory","defeat","slots","dialogue"] or confirming
+    var story: bool = view.get("chapter",-1) >= 0
     mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
     if mode != "menu":
         settings = false
@@ -119,23 +120,46 @@ func refresh(data: Dictionary) -> void:
             button("reduced","减少镜头晃动   " + ("开" if view.get("reduced",false) else "关"),152,472,300,46)
             button("back","返　回",152,526,300,46,true)
         else:
-            button("start","开 始 游 戏",152,320,300,56,true)
-            button("settings","设　置",152,386,300,54)
-            button("gallery","演 武 场",152,450,300,54)
-            button("quit","退　出",152,514,300,54)
+            button("campaign","开启战役",152,307,300,49,true)
+            button("load","读取存档",152,364,300,40)
+            button("start","白榆河试炼",152,410,300,40)
+            button("settings","设　置",152,456,300,40)
+            button("gallery","演 武 场",152,502,300,40)
+            button("quit","退　出",152,548,300,40)
     elif confirming:
-        button("dismiss","继续作战",449,403,182,52)
+        button("dismiss","取消" if mode == "slots" else "继续作战",449,403,182,52)
         button("confirm","确认",649,403,182,52,true)
+    elif mode == "slots":
+        var i := 0
+        var half := 6 if view.saving else 8
+        for slot: String in view.slots:
+            button(slot,view.slots[slot],246+int(i >= half)*404,150+(i%half)*55,384,44)
+            i += 1
+        button("close_slots","返回",515,611,250,47)
+    elif mode == "dialogue":
+        button("advance","继续   ›",954,590,190,52,true)
+        button("skip_lines","跳过本段",758,590,172,52)
     elif modal:
-        button("retry","重新挑战",449,436,182,52,true)
+        if mode == "victory" and view.get("chapter",-1) == 0:
+            button("progress","前往第一章",449,436,182,52,true)
+        else:
+            button("retry","重新挑战",449,436,182,52,true)
         button("menu","回主菜单",649,436,182,52)
+        if mode == "defeat" and story and view.can_undo:
+            button("undo","回溯上次行动",519,505,242,44)
     elif mode != "busy":
         if mode in ["selected","moved","preview"]:
             button("cancel","取消",882,494,170,46)
             if mode == "preview":
                 button("attack","确认攻击",1064,494,170,46,true)
             else:
-                button("wait","待机",1064,494,170,46,true)
+                var site: String = view.get("markers",{}).get(view.selected.get("pos",Vector2i(-1,-1)),"")
+                if site == "南门" and view.selected.id != 1:
+                    site = ""
+                button("wait","待机" if site.is_empty() or site == "民居" else "行动 · "+site,1064,494,170,46,true)
+        if mode == "idle" and story:
+            button("save","保存进度",882,494,170,46)
+            button("undo","回溯  %d" % view.remaining,1064,494,170,46)
         if mode != "preview":
             button("end_turn","结束回合",882,550,352,44)
         button("speed",speed,882,604,170,40)
@@ -203,8 +227,8 @@ func menu() -> void:
     box(432,279,50,1,GOLD)
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
-    label("普通命中  →  暴击" if gallery else "白 榆 河 渡 口",152,610,300,19,IVORY,CENTER,true)
-    label("固定演示  ·  不影响实战" if gallery else "全灭敌军  ·  艾德里安存活",152,643,300,16,MUTED,CENTER)
+    label("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜",152,620,300,19,IVORY,CENTER,true)
+    label("固定演示  ·  不影响实战" if gallery else "序章  /  第一章     ·     战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:
     var won := mode == "victory"
@@ -214,8 +238,15 @@ func result() -> void:
     frame(Rect2(368,138,544,436),color)
     crown(640,180)
     label("战 斗 胜 利" if won else "战 斗 失 败",370,315,540,42,color,CENTER,true)
-    label("白榆河渡口    /    第 %d 回合" % view.turn,370,360,540,18,MUTED,CENTER)
-    label("敌军已全灭，艾德里安生还" if won else "艾德里安倒下了",370,400,540,20,IVORY,CENTER)
+    label("%s    /    第 %d 回合" % [view.get("title","白榆河渡口"),view.turn],370,360,540,18,MUTED,CENTER)
+    var note := "敌军已全灭，艾德里安生还" if won else "艾德里安倒下了"
+    if view.get("chapter",-1) >= 0:
+        note = view.message
+        if won and view.chapter == 0:
+            note = "南门撤离成功   ·   " + ("平民已获救" if view.flags.get("civilian_saved",false) else "未救出平民")
+        elif won:
+            note = "民居安全   ·   招募 %d / 2   ·   战役试玩完成" % (int(view.flags.get("bruno_recruited",false))+int(view.flags.get("lia_recruited",false)))
+    label(note,384,400,512,20,IVORY,CENTER)
 
 func unit_info() -> void:
     var u: Dictionary = view.hover if not view.hover.is_empty() else view.selected
@@ -243,7 +274,12 @@ func unit_info() -> void:
         label("生命   %d / %d" % [u.hp,u.max_hp],882,226,145,17)
         box(1024,214,210,10,Color("354557"))
         box(1024,214,int(210.0*u.hp/u.max_hp),10,color)
-        label("%s    威力 %d    射程 %d" % [u.weapon,u.mt,u.max_range],882,263,352,18,GOLD)
+        var weapon := "%s    威力 %d    射程 %d" % [u.weapon,u.mt,u.max_range]
+        if u.has("level"):
+            weapon += "   Lv.%d" % u.level
+            if u.team == 0:
+                weapon += "   经验 %d/100" % u.xp
+        label(weapon,882,263,352,18,GOLD)
         var stats := ["力量","技巧","速度","防御","幸运","移动"]
         var keys := ["str","skl","spd","def","luck","mov"]
         for i in 6:
@@ -274,6 +310,33 @@ func forecast() -> void:
     for j in 4:
         label(["生命","伤害","命中","暴击"][j],1020,250+j*31,76,16,MUTED,CENTER)
 
+func landmarks() -> void:
+    var dims := Vector2(view.rows[0].length(), view.rows.size())
+    var pixels := minf(810.0/dims.x,648.0/dims.y)
+    for cell: Vector2i in view.markers:
+        var center := Vector2(437,360) + (Vector2(cell) + Vector2.ONE*0.5 - dims*0.5) * pixels
+        var shade := RED if view.markers[cell] == "民居" else GOLD
+        draw_rect(Rect2(center-Vector2.ONE*(pixels/2-2),Vector2.ONE*(pixels-4)),shade,false,3)
+        var y := roundi(center.y - pixels/2)
+        var x := roundi(center.x)
+        box(x-32,y-22,64,22,Color("101629e0"))
+        label(view.markers[cell],x-32,y-5,64,15,shade,CENTER,true)
+
+func chapter_card() -> void:
+    var palace: bool = view.chapter == 0
+    box(877,44,350,352,NIGHT)
+    frame(Rect2(877,44,350,352),EDGE)
+    crown(1052,76)
+    label("序 章" if palace else "第 一 章",900,182,304,18,GOLD,CENTER,true)
+    label("王冠坠落之夜" if palace else "无旗之军",900,231,304,32,IVORY,CENTER,true)
+    box(932,253,240,1,EDGE)
+    if view.opening:
+        label("护送王子至南门" if palace else "守住民居，全灭山贼",896,301,312,21,BLUE,CENTER,true)
+        label("可选   ·   营救西侧平民" if palace else "招募   ·   到访铁匠铺与猎屋",896,344,312,17,MUTED,CENTER)
+    else:
+        label("全队撤离" if palace else "民居安全",896,301,312,21,BLUE,CENTER,true)
+        label("第 %d 回合   ·   作战结束" % view.turn,896,344,312,17,MUTED,CENTER)
+
 func _draw() -> void:
     draw_page()
     if focused in active:
@@ -287,26 +350,57 @@ func draw_page() -> void:
         menu()
         label("方向键 / 十字键    选择        Enter / A    确认        Esc / B    返回",654,661,560,17,IVORY,RIGHT)
         return
-    frame(Rect2(23,27,828,666),GOLD)
+    if mode != "slots":
+        frame(Rect2(23,27,828,666),GOLD)
     if view.get("confirmation","") != "":
         var ending: bool = view.confirmation == "end_turn"
         box(0,0,1280,720,Color("05091acc"))
         box(368,232,544,256,NIGHT)
         frame(Rect2(368,232,544,256),GOLD)
-        label("结束我方回合？" if ending else "返回主菜单？",380,301,520,30,GOLD,CENTER,true)
+        var question := "结束我方回合？" if ending else "返回主菜单？"
+        label("覆盖已有存档？" if mode == "slots" else question,380,301,520,30,GOLD,CENTER,true)
         var note := "离开后，本场战斗的进度将丢失。"
         if ending:
             note = "将撤销本次移动，并放弃剩余行动。" if mode == "moved" else "仍有同伴可以行动。确认放弃剩余行动？"
+        elif mode == "slots":
+            note = view.slots[view.confirmation]
+        elif view.get("chapter",-1) >= 0:
+            note = "将覆盖中断存档并返回，未提交的移动会撤销。"
         label(note,380,359,520,19,IVORY,CENTER)
+        return
+    if mode == "slots":
+        box(0,0,1280,720,Color("070d1be8"))
+        box(211,47,858,632,NIGHT)
+        frame(Rect2(211,47,858,632),GOLD)
+        label("保存战役" if view.saving else "读取战役",233,112,814,32,GOLD,CENTER,true)
+        label(view.message,233,555 if view.saving else 601,814,16,RED,CENTER)
+        return
+    if mode == "dialogue":
+        box(0,0,1280,720,Color("06092360"))
+        chapter_card()
+        box(90,432,1100,238,NIGHT)
+        frame(Rect2(90,432,1100,238),GOLD)
+        label(view.speech.speaker,134,492,380,28,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+        label("王都  ·  庆典之夜" if view.chapter == 0 else "边境  ·  无名村落",654,489,488,20,MUTED,RIGHT)
+        draw_multiline_string(regular,Vector2(134,544),view.speech.text,HORIZONTAL_ALIGNMENT_LEFT,1000,23,2,IVORY,TextServer.BREAK_GRAPHEME_BOUND)
+        label(view.page,134,623,260,18,MUTED)
         return
     if mode in ["victory","defeat"]:
         result()
         return
+    var chapter: int = view.get("chapter",-1)
+    if chapter >= 0:
+        landmarks()
     box(862,16,392,688,NIGHT)
     frame(Rect2(862,16,392,688),EDGE)
-    label("白榆河渡口",882,59,210,26,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label(view.get("title","白榆河渡口"),882,59,230,26,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     label("第 %d 回合" % view.turn,1092,58,142,19,IVORY,RIGHT)
-    label("全灭敌军  ·  艾德里安存活",882,96,352,17)
+    var goal := "全灭敌军  ·  艾德里安存活"
+    if chapter == 0:
+        goal = "王子抵达南门  ·  " + ("已救出平民" if view.flags.get("civilian_saved",false) else "可救平民")
+    elif chapter == 1:
+        goal = "全灭山贼  ·  守住民居  ·  到访招募"
+    label(goal,882,96,352,17)
     box(882,112,352,32,Color("1a334e") if view.team==0 else Color("492739"))
     label("我 方 阶 段" if view.team==0 else "敌 军 阶 段",882,134,352,17,BLUE if view.team==0 else RED,CENTER,true)
     if mode=="preview":
@@ -319,13 +413,15 @@ func draw_page() -> void:
         hint = "A 确认    B 返回    Start 侧栏    X 待机" if controls == "pad" else "Enter 确认    Esc 返回    Tab 侧栏    X 待机"
         if mode == "preview":
             hint = "A 确认    B 返回" if controls == "pad" else "Enter 确认    Esc 返回"
+    if mode == "idle" and chapter >= 0 and view.report != "":
+        hint = view.report
     label(hint,882,421,352,17,GOLD)
     var msg: String = view.message.strip_edges().replace("\n"," ")
     var px := 16
     while px>12 and regular.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>695:
         px -= 1
     draw_multiline_string(regular,Vector2(882,450),msg,HORIZONTAL_ALIGNMENT_LEFT,352,px,3,MUTED,TextServer.BREAK_GRAPHEME_BOUND)
-    if mode=="idle":
+    if mode=="idle" and chapter < 0:
         var tip := "蓝格  移动     /     红格  攻击"
         if controls != "":
             tip = "LB / RB 切人    Y 威胁范围" if controls == "pad" else "空格 切人    T 威胁范围    E 结束回合"

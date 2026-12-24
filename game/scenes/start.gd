@@ -11,6 +11,13 @@ const Navigation = preload("res://ui/navigation.gd")
 var session := Match.new()
 
 
+class SmokeBook extends "res://memory/chronicle.gd":
+    var folder := "user://smoke-campaign-%d-%d" % [OS.get_process_id(),Time.get_ticks_usec()]
+
+    func _directory() -> String:
+        return folder
+
+
 func _ready() -> void:
     add_child(session)
     session.setup(Board, Combat, Hud, Art.new())
@@ -53,5 +60,30 @@ func _ready() -> void:
         push_error("Round trip failed")
         get_tree().quit(1)
         return
+    var book := SmokeBook.new()
+    session.campaign.book = book
+    session.action("menu")
+    session.action("campaign")
+    session.action("skip_lines")
+    session.press(Vector2i(5,2))
+    session.press(Vector2i(3,5))
+    session.action("wait")
+    var ok: bool = session.campaign.flags.get("civilian_saved",false)
+    session.action("undo")
+    ok = ok and session.campaign.flags.is_empty() and session.army[1].pos == Vector2i(5,2)
+    session.begin_chapter(1)
+    session.action("skip_lines")
+    session.press(Vector2i(6,10))
+    session.press(Vector2i(6,4))
+    session.action("wait")
+    ok = ok and session.army.back().id == 4 and book.load_slot("auto_2").get("chapter",-1) == 1
+    for entry: String in DirAccess.get_files_at(book.folder):
+        DirAccess.remove_absolute(book.folder.path_join(entry))
+    DirAccess.remove_absolute(book.folder)
+    if not ok:
+        push_error("Campaign start, rescue, rewind, recruitment or save failed")
+        get_tree().quit(1)
+        return
+    print("COA_CAMPAIGN_OK")
     print("COA_SMOKE_OK ", DisplayServer.get_name(), " ", RenderingServer.get_video_adapter_name())
     get_tree().quit()

@@ -48,6 +48,8 @@ func run() -> void:
     hud = game.hud
     await process_frame
     pad(JOY_BUTTON_DPAD_DOWN)
+    pad(JOY_BUTTON_DPAD_DOWN)
+    pad(JOY_BUTTON_DPAD_DOWN)
     pad(JOY_BUTTON_A)
     check(hud.settings and hud.focused == "cinematic", "open settings")
     pad(JOY_BUTTON_A)
@@ -55,6 +57,8 @@ func run() -> void:
     key(KEY_ENTER)
     check(game.cinematic, "toggle on")
     pad(JOY_BUTTON_B)
+    key(KEY_DOWN)
+    key(KEY_DOWN)
     key(KEY_ENTER)
     check(game.mode == "idle" and game.hover_cell == Vector2i(2,5), "start at prince")
     if failures:

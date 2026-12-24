@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Trial = preload("res://core/contracts/trial.gd")
+const Atlas = preload("res://assets/campaign/atlas.gd")
 const FIELD: Texture2D = preload("res://assets/ford.png")
 const ARMY: Texture2D = preload("res://assets/army.png")
 const ROWS := {
@@ -12,6 +13,10 @@ const SAMPLES := {".": Vector2(96, 0), "f": Vector2(0, 0), "r": Vector2(224, 0),
 
 
 func draw_field(canvas: CanvasItem, rows: Array) -> void:
+    var stage := Atlas.field(rows)
+    if stage:
+        canvas.draw_texture(stage, Vector2.ZERO)
+        return
     # The baked ford includes continuous verges and railings across cell boundaries.
     if rows == Trial.ROWS:
         canvas.draw_texture(FIELD, Vector2.ZERO)
@@ -24,6 +29,9 @@ func draw_field(canvas: CanvasItem, rows: Array) -> void:
 
 
 func draw_unit(canvas: CanvasItem, unit: Dictionary, center: Vector2, pose: String, phase: float) -> void:
+    if unit.sprite in Atlas.ROWS:
+        Atlas.draw_recruit(canvas,unit,center,pose,phase)
+        return
     var row: int = ROWS.get(unit.sprite, 0 if unit.team == 0 else 6)
     var t: float = clampf(phase, 0.0, 1.0)
     var frame: int

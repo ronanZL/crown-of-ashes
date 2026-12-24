@@ -2,7 +2,6 @@ extends Node
 
 const Match = preload("res://campaign/match.gd")
 const Hud = preload("res://ui/hud.gd")
-const Trial = preload("res://core/contracts/trial.gd")
 const KEYS := {
     KEY_UP: "up", KEY_W: "up", KEY_DOWN: "down", KEY_S: "down",
     KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
@@ -133,7 +132,7 @@ func next_unit(step: int) -> void:
 
 
 func sync() -> void:
-    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.gallery)
+    var page := game.mode + game.confirmation + str(hud.settings) + str(hud.gallery) + str(game.campaign.serial)
     if page == state:
         return
     state = page
@@ -143,8 +142,10 @@ func sync() -> void:
         held = ""
         if game.team == 0 and not game.selected.is_empty():
             cursor = game.selected.pos
-    elif game.confirmation != "" or game.mode in ["menu", "victory", "defeat"]:
+    elif game.confirmation != "" or game.mode in ["menu", "victory", "defeat","dialogue","slots"]:
         choice = hud.active.front()
+        if game.mode in ["menu","dialogue","slots","defeat"]:
+            cursor = Match.NONE
     elif game.mode == "preview":
         cursor = game.selected.pos
         choice = "attack"
@@ -164,6 +165,10 @@ func navigate(op: String) -> void:
     if op == "back":
         if game.confirmation != "":
             game.request("dismiss")
+        elif game.mode == "slots":
+            game.request("close_slots")
+        elif game.mode == "dialogue":
+            hud.focus_action("skip_lines")
         elif hud.settings or hud.gallery:
             hud.choose("back")
         elif panel:
@@ -177,6 +182,9 @@ func navigate(op: String) -> void:
     elif hud.focused != "":
         if op in DIR:
             var step := -1 if op in ["up","left"] else 1
+            if game.mode == "slots" and game.confirmation == "" and op in ["left","right"] and hud.focused != "close_slots":
+                var half := 6 if game.campaign.saving else 8
+                step = half if hud.active.find(hud.focused) < half else -half
             var index := posmod(hud.active.find(hud.focused) + step, hud.active.size())
             hud.focus_action(hud.active[index])
         elif op == "accept":
@@ -187,7 +195,7 @@ func navigate(op: String) -> void:
                 hud.focus_action("")
     elif op in DIR:
         cursor += Vector2i(DIR[op])
-        cursor = cursor.clamp(Vector2i.ZERO, Vector2i(Trial.ROWS[0].length()-1, Trial.ROWS.size()-1))
+        cursor = cursor.clamp(Vector2i.ZERO, Vector2i(game.rows[0].length()-1, game.rows.size()-1))
         game.hover(cursor)
     elif op == "accept":
         game.press(cursor)

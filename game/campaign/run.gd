@@ -1,0 +1,106 @@
+extends RefCounted
+
+const Chapters = preload("res://content/chapters.gd")
+const Maps = preload("res://core/contracts/campaign_maps.gd")
+const Memory = preload("res://memory/chronicle.gd")
+const Growth = preload("res://progression/growth.gd")
+
+var chapter := -1
+var data: Dictionary = {}
+var flags: Dictionary = {}
+var average := 0
+var seed_value := 0
+var initial: Dictionary = {}
+var book := Memory.new()
+var lines: Array = []
+var line := 0
+var opening := true
+var slots: Dictionary = {}
+var saving := false
+var report := ""
+var serial := 0
+
+
+func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
+    chapter = index
+    data = Chapters.chapter(index)
+    if chapter == 0:
+        rng.randomize()
+        seed_value = rng.seed
+        flags = {}
+    var army := Growth.carry(previous, data.army)
+    for u: Dictionary in army:
+        u.acted = false
+    average = Growth.prepare(army)
+    book.reset()
+    initial = {}
+    initial = snapshot(army,1,rng.state)
+    return army
+
+
+func snapshot(army: Array, turn: int, state: int) -> Dictionary:
+    var saved := {"chapter":chapter, "turn":turn, "rng_state":state, "army":army.duplicate(true),
+        "flags":flags.duplicate(), "seed_value":seed_value, "average":average}
+    if not initial.is_empty():
+        saved.initial = initial
+    return saved
+
+
+func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
+    chapter = saved.chapter
+    data = Chapters.chapter(chapter)
+    initial = saved.get("initial",saved).duplicate(true)
+    flags = saved.flags.duplicate()
+    average = saved.average
+    seed_value = saved.seed_value
+    rng.seed = seed_value
+    rng.state = saved.rng_state
+    report = ""
+
+
+func markers() -> Dictionary:
+    var labels: Dictionary = data.get("markers",{}).duplicate()
+    if flags.get("civilian_saved",false) and chapter == 0:
+        labels.erase(Maps.CIVILIAN)
+    if flags.get("bruno_recruited",false):
+        labels.erase(Maps.FORGE)
+    if flags.get("lia_recruited",false):
+        labels.erase(Maps.HUT)
+    return labels
+
+
+func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
+    var ally := a if a.team == 0 else d
+    var foe := d if a.team == 0 else a
+    var damage := 0
+    for event: Dictionary in events:
+        if event.source == ally.id:
+            damage += event.damage
+    var result := Growth.award(ally,foe,damage,foe.hp <= 0,average,seed_value)
+    if result.gain > 0:
+        report = "%s  经验 +%d" % [ally.name,result.gain]
+        if result.levels:
+            report += "  升至 Lv.%d" % ally.level
+            var names := {"max_hp":"生命","str":"力","mag":"魔","skl":"技","spd":"速","luck":"运","def":"防","res":"抗"}
+            for stat: String in result.changes:
+                report += " %s+%d" % [names.get(stat,stat),result.changes[stat]]
+
+
+func autosave() -> String:
+    var slot := book.next_auto()
+    var error := book.save_slot(slot,initial)
+    return "已保存章前进度" if error == OK else book.last_error
+
+
+func inspect_slots(write: bool) -> void:
+    saving = write
+    slots = {}
+    for slot: String in Memory.SLOTS:
+        if write and not slot.begins_with("manual"):
+            continue
+        var title := "手动 " + slot.right(2)
+        if slot.begins_with("auto"):
+            title = "章前 0" + slot.right(1)
+        elif slot == "suspend":
+            title = "中断存档"
+        slots[slot] = title + "    " + book.summary(slot)
