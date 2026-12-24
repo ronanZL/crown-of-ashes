@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Trial = preload("res://core/contracts/trial.gd")
+const Extra = preload("res://assets/extra/atlas.gd")
 const World = preload("res://assets/atlas_world/atlas.gd")
 const Frontier = preload("res://assets/frontier/atlas.gd")
 const Atlas = preload("res://assets/campaign/atlas.gd")
@@ -20,6 +21,8 @@ var route := ""
 
 func draw_field(canvas: CanvasItem, rows: Array) -> void:
     var stage := World.field(rows,chapter,route) if chapter >= 5 else Atlas.field(rows)
+    if chapter>=100:
+        stage = Extra.field(rows,chapter)
     if not stage:
         stage = Frontier.field(rows)
     if stage:
@@ -52,6 +55,13 @@ func draw_convoy(canvas: CanvasItem, view: Dictionary) -> void:
 
 
 func draw_unit(canvas: CanvasItem, unit: Dictionary, center: Vector2, pose: String, phase: float) -> void:
+    var variants := {"courier":"horse","dune":"ostrich","grey":"wolf","hart":"deer",
+        "granite":"rhino","cloud":"pegasus","ember":"wyvern","bronze_beak":"griffin"}
+    if unit.get("mount","") in variants:
+        unit = unit.duplicate()
+        unit.mount = variants[unit.mount]
+    if Extra.draw_rider(canvas,unit,center,pose,phase):
+        return
     if unit.team == 0 and unit.get("id",-1) >= 41 and unit.get("temporary",false):
         var guard := unit.duplicate()
         guard.sprite = {"captain":"hero_06","lance":"hero_13","bow":"lia","sword":"hero_11","axe":"bruno"}.get(unit.sprite,unit.sprite)

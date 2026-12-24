@@ -46,7 +46,7 @@ func release() -> void:
 
 
 func _process(delta: float) -> void:
-    if game.mode in ["camp","careers","personal"] or game.duel.visible:
+    if game.outside_hud() or game.duel.visible:
         state = ""
         release()
         return
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-    if game.mode in ["camp","careers","personal"]:
+    if game.outside_hud():
         state = ""
         release()
         return
@@ -143,7 +143,7 @@ func sync() -> void:
     state = page
     panel = false
     var choice := ""
-    if game.mode in ["busy","camp","careers","personal"]:
+    if game.mode == "busy" or game.outside_hud():
         held = ""
         if game.team == 0 and not game.selected.is_empty():
             cursor = game.selected.pos

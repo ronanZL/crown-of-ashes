@@ -89,6 +89,12 @@ def main():
             ("optional", "optional/routes.gd", "failures 0"),
             ("council", "council/test_council.gd", "errors=0"),
             ("personal_view", "personal/test_panel.gd", "0 failures"),
+            ("extra_art", "extra/verify.gd", "14 maps, 4200 cells"),
+            ("collection", "collection/state.gd", "failures 0"),
+            ("collection_view", "collection/view.gd", "failures 0"),
+            ("support_view", "bonds/test_panel.gd", "0 failures"),
+            ("duos", "bonds/test_duos.gd", "0 failures"),
+            ("finale", "finale/test_finale.gd", "errors=0"),
             ("company", "integration/company.gd", "COMPANY_OK"),
             ("roster", "company_roster/test_roster.gd", "0 failures"),
         ]:

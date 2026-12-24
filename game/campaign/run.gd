@@ -1,5 +1,9 @@
 extends RefCounted
 
+const Optional = preload("res://content/optional/operations.gd")
+const Finale = preload("res://content/finale/operations.gd")
+const Council = preload("res://content/council/operations.gd")
+const Ledger = preload("res://camp/ledger.gd")
 const Bonds = preload("res://skills/bonds.gd")
 const Quests = preload("res://personal/quests.gd")
 const March = preload("res://content/march/operations.gd")
@@ -15,6 +19,7 @@ const Growth = preload("res://progression/growth.gd")
 const Company = preload("res://campaign/company.gd")
 const Frontier = preload("res://core/contracts/frontier.gd")
 
+var mission: Dictionary = {}
 var at_camp := false
 var company := Company.new()
 var chapter := -1
@@ -34,13 +39,26 @@ var serial := 0
 
 
 func begin(index: int, previous: Array, rng: RandomNumberGenerator) -> Array:
+    if index < 100:
+        mission = {}
     if index == 0:
         company.reset()
     elif not at_camp:
         company.commit_party(chapter,previous)
     at_camp = false
     chapter = index
+    if chapter >= 11 and chapter <= 19:
+        flags.roland_promise = Quests.completed(company.camp,2)
+        flags.father_daughter_rank = Bonds.info(company.camp,2,3).get("rank","")
+        flags.roland_rank = Bonds.info(company.camp,1,2).get("rank","")
+        flags.roland_support_a = flags.roland_rank in ["A","A★","S"]
+        flags.siblings_a = Bonds.info(company.camp,1,18).get("rank","") in ["A","A★","S"]
+        flags.purge_stopped = flags.get("purges_stopped",false)
     data = scenario()
+    if not mission.is_empty():
+        mission.story = {}
+        for key: String in ["title","location","brief","objective","lead","intro","outro"]:
+            mission.story[key] = data[key]
     if chapter == 0:
         rng.randomize()
         seed_value = rng.seed
@@ -89,8 +107,8 @@ func bind_army(army: Array) -> void:
             deployed[u.id] = u
             if u.id in [2,3] and u.get("personal",{}).get("awakened",false):
                 u.arts.awakened = true
-    Bonds.prepare(company.camp,deployed,chapter)
-    Bonds.begin(company.camp,"chapter-%d" % chapter)
+    Bonds.prepare(company.camp,deployed,mission.get("cleared",chapter))
+    Bonds.begin(company.camp,mission.get("token","chapter-%d" % chapter))
     Bonds.bind(company.camp,army)
 
 
@@ -117,7 +135,52 @@ func prepare_members() -> void:
         camp.journal.append(notice.text)
 
 
+func mission_options() -> Array:
+    return Optional.offers(chapter,company.party(),flags)
+
+
+func plan_mission(offer: Dictionary, base: Dictionary) -> void:
+    var camp := company.camp
+    var count: int = camp.get("bounties",0)
+    var bounty: bool = offer.id>=111 and not offer.once
+    mission = {"base":base,"cleared":chapter,"cycle":camp.cycle,"bounty":bounty,
+        "rate":(100 if count==0 else (50 if count==1 else 0)) if bounty else 100,
+        "token":"side-%d-%d-%d" % [camp.cycle,offer.id,count]}
+    flags.optional_cleared = chapter
+    for pair: Array in [["core_power","power_core"],["core_logic","calculation_core"],["core_memory","memory_core"]]:
+        if flags.get(pair[1],false):
+            flags[pair[0]] = true
+
+
+func mission_exit(army: Array, state: int, won: bool) -> Dictionary:
+    var base: Dictionary = mission.base.duplicate(true)
+    if won and mission.rate > 0:
+        for u: Dictionary in army:
+            if u.team == 0:
+                Gear.finish(u,company.camp)
+        company.commit_party(chapter,army)
+        flags.erase("optional_cleared")
+        flags.erase("optional_run")
+        var camp := company.camp
+        var ledger := Ledger.new()
+        ledger.start(mission.cleared,company.members,camp,flags,make_unit)
+        if mission.bounty:
+            ledger.bounty(mission.token,mission.cycle)
+        camp.journal.append("完成　" + data.title)
+        base.company = company.snapshot()
+        base.flags = flags.duplicate(true)
+        base.rng_state = state
+    book.reset()
+    return base
+
+
 func operations() -> Script:
+    if chapter >= 100:
+        return Optional
+    if chapter >= 17:
+        return Finale
+    if chapter >= 11:
+        return Council
     return March if chapter >= 5 else Operations
 
 
@@ -128,6 +191,10 @@ func route() -> String:
 func scenario(restoring := false) -> Dictionary:
     if chapter < 2:
         return Chapters.chapter(chapter)
+    if restoring and not mission.is_empty():
+        var saved: Dictionary = mission.story.duplicate(true)
+        saved.rows = Optional.rows(chapter,flags)
+        return saved
     return operations().chapter(chapter,company.party(),flags.duplicate(true) if restoring else flags,make_unit)
 
 
@@ -178,6 +245,8 @@ func snapshot(army: Array, turn: int, state: int) -> Dictionary:
     var saved := {"chapter":chapter, "turn":turn, "rng_state":state, "army":army.duplicate(true),
         "flags":flags.duplicate(true), "seed_value":seed_value, "average":average,
         "company":company.snapshot(), "at_camp":at_camp}
+    if not mission.is_empty():
+        saved.mission = mission.duplicate(true)
     if not initial.is_empty():
         saved.initial = initial
     return saved
@@ -185,6 +254,7 @@ func snapshot(army: Array, turn: int, state: int) -> Dictionary:
 
 func apply(saved: Dictionary, rng: RandomNumberGenerator) -> void:
     chapter = saved.chapter
+    mission = saved.get("mission",{}).duplicate(true)
     at_camp = saved.get("at_camp",false)
     initial = saved.get("initial",saved).duplicate(true)
     flags = saved.flags.duplicate(true)
@@ -230,7 +300,7 @@ func grant(a: Dictionary, d: Dictionary, events: Array) -> void:
         if events[0].get("payer",-1) == ally.id:
             points += 1
         Careers.train(ally,ally.kind,points)
-    var result := Growth.award(ally,foe,damage,lethal,average,seed_value)
+    var result := Growth.award(ally,foe,damage,lethal,average,seed_value,mission.get("rate",100))
     if result.gain > 0:
         report = "%s  经验 +%d" % [ally.name,result.gain]
         if result.levels:

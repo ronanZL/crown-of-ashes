@@ -73,7 +73,7 @@ static func _percent(diff: int, lag: int) -> int:
 
 
 static func award(u: Dictionary, foe: Dictionary, damage: int, killed: bool,
-        average: int, seed_value: int) -> Dictionary:
+        average: int, seed_value: int, xp_rate: int = 100) -> Dictionary:
     var result: Dictionary = {"gain": 0, "levels": 0, "changes": {}}
     if not _player(u) or foe.team != 1 or damage <= 0 or u.hp <= 0:
         return result
@@ -88,7 +88,7 @@ static func award(u: Dictionary, foe: Dictionary, damage: int, killed: bool,
             _: points += 20
     var percent: int = _percent(foe.get("level", 1) - u.level, average - u.level)
     var remaining: int = (MAX_LEVEL - u.level) * 100 - u.xp
-    result.gain = mini(remaining, floori(points * percent / 100.0))
+    result.gain = mini(remaining, floori(points * percent * xp_rate / 10000.0))
     u.xp += result.gain
     while u.xp >= 100:
         u.xp -= 100

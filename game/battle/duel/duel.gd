@@ -46,6 +46,9 @@ func _ready() -> void:
 
 
 func set_stage(chapter: int, route: String = "") -> void:
+    if chapter >= 100:
+        backdrop = Art.Extra.backdrop(chapter)
+        return
     if chapter >= 5:
         var world := Art.World.backdrop(chapter,route)
         if world:

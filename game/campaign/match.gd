@@ -2,6 +2,7 @@ extends Node
 
 signal decided(answer: String)
 const Visitors = preload("res://campaign/visitors.gd")
+const SupportPanel = preload("res://skills/support_panel.gd")
 const PersonalPanel = preload("res://personal/panel.gd")
 const CareerPanel = preload("res://camp/career_panel.gd")
 const Kit = preload("res://campaign/field_kit.gd")
@@ -44,6 +45,7 @@ var confirmation := ""
 var rows: Array = Trial.ROWS
 var campaign := Run.new()
 var hub := Hub.new()
+var support := SupportPanel.new()
 var personal := PersonalPanel.new()
 var careers := CareerPanel.new()
 var skill_unit: Dictionary = {}
@@ -79,6 +81,9 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     careers.closed.connect(return_camp)
     add_child(personal)
     personal.closed.connect(return_camp)
+    support.hide()
+    add_child(support)
+    support.closed.connect(return_camp)
     refresh()
 
 
@@ -89,12 +94,17 @@ func at(cell: Vector2i) -> Dictionary:
     return {}
 
 
+func outside_hud() -> bool:
+    return mode in ["camp","careers","personal","bonds"]
+
+
 func refresh() -> void:
     careers.visible = mode=="careers"
     personal.visible = mode=="personal"
-    hud.visible = mode not in ["camp","careers","personal"]
+    support.visible = mode=="bonds"
+    hud.visible = not outside_hud()
     hub.visible = mode == "camp"
-    if mode in ["camp","careers","personal"]:
+    if outside_hud():
         board.hide()
         return
     var view := {
@@ -152,6 +162,7 @@ func start() -> void:
 
 func leave_campaign() -> void:
     campaign.at_camp = false
+    campaign.mission = {}
     campaign.chapter = -1
     campaign.company.reset()
     campaign.data = {}
@@ -237,6 +248,8 @@ func enter_camp() -> void:
     campaign.serial += 1
     campaign.company.camp.has_visitors = not visitors().is_empty()
     campaign.company.camp.has_personal = true
+    campaign.company.camp.has_bonds = true
+    campaign.company.camp.has_missions = campaign.chapter >= 4 and campaign.chapter < 19
     hub.last_playable = Run.Memory.LAST_CHAPTER
     hub.open(campaign.chapter,campaign.company.members,campaign.company.camp,campaign.flags,campaign.make_unit)
     campaign.prepare_members()
@@ -266,6 +279,42 @@ func meet() -> void:
     return_camp()
 
 
+func missions() -> void:
+    var matches := campaign.mission_options()
+    var page := 0
+    while true:
+        var options := []
+        for row: Dictionary in matches.slice(page*7,page*7+7):
+            var hint: String = row.reason
+            if hint == "":
+                hint = "剧情任务" if row.id < 111 or row.once else ["悬赏 300 金","悬赏 150 金","无收益演练"][mini(2,campaign.company.camp.bounties)]
+            options.append({"id":"map%d"%row.id,"text":row.name,"impact":hint,"reason":row.reason})
+        options.append({"id":"next","text":"下一页","impact":"查看其他战场"})
+        options.append({"id":"return","text":"返回","impact":"回到营地"})
+        var pick := await ask("军团任务　%d / 2" % (page+1),"每期前两场挑战计入悬赏，演练结束后恢复入场状态。",options)
+        if pick=="return":
+            return_camp()
+            return
+        if pick=="next":
+            page = 1-page
+            continue
+        for row: Dictionary in matches:
+            if pick != "map%d" % row.id:
+                continue
+            var actions := [{"id":"return","text":"返回","impact":row.reason if row.reason!="" else "继续查看其他任务"}]
+            if row.reason == "":
+                actions.push_front({"id":"begin","text":"出发","impact":"本战结束后返回当前据点"})
+            if await ask(row.name,row.description,actions) == "begin":
+                campaign.plan_mission(row,snapshot())
+                begin_chapter(row.id)
+                return
+
+
+func close_mission(won: bool) -> void:
+    var restored := campaign.mission_exit(army,rng.state,won)
+    restore(restored,"")
+
+
 func camp_command(key: String, id: int) -> void:
     if mode != "camp":
         return
@@ -274,6 +323,12 @@ func camp_command(key: String, id: int) -> void:
         "visitors":
             meet()
             return
+        "missions":
+            missions()
+            return
+        "bonds":
+            mode = "bonds"
+            support.open(campaign.company.members[id],campaign.company.members,campaign.company.camp,campaign.chapter)
         "personal":
             mode = "personal"
             personal.open(campaign.company.members[id],campaign.company.camp,campaign.chapter,campaign.facts())
@@ -538,6 +593,12 @@ func action(key: String) -> void:
     elif key == "assist" and mode == "preview" and campaign.chapter >= 2:
         assist = not assist
         forecast(target)
+    elif key == "withdraw" and mode == "defeat" and not campaign.mission.is_empty():
+        close_mission(false)
+        return
+    elif key == "progress" and mode == "victory" and not campaign.mission.is_empty():
+        close_mission(true)
+        return
     elif key == "progress" and mode == "victory" and campaign.chapter >= 0:
         if campaign.chapter == 0:
             begin_chapter(1)
@@ -841,7 +902,7 @@ func enemy_phase() -> void:
     refresh()
     await delay(0.25 if fast else 0.65)
     for u: Dictionary in army.duplicate():
-        if u.team != 1 or u.hp <= 0:
+        if not army.has(u) or u.team != 1 or u.hp <= 0:
             continue
         selected = u
         var decision := AI.choose(u, army, rows, board_script, combat)

@@ -183,7 +183,11 @@ func refresh(data: Dictionary) -> void:
         else:
             button("retry","重新挑战",449,436,182,52,true)
         button("menu","回主菜单",649,436,182,52)
-        if mode == "defeat" and story and view.can_undo:
+        if mode == "defeat" and view.get("chapter",-1)>=100:
+            button("withdraw","撤回据点",649,505,182,44)
+            if view.can_undo:
+                button("undo","回溯上次行动",449,505,182,44)
+        elif mode == "defeat" and story and view.can_undo:
             button("undo","回溯上次行动",519,505,242,44)
     elif mode != "busy":
         if mode in ["selected","moved","preview"]:
@@ -275,7 +279,7 @@ func menu() -> void:
     var heading := "游 戏 设 置" if settings else "C R O W N   O F   A S H E S"
     label("演 武 场" if gallery else heading,172,286,260,17,GOLD,CENTER,true)
     label("普通命中  →  暴击" if gallery else "王 冠 坠 落 之 夜",152,620,300,19,IVORY,CENTER,true)
-    label("固定演示  ·  不影响实战" if gallery else "序章 至 第十章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
+    label("固定演示  ·  不影响实战" if gallery else "序章 至 终章    ·    战役试玩",152,651,300,16,MUTED,CENTER)
 
 func result() -> void:
     var won := mode == "victory"
@@ -532,6 +536,12 @@ func draw_page() -> void:
         hint = view.report
     if mode == "preview" and chapter >= 2:
         hint = view.art_name + "    ·    全中无暴击估算"
+    if mode=="idle" and regular.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>352:
+        var size := 16
+        while size>12 and regular.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>1000:
+            size -= 1
+        draw_multiline_string(regular,Vector2(882,415),hint,HORIZONTAL_ALIGNMENT_LEFT,352,size,4,GOLD,TextServer.BREAK_GRAPHEME_BOUND)
+        return
     label(hint,882,421,352,17,GOLD)
     var msg: String = view.message.strip_edges().replace("\n"," ")
     if mode == "preview" and view.preview.get("note","") != "":

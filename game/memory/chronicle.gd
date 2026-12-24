@@ -10,7 +10,7 @@ const MAGIC := 0x414F4343
 const SCHEMA := 1
 const CONTENT := 1
 const BUILD := 4
-const LAST_CHAPTER := 10
+const LAST_CHAPTER := 19
 const HEADER := 16
 const DIGEST := 32
 const MAX_BYTES := 32 * 1024 * 1024
@@ -83,6 +83,8 @@ func summary(slot: String) -> String:
         return "无法读取" if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak") else "空"
     var state: Dictionary = data.current
     var title := "序章" if state.chapter == 0 else "第 %d 章" % state.chapter
+    if state.has("mission"):
+        title = state.mission.story.title
     if state.get("at_camp",false):
         return title + " · 章后整备"
     return "%s · 第 %d 回合" % [title,state.turn]
@@ -236,7 +238,16 @@ func _valid_snapshot(snapshot: Dictionary) -> bool:
         for key: String in ["members","camp","choices"]:
             if not snapshot.company.get(key) is Dictionary:
                 return false
-    return snapshot.chapter >= 0 and snapshot.chapter <= LAST_CHAPTER and snapshot.get("army") is Array \
+    var valid: bool = snapshot.chapter >= 0 and snapshot.chapter <= LAST_CHAPTER
+    if snapshot.has("mission"):
+        var m: Variant = snapshot.mission
+        if not m is Dictionary or not m.get("base") is Dictionary or not m.get("story") is Dictionary:
+            return false
+        valid = (snapshot.chapter in range(101,109) or snapshot.chapter in range(111,117)) \
+            and not m.base.has("mission") and m.base.get("at_camp",false) and _valid_snapshot(m.base) \
+            and m.base.chapter == m.get("cleared") and m.story.get("title") is String \
+            and m.get("rate") in [0,50,100] and m.get("token") is String
+    return valid and snapshot.get("army") is Array \
         and snapshot.get("flags") is Dictionary and _plain(snapshot)
 
 
