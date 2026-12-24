@@ -2,10 +2,14 @@ extends Node2D
 
 const Movement = preload("res://core/contracts/movement.gd")
 
+const Overlay = preload("res://battle/map/m13/overlay.gd")
+
+signal footstep(unit: Dictionary, cell: Vector2i)
 signal cell_pressed(cell: Vector2i)
 signal cell_hovered(cell: Vector2i)
 
 const TILE := 32
+const READY_RATE := {"bow":0.95, "axe":1.05, "lance":1.2, "sword":1.4, "fist":1.7}
 const OUT := Vector2i(-1, -1)
 const INK := Color("#101b2b")
 const GOLD := Color("#f2c678")
@@ -16,7 +20,7 @@ const LAND := {
     "b": Color("#976943"), "=": Color("#968462"), "#": Color("#414555"),
 }
 
-# 地形和已行动人物各用独立画布，灰度材质不会影响血条、移动者与飘字。
+# 地形、环境、范围独立缓存，人物与光标单独刷新。
 class Layer extends Node2D:
     var paint: Callable
 
@@ -31,7 +35,18 @@ class Layer extends Node2D:
 var _grid := PackedVector2Array()
 var _widths := PackedInt32Array()
 var _field := Layer.new(_draw_field)
-var _spent := Layer.new(_draw_spent)
+var actors: RefCounted
+var scenery: RefCounted
+var _floor := Layer.new(_draw_floor)
+var _ranges := Layer.new(_highlights)
+var _beat := Timer.new()
+var _range_key: Array = []
+var _terrain_key: Array = []
+var _selected := -1
+var _selected_at := 0.0
+var _elapsed := 0.0
+var _last_step := 0
+var _tracks: Array[Dictionary] = []
 var _view: Dictionary = {}
 var _art: RefCounted
 var _hover := OUT
@@ -41,7 +56,6 @@ var _phase := 0.0
 var _walker := -1
 var _path: Array = []
 var _strike: Dictionary = {}
-var _idle_phase := 0.0
 
 
 static func _inside(cell: Vector2i, rows: Array) -> bool:
@@ -106,17 +120,9 @@ static func path_to(unit: Dictionary, dest: Vector2i, units: Array, rows: Array)
 
 
 func _init() -> void:
-    var gray := ShaderMaterial.new()
-    gray.shader = Shader.new()
-    gray.shader.code = """
-shader_type canvas_item;
-void fragment() {
-    COLOR.rgb = vec3(dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)));
-}
-"""
-    _spent.material = gray
     add_child(_field)
-    add_child(_spent)
+    add_child(_floor)
+    add_child(_ranges)
 
 
 func _enter_tree() -> void:
@@ -127,14 +133,21 @@ func _ready() -> void:
     _font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei"])
     _font.font_weight = 700
     set_process(_duration > 0.0)
-    var beat := Timer.new()
-    add_child(beat)
-    beat.timeout.connect(func() -> void:
-        if is_visible_in_tree() and not is_processing():
-            _idle_phase = 0.5 - _idle_phase
-            queue_redraw()
-    )
-    beat.start(0.55)
+    add_child(_beat)
+    _beat.timeout.connect(_tick)
+    _beat.start(1.0/15.0)
+
+
+func _tick() -> void:
+    if _view.is_empty() or not is_visible_in_tree() or _view.get("reduced",false):
+        return
+    _elapsed += _beat.wait_time
+    if _elapsed - _selected_at >= 0.1199:
+        _beat.wait_time = 1.0/15.0
+    if scenery:
+        _floor.queue_redraw()
+    if not is_processing():
+        queue_redraw()
 
 
 func _exit_tree() -> void:
@@ -143,13 +156,39 @@ func _exit_tree() -> void:
 
 func refresh(view: Dictionary) -> void:
     _view = view
-    _field.queue_redraw()
-    _spent.queue_redraw()
+    if not view.is_empty():
+        var flags: Dictionary = view.get("flags",{})
+        var key := [view.rows.duplicate(),view.get("chapter",-1),flags.get("cart_steps",0),
+            flags.get("cart_hp",3),view.get("route",""),flags.get("route","")]
+        if key != _terrain_key:
+            _terrain_key = key
+            _field.queue_redraw()
+            _tracks.clear()
+        var areas := [view.moves,view.attacks,view.danger,view.get("extra_reach",[]),Overlay.action_color(view)]
+        if areas != _range_key:
+            _range_key = areas.duplicate(true)
+            _ranges.queue_redraw()
+        var id: int = view.selected.get("id",-1)
+        if id != _selected:
+            _selected = id
+            _selected_at = _elapsed
+            if id >= 0 and _beat.is_inside_tree() and not view.get("reduced",false):
+                _beat.start(0.04)
+        if view.get("reduced",false) or view.get("mode","") == "selected":
+            _tracks.clear()
+    else:
+        _terrain_key.clear()
+        _field.queue_redraw()
+        _selected = -1
+        _range_key.clear()
+        _ranges.queue_redraw()
+    _floor.queue_redraw()
     queue_redraw()
 
 
 func set_art(art: RefCounted) -> void:
     _art = art
+    _terrain_key.clear()
     refresh(_view)
 
 
@@ -188,6 +227,7 @@ func play_move(id: int, path: Array, seconds: float) -> void:
     _strike = {}
     _walker = id
     _path = path.duplicate()
+    _last_step = 0
     _begin(seconds if path.size() > 1 else 0.0)
 
 
@@ -204,16 +244,53 @@ func _begin(seconds: float) -> void:
         _strike = {}
         _walker = -1
     set_process(seconds > 0.0)
-    _spent.queue_redraw()
     queue_redraw()
 
 
 func _process(delta: float) -> void:
     _phase += delta / _duration
+    if _walker >= 0:
+        var reached := mini(floori(_phase * (_path.size()-1)),_path.size()-1)
+        if reached > _last_step:
+            _steps(reached)
     if _phase >= 1.0:
         _begin(0.0)
     else:
         queue_redraw()
+
+
+func _steps(reached: int) -> void:
+    for unit: Dictionary in _view.get("units",[]):
+        if unit.id != _walker or unit.id in _view.get("hidden_ids",[]):
+            continue
+        while _last_step < reached:
+            _last_step += 1
+            var cell: Vector2i = _path[_last_step]
+            if not _view.get("reduced",false) and not unit.get("flying",false) and _inside(cell,_view.rows):
+                _tracks.append({"point":_center(cell)+Vector2(0,10),"time":_elapsed,
+                    "tile":_view.rows[cell.y][cell.x],"dir":Vector2(cell-_path[_last_step-1])})
+            footstep.emit(unit,cell)
+        break
+
+
+func _draw_tracks() -> void:
+    while not _tracks.is_empty() and _elapsed - _tracks.front().time >= 0.48:
+        _tracks.pop_front()
+    for track: Dictionary in _tracks:
+        var t: float = (_elapsed-track.time)/0.48
+        var p: Vector2 = track.point
+        if track.tile == "r":
+            draw_set_transform(p,0,Vector2(1,0.45))
+            draw_arc(Vector2.ZERO,4+12*t,0,TAU,20,Color(BLUE,1-t),2)
+            draw_set_transform(Vector2.ZERO)
+        else:
+            var dir: Vector2 = track.dir
+            var tint := Color("#add86d") if track.tile == "f" else Color("#ffdda0")
+            for side: int in [-1,1]:
+                var offset := dir.orthogonal()*side
+                var sole := p + offset*3 + dir*side*2
+                draw_line(sole,sole-dir*4,Color(INK,0.7*(1-t)),2)
+                draw_circle(sole+offset*t*7-Vector2(0,sin(t*PI)*4),1.6-t,Color(tint,1-t))
 
 
 func _center(cell: Vector2i) -> Vector2:
@@ -228,14 +305,17 @@ func _draw_field(canvas: Node2D) -> void:
         _art.draw_field(canvas, rows)
         if _art.has_method("draw_convoy"):
             _art.draw_convoy(canvas,_view)
-        _draw_grid(canvas, rows)
     else:
         for y in rows.size():
             for x in rows[y].length():
                 var box := Rect2(x * TILE, y * TILE, TILE, TILE)
                 canvas.draw_rect(box, LAND[rows[y][x]])
-                canvas.draw_rect(box, Color("#101b2b45"), false, -1)
-    _highlights(canvas)
+    _draw_grid(canvas, rows)
+
+
+func _draw_floor(canvas: Node2D) -> void:
+    if scenery and not _view.is_empty():
+        scenery.floor_fx(canvas,_view,_elapsed)
 
 
 func _draw_grid(canvas: Node2D, rows: Array) -> void:
@@ -254,26 +334,61 @@ func _draw_grid(canvas: Node2D, rows: Array) -> void:
                 var d := a + Vector2(0, TILE)
                 _grid.append_array(PackedVector2Array([a, b, b, c, c, d, d, a]))
     if not _grid.is_empty():
-        canvas.draw_multiline(_grid, Color("#101b2b45"), -1)
+        canvas.draw_multiline(_grid, Color("#101b2b19"), -1)
 
 
-func _is_spent(unit: Dictionary) -> bool:
-    return (unit.acted and unit.id != _walker
-        and unit.id != _strike.get("source", -1)
-        and unit.id != _strike.get("target", -1))
+func _face(delta: Vector2i, fallback: Vector2i) -> Vector2i:
+    if delta == Vector2i.ZERO:
+        return fallback
+    if absi(delta.x) >= absi(delta.y):
+        return Vector2i(signi(delta.x),0)
+    return Vector2i(0,signi(delta.y))
 
 
-func _draw_spent(canvas: Node2D) -> void:
-    if not _art or _view.is_empty():
-        return
-    for unit: Dictionary in _view.units:
-        if unit.hp > 0 and _is_spent(unit) and unit.id not in _view.get("hidden_ids", []):
-            _art.draw_unit(canvas, unit, _center(unit.pos), "idle", 0.0)
+func _rest(unit: Dictionary) -> void:
+    var facing := Vector2i.RIGHT if unit.team == 0 else Vector2i.LEFT
+    var pose := "idle"
+    var reduced: bool = _view.get("reduced",false)
+    var seed: int = unit.id * 379 % 997
+    var phase := fposmod(_elapsed*(0.62+0.0002*seed)+seed/997.0,1.0)
+    var cursor: Vector2i = _view.hover_cell
+    if unit.id == _selected and not unit.acted:
+        var age := _elapsed - _selected_at
+        pose = "ready"
+        var rate: float = READY_RATE.get(unit.get("kind",""),1.1)
+        if unit.get("mounted",false):
+            rate *= 1.2
+        phase = fposmod(maxf(age-0.12,0.0)*rate,1.0)
+        if age < 0.1199 and not reduced:
+            pose = "start"
+            phase = age/0.12
+        var aim: Vector2i = _view.target.get("pos",cursor)
+        if _view.target.is_empty() and _view.path.size() > 1:
+            aim = _view.path[1]
+        if aim != OUT and aim != unit.pos:
+            facing = _face(aim-unit.pos,facing)
+        else:
+            var nearest := INF
+            for other: Dictionary in _view.units:
+                if other.hp <= 0 or other.team == unit.team or other.id in _view.get("hidden_ids",[]):
+                    continue
+                var distance: int = unit.pos.distance_squared_to(other.pos)
+                if distance < nearest:
+                    nearest = distance
+                    facing = _face(other.pos-unit.pos,facing)
+    elif unit.pos == cursor or unit.id == _view.target.get("id",-1):
+        pose = "hover"
+        if _selected >= 0:
+            facing = _face(_view.selected.pos-unit.pos,facing)
+    _unit(unit,_center(unit.pos),pose,0.0 if reduced else phase,facing)
 
 
 func _draw() -> void:
     if _view.is_empty():
         return
+    Overlay.route(self,_view.path)
+    _draw_tracks()
+    Overlay.cursor(self,_view,0.0 if _view.get("reduced",false) else _elapsed)
     var source: Dictionary = {}
     var target: Dictionary = {}
     var walking: Dictionary = {}
@@ -288,73 +403,58 @@ func _draw() -> void:
             elif unit.id == _strike.get("source", -1):
                 source = unit
             else:
-                _unit(unit, _center(unit.pos), "idle", _idle_phase)
+                _rest(unit)
     if not walking.is_empty():
         var step := _phase * (_path.size() - 1)
         var i := mini(floori(step), _path.size() - 2)
         var point := _center(_path[i]).lerp(_center(_path[i + 1]), step - i)
-        _unit(walking, point, "walk", fmod(step, 1.0))
+        var pose := "walk"
+        var phase := fmod(step,1.0)
+        if step < 0.32:
+            pose = "start"
+            phase = step/0.32
+        elif step > _path.size()-1.32:
+            pose = "stop"
+            phase = 1.0-(_path.size()-1-step)/0.32
+        _unit(walking,point,pose,phase,_face(_path[i+1]-_path[i],Vector2i.DOWN))
     if not source.is_empty() and not target.is_empty():
         _duel(source, target)
+    elif not source.is_empty():
+        _rest(source)
+    elif not target.is_empty() and target.hp > 0:
+        _rest(target)
+    if scenery:
+        scenery.foreground(self,_view,_elapsed)
 
 
 func _highlights(canvas: Node2D) -> void:
-    for cell: Vector2i in _view.danger:
-        var corner := Vector2(cell) * TILE
-        canvas.draw_rect(Rect2(corner, Vector2(32, 32)), Color("#d43a694d"))
-        canvas.draw_line(corner + Vector2(2, 8), corner + Vector2(8, 2), Color("#ff91ab"), 1.5)
-    for cell: Vector2i in _view.moves:
-        canvas.draw_rect(Rect2(Vector2(cell) * TILE + Vector2.ONE, Vector2(30, 30)), Color("#239bff80"))
-    for cell: Vector2i in _view.attacks:
-        if cell in _view.moves:
-            continue
-        var box := Rect2(Vector2(cell) * TILE + Vector2(2, 2), Vector2(28, 28))
-        canvas.draw_rect(box, Color("#ff452c40"))
-        canvas.draw_rect(box, RED, false, 1.5)
-    var path: Array = _view.path
-    if path.size() > 1:
-        var points := PackedVector2Array()
-        for cell: Vector2i in path:
-            points.append(_center(cell))
-        canvas.draw_polyline(points, INK, 5)
-        canvas.draw_polyline(points, GOLD, 3)
-        canvas.draw_circle(points[-1], 5, INK)
-        canvas.draw_circle(points[-1], 3.5, GOLD)
-    if _view.hover_cell != OUT:
-        canvas.draw_rect(Rect2(Vector2(_view.hover_cell) * TILE + Vector2.ONE, Vector2(30, 30)), Color.WHITE, false, 1)
-    if not _view.selected.is_empty():
-        _brackets(canvas, _view.selected.pos, GOLD)
-    if not _view.target.is_empty():
-        _brackets(canvas, _view.target.pos, RED)
+    if not _view.is_empty():
+        Overlay.ranges(canvas,_view)
 
 
-func _brackets(canvas: Node2D, cell: Vector2i, color: Color) -> void:
-    for x in [-1, 1]:
-        for y in [-1, 1]:
-            var p := _center(cell) + Vector2(x, y) * 14
-            var lines := PackedVector2Array([p - Vector2(x * 8, 0), p, p - Vector2(0, y * 8)])
-            canvas.draw_polyline(lines, INK, 4)
-            canvas.draw_polyline(lines, color, 2)
-
-
-func _unit(unit: Dictionary, point: Vector2, pose: String, phase: float) -> void:
+func _unit(unit: Dictionary, point: Vector2, pose: String, phase: float, facing: Vector2i) -> void:
     var color := BLUE if unit.team == 0 else RED
-    if _art:
-        if not _is_spent(unit):
-            _art.draw_unit(self, unit, point, pose, phase)
+    draw_set_transform(point.round()+Vector2(0,10),0,Vector2(1,0.32))
+    draw_circle(Vector2.ZERO,11 if unit.get("mounted",false) else 8,Color("#09142285"))
+    draw_set_transform(Vector2.ZERO)
+    if actors:
+        actors.draw(self,_art,unit,point,pose,phase,facing,_view)
+    elif _art:
+        _art.draw_unit(self,unit,point,pose,phase)
     else:
-        draw_circle(point, 10, INK)
-        draw_circle(point, 8, Color.SLATE_GRAY if unit.acted else color)
-        draw_circle(point + Vector2(0, -3), 3, Color.WHITE)
-    var bar := point.round() + Vector2(-12, 11)
-    draw_rect(Rect2(bar, Vector2(24, 4)), INK)
-    if unit.hp > 0:
-        var width := maxi(1, roundi(22.0 * unit.hp / unit.max_hp))
-        draw_rect(Rect2(bar + Vector2.ONE, Vector2(width, 2)), color)
+        draw_circle(point,10,INK)
+        draw_circle(point,8,color)
+        draw_circle(point+Vector2(facing)*3,3,Color.WHITE)
+    if unit.hp < unit.max_hp or _view.get("show_bars",false):
+        var bar := point.round()+Vector2(-10,13)
+        draw_rect(Rect2(bar,Vector2(20,3)),INK)
+        if unit.hp > 0:
+            var width := maxi(1,roundi(18.0*unit.hp/unit.max_hp))
+            draw_rect(Rect2(bar+Vector2.ONE,Vector2(width,1)),color)
     if unit.acted:
         var p := point + Vector2(11, -11)
         draw_circle(p, 5, INK)
-        draw_polyline(PackedVector2Array([p + Vector2(-3, 0), p + Vector2(-1, 2), p + Vector2(3, -2)]), Color.LIGHT_GRAY, 2)
+        draw_polyline(PackedVector2Array([p + Vector2(-3, 0), p + Vector2(-1, 2), p + Vector2(3, -2)]), color, 2)
 
 
 func _duel(source: Dictionary, target: Dictionary) -> void:
@@ -362,16 +462,17 @@ func _duel(source: Dictionary, target: Dictionary) -> void:
     var b := _center(target.pos)
     var direction := a.direction_to(b)
     var impact := clampf((_phase - 0.24) / 0.76, 0, 1)
-    var lunge := sin(PI * minf(_phase / 0.52, 1))
-    _unit(source, a + direction * lunge * 6, "attack", _phase)
+    var reduced: bool = _view.get("reduced",false)
+    var lunge := 0.0 if reduced else sin(PI * minf(_phase / 0.52, 1))
+    _unit(source, a + direction * lunge * 6, "attack", _phase, _face(target.pos-source.pos,Vector2i.RIGHT))
     var hit: bool = _strike.hit
     var crit: bool = hit and _strike.crit
     var recoil := direction * (5 if crit else 3) if hit else direction.orthogonal() * 6
-    var point := b + recoil * sin(PI * sqrt(impact))
-    _unit(target, point, "hurt" if hit and impact > 0 else "idle", impact)
+    var point := b if reduced else b + recoil * sin(PI * sqrt(impact))
+    _unit(target, point, "hurt" if hit and impact > 0 else "idle", impact, _face(source.pos-target.pos,Vector2i.LEFT))
     if impact <= 0:
         return
-    if hit and impact < 0.45:
+    if hit and impact < 0.45 and not reduced:
         for i in 8:
             var ray := Vector2.RIGHT.rotated(i * TAU / 8 + 0.3)
             var radius := 8 + impact * (30 if crit else 17)
