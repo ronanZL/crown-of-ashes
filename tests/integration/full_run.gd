@@ -113,7 +113,9 @@ func record(ch: int) -> void:
         return
     var c := game.campaign
     check(c.chapter == ch and c.seed_value == SEED,"章节与种子")
-    check((ch == 19 and game.mode == "ending") or game.mode == ("victory" if ch == 0 else "camp"),"结算 %d" % ch)
+    check(game.mode == ("ending" if ch==19 else ("victory" if ch==0 else "camp")),"结算 %d" % ch)
+    if ch == 19:
+        check(game.ending.visible and game.ending.legacy.points==3,"结局回顾与通关积分")
     if ch >= 2:
         check(c.flags.get("result_%d" % ch) == "victory","胜利 %d" % ch)
     var levels := {}

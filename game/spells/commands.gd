@@ -172,6 +172,8 @@ static func _map(session: Object,action: Dictionary,field: Dictionary) -> String
             var result := G.cast(u,id,p,session.rows,session.army,field,dest)
             if not result.ok:
                 return result.message
+            if not field.is_empty():
+                session.campaign.flags.spell_field = field
             session.campaign.report = result.message
             if session.campaign is Object and session.campaign.has_method("grant_objective"):
                 var healed: int = result.get("heal",0)
@@ -190,7 +192,7 @@ static func choose(session: Object) -> void:
     if prior not in ["selected","moved"] or u.is_empty():
         return
     var original: String = session.message
-    var field: Dictionary = session.campaign.flags.get_or_add("spell_field",{})
+    var field: Dictionary = session.campaign.flags.get("spell_field",{})
     var cursor := {}
     var hint := "攻击法术切换后回到战场，地图法术需确认目标。"
     while true:
