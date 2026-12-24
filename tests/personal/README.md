@@ -25,7 +25,7 @@ for action: Dictionary in view.get("actions", []):
 
 ## 专武
 
-01 至 03 识别现有武器，其余完成任务后 claim → equip，remove 换回原武器。莉赛特装备在 unit.staff 槽，保留普通魔弹。个人保管栏 stored、备用栏 spare 与转职保管栏 career.reserve 分开，转职后调用 sync。前 3 人没有备用武器时，整备装备层可传已检查所有权与等级的普通武器数组和下标给 `Q.Gear.store_with_replacement(u,bag,index)`，成功时消耗该数组项并收起专武。该接口使用 Trial 平铺武器字段，只接受已验证的整备输入。
+01 至 03 识别现有武器，其余完成任务后 claim → equip，remove 换回原武器。旧版莉赛特使用 unit.staff 杖槽，Gear 行囊版使用平铺主武器槽，换下后恢复法器。个人保管栏 stored、备用栏 spare 与转职保管栏 career.reserve 分开，转职后调用 sync。前 3 人没有备用武器时，整备装备层可传已检查所有权与等级的普通武器数组和下标给 `Q.Gear.store_with_replacement(u,bag,index)`，成功时消耗该数组项并收起专武。该接口使用 Trial 平铺武器字段，只接受已验证的整备输入。
 
 `Q.Gear.owner(weapon_name)` 返回所有人 ID，普通物品为 0。交易、偷取、转交、附魔、通用锻造与回库入口以此排除专属品，避免转职时元数据缺失造成复制。item 为只读预览数据，不能当物品发放。无相、金雀、赎罪最终战技用 `Q.Gear.art(u)`，字段 hits、durability、attack、hit、min_range、max_range、follow、reason，战技层整次扣费一次。
 
@@ -44,3 +44,47 @@ for action: Dictionary in view.get("actions", []):
 本工作树只含 c804b95 基线的 Combat、Growth、Careers。Combat 已处理攻速、地形、枪弓有效、斧保底和首击、剑追击、2RN 命中、暴击，个人模块只给差量。成长层已有托比门槛与伊芙核心槽，不在此重复加。合入主控的 Arts、支援、经济与装备实现未在本树运行。接入时核对主角和巴尔德光环、罗兰代承、艾琳娜保护、布鲁诺减重、亚修追击、拳套回避、协防与减伤上限、武器特效、吸血、治疗、经济折扣和战技次数，每个来源只留一个结算点。
 
 未定内容包括绝大部分任务开放章和调查选项、特殊指令未注明的范围与时长、加雷斯守势双防 +4、普通召唤耗 1、奋勇一击命中 +15 与攻击 +3、三件样例外的专武数值、武器耐久 25 与最终战技参数。晨誓按 4、8、13 章解封，其他专武暂按任务、15 级、25 级各升一段。个人事件采用整备调查和结案，未制作独立地图、演出或 UI。
+
+
+## 个人成长面板
+
+```gdscript
+const PersonalPanel = preload("res://personal/panel.gd")
+var personal_panel := PersonalPanel.new()
+
+func setup_personal() -> void:
+    add_child(personal_panel)
+    personal_panel.closed.connect(func() -> void:
+        personal_panel.hide()
+        # 主控在此刷新军团行、恢复上一层与输入。
+    )
+
+func show_personal(member: Dictionary, camp: Dictionary, cleared: int, facts: Dictionary) -> void:
+    # 主控先关闭旧层输入，传入实际名册与据点字典。
+    personal_panel.open(member, camp, cleared, facts)
+```
+
+open 只生成预览。整备进入时仍需主控调用 sync_party，实际选择走 execute 的二次校验。返回发出 closed，由主控 hide。绑定的单位和 camp 会在操作成功时原地更新，主控在保存与回溯时同时处理这两份数据。查看条件列出所有前置项，灰色按钮不可执行。对话的阅读位置不入档，调查进度与结案选择保留，遗信版按结案时状态回看。每人两条叙事选项互斥，结案前确认框默认返回重选，奖励相同。已完成可重温，不会再次授奖。
+
+| 输入 | 选择 | 确定 | 返回 |
+| --- | --- | --- | --- |
+| 鼠标 | 悬停 | 左键按下并在同一按钮释放 | 右键或返回按钮 |
+| 键盘 | 方向键、WASD、Tab、Shift+Tab | Enter、空格 | Esc |
+| 手柄 | 十字键、左摇杆 | A | B |
+
+### 条件映射
+
+| 条件 | 主控传入的值 |
+| --- | --- |
+| 章节 | cleared 为已完成章节。每项任务开放章在 stories.gd 的 chapter 中 |
+| 队伍 | 默认传正式队员。dead_XX、refused_XX、departed_XX、resting_XX、visitor_XX 为两个数字的角色编号。historical 或 camp.in_battle 禁止当代整备 |
+| 加雷斯 | orders 运输令、survivors 幸存名单、intervention 有限干预、elm 白榆城调查 |
+| 阿尔文 | capital 王都责任调查 |
+| 卡西乌斯 | capital、aid 援助批示、prisoners 安置俘虏、spared 留命。coexist 为真时另需 public_trial、published 和阿尔文个人任务结案 |
+| 议会与分路 | 实际 council_route 决定 01 军令。22 与 23 的互斥由招募和章节模块确定，面板提示并沿用真实成员身份，不新增入队判定 |
+
+### 装备边界和验证
+
+Gear 平铺字段为 weapon、kind、mt、hit、wt、crit、min_range、max_range、magic、durability、max_durability、forge、price、item_key、rune、light_delta、bound、required。专武使用空 item_key、bound 为角色编号。当前槽的 wt 含 gear_bonus.wt，其余容器用武器原重，armor、accessory、mount 不随换武器移动。个人保管栏与普通武器互换，行囊 bag 或仓库 camp.spares 内的专武按原下标换入换出，保留耐久。没有备用武器时卸下会选行囊中第一把符合职业、熟练度和绑定要求的普通武器，界面先显示名称。领取前检查当前装备、bag、camp.spares、个人保管栏和转职保管栏，多份或错误绑定会禁用操作。外部仓库仍须禁止复制与交易绑定物品。
+
+在仓库根目录用 Godot 4.8 运行 `--headless --path game --import`、`--headless --path game --script ../tests/personal/test_personal.gd` 和 `--headless --path game --script ../tests/personal/test_panel.gd`。窗口验证使用 `--windowed --resolution 1280x720 --path game --script ../tests/personal/test_panel.gd`。可将环境变量 PERSONAL_SHOTS 指向已有临时目录保存 11 张窗口渲染截图。输入为视口注入的键鼠和手柄事件，装备以当前 Gear 契约的独立夹具验证，实际硬件和跨分支整合仍由主控验证。

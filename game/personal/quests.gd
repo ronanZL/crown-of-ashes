@@ -66,7 +66,7 @@ static func sync(u: Dictionary, camp: Dictionary, chapter: int, flags: Dictionar
         if book.has("route"):
             p.route = book.route
             p.awakened = true
-    Gear.sync(u, chapter)
+    Gear.sync(u, chapter, camp)
     row.rewarded = p.get("rewarded", false)
     row.claimed = p.get("claimed", false)
 
@@ -116,7 +116,8 @@ static func panel(unit: Dictionary, state: Dictionary, chapter: int, flags: Dict
     view.awakened = u.personal.get("awakened", false)
     view.route = u.personal.get("route", "")
     view.actions = []
-    if u.id == 3 and flags.get("dead_02", false):
+    view.letter = row.get("letter", flags.get("dead_02", false))
+    if u.id == 3 and view.letter:
         view.scene = "沿着父亲遗信中的巡逻路线，走到最后一班岗"
         view.choices = ["把遗信寄回故乡", "以近卫之名接过最后一班岗"]
     var reason := _lock(u, camp, chapter, flags, row)
@@ -133,16 +134,22 @@ static func panel(unit: Dictionary, state: Dictionary, chapter: int, flags: Dict
         view.equipped = Gear.equipped(u)
         view.tier = u.personal.get("tier", 0)
         view.item = Gear.item(u.id, view.tier)
-        var held: Dictionary = Gear.slot(u) if view.equipped else u.personal.get("stored", {})
+        var found := Gear.locate(u, camp)
+        var held: Dictionary = found[0].w if not found.is_empty() else {}
+        view.location = found[0].where if not found.is_empty() else ""
+        var swap := Gear.replacement(u)
+        view.replacement = u.personal.get("spare", {}).get("weapon", "")
+        if view.replacement.is_empty() and swap >= 0:
+            view.replacement = u.bag[swap].weapon
         for key: String in ["durability", "max_durability"]:
             if held.has(key):
                 view.item[key] = held[key]
         if u.id == 1:
             view.seals = ["未竟之愿", "王室血脉", "破碎誓言"].slice(0, view.tier)
-        var action := "remove" if view.equipped else ("equip" if u.personal.has("stored") else "claim")
+        var action := "remove" if view.equipped else ("equip" if not found.is_empty() else "claim")
         var lock := reason_if_battle(camp)
         view.actions.append({"id": action, "name": {"claim": "领取", "equip": "装备", "remove": "卸下"}[action]
-            + Gear.title(u.id), "reason": Gear.reason(u, action) if lock.is_empty() else lock})
+            + Gear.title(u.id), "reason": Gear.reason(u, action, camp) if lock.is_empty() else lock})
     return view
 
 
@@ -167,6 +174,8 @@ static func execute(u: Dictionary, camp: Dictionary, chapter: int, flags: Dictio
                 camp.personal.get_or_add("archives", {})[u.id] = view.quest
             "finish0", "finish1":
                 row.choice = item.name
+                if u.id == 3:
+                    row.letter = view.letter
                 row.done = true
                 row.reward = view.reward
                 if u.id in [1, 19]:
@@ -178,7 +187,7 @@ static func execute(u: Dictionary, camp: Dictionary, chapter: int, flags: Dictio
                 sync(u, camp, chapter, flags)
                 message += "　" + ("入队后领取个人奖励" if row.status == "visitor" else view.reward)
             _:
-                Gear.perform(u, action, chapter)
+                Gear.perform(u, action, chapter, camp)
                 row.claimed = u.personal.get("claimed", false)
         return {"ok": true, "message": message}
     return {"ok": false, "message": "当前无法执行此项操作"}
@@ -196,6 +205,8 @@ static func restore_slot(old: Dictionary, fresh: Dictionary) -> void:
         after.erase(key)
         if before.has(key):
             after[key] = before[key]
+    if after.has("wt"):
+        after.wt += after.get("gear_bonus", {}).get("wt", 0) - before.get("gear_bonus", {}).get("wt", 0)
 
 
 # 当代整备、证据更新和表决后调用。只返回首次变为可执行的事项，面板可随时重查。
