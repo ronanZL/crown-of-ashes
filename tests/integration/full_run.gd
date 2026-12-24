@@ -6,6 +6,16 @@ const Finale = preload("finale_play.gd")
 
 func run() -> void:
     route = "A"
+    var branch := "A"
+    for id: String in ["B","C","S"]:
+        if "--branch-"+id in OS.get_cmdline_user_args():
+            if branch != "A":
+                push_error("一次只指定一条议会路线")
+                failed = true
+                finish_suite("FULL_RUN_OK")
+                return
+            branch = id
+    print("雪堡 A → 议会 ",branch)
     boot()
     await process_frame
     pad(JOY_BUTTON_A)
@@ -75,6 +85,8 @@ func run() -> void:
                 button("answer_depart")
             check(game.mode == "dialogue" and game.campaign.chapter == ch,"出征 %d" % ch)
             button("skip_lines")
+            if ch == 16:
+                route = branch
             if ch == 14 and "--rush14" in OS.get_cmdline_user_args():
                 late(ch,true)
                 if game.mode == "defeat":
@@ -87,6 +99,10 @@ func run() -> void:
     if not failed:
         var flags := game.campaign.flags
         check(flags.get("ending") == route and flags.get("finale_complete",false),"终局")
+        if route == "B":
+            check(flags.get("lisette_fate") == "exile","莉赛特流放")
+        elif route == "S":
+            check(flags.get("towers_synced",false),"七塔同步")
         for key: String in Finale.ENDINGS[route]:
             check(flags.get(key,false),"终局标记 "+key)
     finish_suite("FULL_RUN_OK")
@@ -97,7 +113,7 @@ func record(ch: int) -> void:
         return
     var c := game.campaign
     check(c.chapter == ch and c.seed_value == SEED,"章节与种子")
-    check(game.mode == ("victory" if ch == 0 else "camp"),"结算 %d" % ch)
+    check((ch == 19 and game.mode == "ending") or game.mode == ("victory" if ch == 0 else "camp"),"结算 %d" % ch)
     if ch >= 2:
         check(c.flags.get("result_%d" % ch) == "victory","胜利 %d" % ch)
     var levels := {}
@@ -115,13 +131,26 @@ func late(ch: int, rush := false) -> void:
     if failed:
         return
     if ch == 16:
-        button("answer_A")
+        if route == "S":
+            prepare_s()
+        var status := Council.Ops.eligibility(game.campaign.flags)
+        print("议案资格 ",status)
+        check(status[route].ready,"未满足议案条件 "+route)
+        if route == "S":
+            check(not status.S.eligible,"尚未主动提案")
+        button("answer_"+route)
+        check(Council.Ops.eligibility(game.campaign.flags)[route].eligible,"主动提案 "+route)
         button("answer_confirm")
+        check(game.campaign.flags.get("route") == route and game.campaign.flags.get("route9") == "A","路线确认")
     else:
         var paths: Dictionary = Council.TARGETS[ch].duplicate(true) if ch < 16 else {1:Finale.Fields.SITES[str(ch)+route].duplicate()}
         if ch == 13:
             # 让南侧幸存的莉娅接应证人。
             paths[5] = paths[4]
+        if ch == 18 and route == "B":
+            paths[1].remove_at(2)
+        if ch == 18 and route == "S":
+            paths = {1:paths[1].slice(0,2),2:paths[1].slice(2,5),3:paths[1].slice(5)}
         var picks: Dictionary = Council.PICKS if ch < 16 else Finale.ANSWERS
         for i in 25:
             if failed or game.mode != "idle":
@@ -131,6 +160,10 @@ func late(ch: int, rush := false) -> void:
                 if failed or game.mode != "idle" or turn != game.turn:
                     break
                 if u.team != 0 or u.hp <= 0 or u.acted:
+                    continue
+                # 17B 下令后罗兰可能即时离队，跳过旧队列中的离队者。
+                var index := game.army.find(u)
+                if index < 0:
                     continue
                 var path: Array = paths.get(u.id,[])
                 # 队友也可护住档案，已达成则直接前往大殿。
@@ -144,11 +177,23 @@ func late(ch: int, rush := false) -> void:
                         plan = {"dest":dest,"victim":{}}
                     if ch < 16 and plan.dest == goal and path.size() > 1:
                         path.pop_front()
-                elif ch > 16 and (plan.dest in game.campaign.markers() or (u.id > 6 and plan.victim.is_empty())):
-                    plan = {"dest":u.pos,"victim":{}}
+                elif ch > 16:
+                    # 罗兰可从断契点攻击，击败首领后让出该格。
+                    var seal := Vector2i(17,7)
+                    var duelist: bool = ch == 19 and route == "C" and u.id == 2
+                    var hold: bool = u.id > 6 and plan.victim.is_empty() and not u.has("tower_zone")
+                    var reserved: bool = plan.dest in game.campaign.markers()
+                    var strike: bool = duelist and plan.dest == seal and not plan.victim.is_empty()
+                    if duelist and u.pos == seal and plan.victim.is_empty():
+                        plan = {"dest":step(u,Vector2i(18,8)),"victim":{}}
+                    elif hold or (reserved and not strike):
+                        plan = {"dest":u.pos,"victim":{}}
                 if u.id == 1 and ((ch == 12 and turn <= 2) or (ch >= 14 and not rush and turn <= 3)):
                     plan = {"dest":u.pos,"victim":{}}
-                move(game.army.find(u),plan.dest,plan.victim.get("pos",Match.NONE))
+                # 圣门与断契点紧邻首领，先让罗兰接战。
+                if route == "C" and ch >= 18 and u.id == 1 and turn in [9,10,11]:
+                    plan = {"dest":u.pos,"victim":{}}
+                move(index,plan.dest,plan.victim.get("pos",Match.NONE))
                 if game.mode == "choice":
                     var key: String = game.campaign.flags.operation_pending
                     check(picks.has(key),"意外选择 "+key)
@@ -195,3 +240,40 @@ func fight(ch: int, lead: int) -> void:
     check(game.mode == "dialogue" and not game.campaign.opening,"通关 %d %s" % [ch,path])
     button("skip_lines")
     button("progress")
+
+
+func visit(cell: Vector2i) -> void:
+    for i in 6:
+        if failed:
+            return
+        check(game.mode == "idle","议会移动 "+str(cell))
+        var dest := step(game.army[0],cell)
+        move(0,dest)
+        if cell == dest:
+            return
+    check(false,"议会无法到达 "+str(cell))
+
+
+func prepare_s() -> void:
+    print("会前 ",Council.Ops.checklist(game.campaign.flags))
+    button("answer_wait")
+    visit(Vector2i(5,7))
+    button("answer_S")
+    print("缺项 ",game.campaign.report)
+    visit(Vector2i(5,4))
+    button("answer_eighth_archive")
+    visit(Vector2i(10,4))
+    button("answer_charter")
+    visit(Vector2i(10,10))
+    button("answer_wait")
+    visit(Vector2i(5,10))
+    button("answer_tower_abbey")
+    var state := Council.Ops.checklist(game.campaign.flags)
+    print("补查后 ",state)
+    check(state.research_open and state.seals.met,"补查后开放研究并取得印信")
+    visit(Vector2i(10,10))
+    button("answer_wait")
+    visit(Vector2i(10,7))
+    button("answer_cap")
+    button("answer_engineers")
+    visit(Vector2i(15,7))
