@@ -9,6 +9,7 @@ const Ford = preload("res://battle/duel/ford.gd")
 const Locations = preload("res://battle/duel/locations.gd")
 const Art = preload("res://assets/pixel_art.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
+const Puppet = preload("res://battle/duel/puppet.gd")
 const ENTER := 0.78
 const EXIT := 0.60
 const IMPACT := Rhythm.IMPACT
@@ -17,6 +18,7 @@ const GOLD := Color("ffd686")
 const CREAM := Color("fff3d9")
 const SKIP := Rect2(1000, 668, 280, 52)
 
+var puppet := Puppet.new()
 var art := Art.new()
 var font := SystemFont.new()
 var backdrop: Texture2D
@@ -193,14 +195,13 @@ func glint(pos: Vector2, size: float, color: Color) -> void:
     draw_circle(pos, size * 0.24, color)
 
 
-func critical_cue(beat: Rhythm, attacker: int) -> void:
+func critical_cue(beat: Rhythm, attacker: int, u: Dictionary) -> void:
     var p := (elapsed - beat.start) / Rhythm.REVEAL
     var a := smoothstep(0, 0.20, p) * (1.0 - smoothstep(0.78, 1, p))
     if a <= 0.001:
         return
     var d := 1 if attacker == 0 else -1
     var x := 640 - d * 260
-    var u := units[attacker]
     var light := Color(GOLD, a)
     draw_rect(Rect2(0,114,1280,557), Color(INK, 0.75 * a))
     # A gilt diagonal band wipes in from the attacker's side.
@@ -222,9 +223,7 @@ func critical_cue(beat: Rhythm, attacker: int) -> void:
             draw_set_transform(origin+Vector2(offset,0),0,Vector2.ONE*size)
             draw_texture(portrait,Vector2(-48,-56),Color(Color.WHITE,a))
         else:
-            var size := (13.0 + p * 1.5) * a
-            draw_set_transform(origin + Vector2(offset,0), 0, Vector2.ONE * size)
-            art.draw_unit(self,u,Vector2.ZERO,"attack",0.10)
+            puppet.draw(self,u,origin + Vector2(offset,168),1.34,"idle",0.0,a)
         draw_set_transform(Vector2.ZERO)
     var title_x := 640 + d * 180
     caption(u.name + "   /   " + u.weapon, title_x, 316, 22, Color(CREAM, a))
@@ -251,6 +250,7 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
         return
     var p := clampf((t - IMPACT) / 0.49, 0, 1)
     var tint := GOLD if event.crit else CREAM
+    if event.hit and event.damage == 0: tint = Color("9de9ff")
     var k := clampf(p / (0.62 if event.crit else 0.43), 0, 1)
     if event.hit and k < 1.0:
         var fade := 1.0 - k
@@ -265,10 +265,10 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
                 var arc := PackedVector2Array()
                 for j in 17:
                     var s := j / 16.0
-                    arc.append(contact + Vector2(d * ((s - 0.5) * 102 - 240 * pow(s - 0.5, 2)), (s - 0.5) * (284 if heavy else -230)))
+                    arc.append(contact + Vector2(d * ((s - 0.5) * 102 - 240 * pow(s - 0.5, 2)), (s - 0.5) * (284 if heavy else 230)))
                 draw_polyline(arc, Color("ff9540", fade * 0.68), (28 if heavy else 13) * power)
                 draw_polyline(arc, hot, (11 if heavy else 5) * power)
-                if heavy:
+                if heavy and not reduced:
                     for j in 9:
                         var v := Vector2((j-4)*42, -100 - (j*47 % 104))
                         var at := Vector2(contact.x,550) + v * k + Vector2(0,185*k*k)
@@ -282,18 +282,29 @@ func effects(event: Dictionary, beat: Rhythm, t: float, pos: Vector2, d: float) 
                     var wave := clampf(k - n*0.23, 0, 1)
                     if wave > 0 or n == 0:
                         draw_arc(contact, (23+90*wave)*power,0,TAU,32,hot,9-5*wave)
+            "magic", "staff", "dragon":
+                var hue := Color("ff9048") if beat.kind == "dragon" else Color("76ecff")
+                for j in 2:
+                    var radius := (40+64*k+j*13)*power
+                    draw_arc(contact,radius,0,TAU,6+j*6,Color(hue,fade),4)
+            "bow":
+                for j in [-1,1]:
+                    draw_line(contact+Vector2(-d*85,j*23)*k,contact+Vector2(68*d,0),hot,3)
         var count := 18 if event.crit else (5 if beat.kind == "bow" else 9)
+        if reduced: count = 3
         for i in count:
             var ray := Vector2.RIGHT.rotated(i * TAU / count + 0.36)
             var reach := (36 + sqrt(k) * (60 + i*17%58)) * power
             var start := contact + ray * reach
             draw_line(start, start + ray * fade * (22 if beat.kind == "bow" else 46), hot, 5 * fade)
-            if event.crit:
+            if event.crit and not reduced:
                 glint(start,14 * fade,hot)
     var text := "闪避"
-    if event.hit:
+    if event.hit and event.damage == 0:
+        text = "格挡"
+    elif event.hit:
         text = ("暴击 " if event.crit else "") + "−%d" % event.damage
-    caption(text, pos.x, pos.y - 121 - 74 * sqrt(p), 57 if event.crit else 42,
+    caption(text, pos.x, pos.y - 126 - 74 * sqrt(p), 57 if event.crit else 42,
         Color(tint, 1.0 - smoothstep(0.70, 1.0, p)))
 
 
@@ -312,20 +323,20 @@ func _draw() -> void:
     var support: bool = event.get("assist",false) and striker.id != units[attacker].id
     var d := 1.0 if attacker == 0 else -1.0
     var bow := beat.kind == "bow"
-    var casting := beat.kind in ["magic","dragon"]
+    var casting := beat.kind in ["magic","dragon","staff"]
     var ranged := bow or casting
     var landed: bool = event.hit and t >= IMPACT
     var victim: Dictionary = actors[event.target]
     var dead: bool = landed and event.damage >= hp_before(index, victim)
     var kick := beat.impulse(t) if landed else 0.0
     var heavy := beat.kind == "axe"
-    var hit_pos := Vector2(640 + d * 315, 466)
+    var hit_pos := Vector2(640 + d * 315, 404 if Puppet.mount_id(victim) >= 0 else 425)
     var shake := Vector2.ZERO
     if landed and not reduced:
         var age := elapsed - beat.contact
         var force := beat.shake * (1.0 - smoothstep(0, 0.26, age))
         shake = Vector2(d * cos(age*78), sin(age*92) * (1.0 if heavy else 0.45)) * force
-    var blend := smoothstep(0.06, 0.86, zoom)
+    var blend := smoothstep(0.18, 0.79, zoom)
     if not demo:
         draw_rect(Rect2(0,0,1280,720),Color(INK,0.42 * sin(PI * zoom)))
     draw_texture_rect(backdrop, Rect2(shake, Vector2(1280,720)).grow(0 if reduced else 15 * blend), false, Color(Color.WHITE,blend))
@@ -339,87 +350,105 @@ func _draw() -> void:
                 var edge := near + ray * (160 + j*43%185)
                 var width := ray.orthogonal() * (4 + j%7)
                 draw_colored_polygon(PackedVector2Array([near,edge-width,edge+width]), Color(GOLD,pulse*0.36))
+    var missile := Vector2.ZERO
     for i in [1 - attacker, attacker]:
         var side := -1.0 if i == 0 else 1.0
-        var pos := cells[i].lerp(Vector2(640 + side * 315, 466), zoom) + shake
-        if not reduced:
-            pos.y -= (78 + side * 50) * sin(PI * zoom)
-        var size := lerpf(map_scale, 8.0, zoom)
-        var pose := "idle"
-        var phase := fmod(elapsed * 1.7, 1.0)
-        var angle := 0.0
-        if i != attacker and victim.id != units[i].id:
-            var step := smoothstep(0.04,0.32,t) * (1.0-smoothstep(0.80,0.98,t))
-            draw_set_transform(pos+Vector2(d*150,-25)*step,0,Vector2.ONE*size*(1.0-0.26*step))
-            art.draw_unit(self,units[i],Vector2.ZERO,"idle",phase)
+        var actor := striker if i == attacker else victim
+        var home := Vector2(640 + side * 315,565)
+        var cell := field.to_global(Vector2(units[i].pos)*32 + Vector2(16,16))
+        var closeup := smoothstep(0.23,0.85,zoom)
+        var arc := sin(PI*closeup) if not reduced else 0.0
+        var pos := (cell+Vector2(0,11*field.global_scale.x)).lerp(home,closeup) + shake
+        pos.y -= (62+side*32)*arc
+        var size := lerpf(map_scale*0.10 if reduced else field.global_scale.x*0.10,1.0,closeup)
+        var opacity := smoothstep(0.29,0.36,zoom)
+        var alive := hp_before(index,units[i]) > 0
+        var defeated: bool = i != attacker and dead and actor.id == units[i].id
+        # 地图图块跟随实际棋盘相机，仅在离开格子时切换到战斗骨架。
+        if zoom < 0.32 and alive and not defeated:
+            draw_set_transform(pos-Vector2(0,110*size),0,Vector2.ONE*size*10)
+            art.draw_unit(self,units[i],Vector2.ZERO,"idle",elapsed)
             draw_set_transform(Vector2.ZERO)
-            pos.x += d * 540 * (1.0-step)
+        if opacity <= 0:
+            continue
+        var pose := "idle"
+        var phase := fmod(elapsed*1.15,1.0)
+        var stride := -1.0
+        if (i == attacker and support) or (i != attacker and victim.id != units[i].id):
+            var step := smoothstep(0.0,0.18,t)*(1.0-smoothstep(0.80,0.98,t))
+            if alive:
+                puppet.draw(self,units[i],pos+Vector2(side*160,-25)*step,size*(1.0-0.26*step),
+                    "idle",phase,opacity)
+            pos.x += side*550*(1.0-step)
         if i == attacker:
-            if support:
-                # 同伴从画外接力，主攻者留在后排，末击结束仍由原角色回到地图。
-                var step := smoothstep(0.0,0.16,t) * (1.0 - smoothstep(0.80,0.98,t))
-                draw_set_transform(pos + Vector2(-d*160, -25)*step,0,Vector2.ONE * size * (1.0-0.26*step))
-                art.draw_unit(self,units[i],Vector2.ZERO,"idle",phase)
-                draw_set_transform(Vector2.ZERO)
-                pos.x -= d*490*(1.0-step)
             var load := smoothstep(0.03,0.20,t) - smoothstep(0.22,0.36,t)
             var dash := smoothstep(0.23 if heavy else 0.15, IMPACT,t) - smoothstep(0.69,0.97,t)
-            pos.x += d * ((630 - beat.distance) * dash - (44 if heavy else 23) * load)
-            if heavy:
+            var distance := beat.distance
+            if not ranged and Puppet.mount_id(striker) >= 0:
+                distance *= 0.78
+            pos.x += d * ((630-distance)*dash - (44 if heavy else 23)*load)
+            if heavy and not reduced:
                 pos.y -= 48 * (smoothstep(0.25,0.39,t) - smoothstep(0.39,IMPACT,t))
-                angle = d * (-0.18 * load + 0.13 * kick)
-            elif beat.kind == "fist":
-                pos.y += 13 * load
-            if t > (0.04 if ranged or heavy else 0.29) and t < 0.72:
-                pose = "attack"
-                var snap := 0.28 if ranged else (0.43 if heavy else 0.40)
-                phase = 0.1 if t < snap else 0.36
-                if t > (0.31 if ranged else 0.54):
-                    phase = 0.60 if t < 0.66 else 0.86
-            elif not ranged and dash > 0:
-                pose = "walk"
-                phase = fmod(t * 4, 1.0)
+            if not reduced and event.crit and not ranged:
+                pos.y -= (24 if heavy else 45)*sin(PI*smoothstep(0.20,IMPACT,t))
+            if t > 0 and t < Puppet.RECOVER:
+                pose = "critical" if event.crit else "attack"
+                phase = t/Puppet.RECOVER
+                if not ranged and t >= 0.15 and t < 0.40:
+                    stride = inverse_lerp(0.15,0.40,t)
+            if not ranged and t >= Puppet.RECOVER and t < 0.98:
+                pose = "return"
+                phase = inverse_lerp(0.70,0.98,t)
+            if not ranged and not reduced and dash > 0.02 and dash < 0.98:
+                for j in 5:
+                    var dust := fmod(t*7+j*0.2,1.0)
+                    var trail := Vector2(d*(-1 if t<0.5 else 1)*(48+100*dust),-dust*32)
+                    draw_rect(Rect2(pos+trail,Vector2(17,7)),Color(GOLD,0.48*(1.0-dust)))
         elif event.hit:
-            pos.x += d * kick * beat.recoil
-            pos.y += kick * (16 if heavy else -7)
-            if landed and (kick > 0 or dead):
-                pose = "hurt"
-                phase = clampf((t - IMPACT) * 3, 0, 1)
-                angle = d * kick * (0.24 if heavy else 0.11)
+            var guarding: bool = event.damage == 0 or event.has("guard_id") or event.has("covered")
+            pos.x += d*kick*beat.recoil*(0.35 if guarding else 1.0)
+            pos.y += kick*(12 if heavy else -7)
             if dead:
-                var fall := smoothstep(0.69, 0.97, t)
-                size *= 1.0 - fall
-                pos.y += fall * 90
-        else:
-            var dodge := smoothstep(0.34, IMPACT, t) - smoothstep(0.60, 0.84, t)
-            pos += Vector2(d * 106, -32) * dodge
-        if size > 0.01:
-            draw_set_transform(pos, angle, Vector2.ONE * size)
-            art.draw_unit(self, striker if i == attacker else victim, Vector2.ZERO, pose, phase)
-            draw_set_transform(Vector2.ZERO)
+                pose = "defeat"
+                phase = inverse_lerp(IMPACT,0.97,t)
+            elif guarding and t >= 0.35 and t < 0.78:
+                pose = "block"
+                phase = inverse_lerp(0.35,0.78,t)
+            elif landed and t < 0.87:
+                pose = "hurt"
+                phase = inverse_lerp(IMPACT,0.87,t)
+        elif t >= 0.31 and t < 0.84:
+            pose = "dodge"
+            phase = inverse_lerp(0.31,0.84,t)
+            var dodge := smoothstep(0.31,IMPACT,t)-smoothstep(0.60,0.84,t)
+            pos += Vector2(d*106,-32)*dodge
+        puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced)
+        if i == attacker:
+            missile = puppet.missile_origin
     if casting:
-        spell(t,d,hit_pos,landed,beat.kind == "dragon")
+        spell(t,missile,hit_pos,landed,beat.kind == "dragon")
     if bow and t >= 0.28:
         var flight := inverse_lerp(0.28, IMPACT, t)
         if flight < 1.0 or (not event.hit and flight < 1.85):
-            var tip := hit_pos - Vector2(d * (30 + 470 * (1.0 - flight)), 47 * sin(PI * flight))
+            var tip := missile.lerp(hit_pos-Vector2(d*30,0),flight)
+            tip.y -= 47*sin(PI*flight)
             arrow(tip, Vector2(d,-0.31*cos(PI*flight)),1.0,false)
         elif landed and t < 0.82:
             var age := elapsed - beat.contact
-            var vibration := sin(age * 96) * 0.19 * exp(-age * 9)
+            var vibration := 0.0 if reduced else sin(age * 96) * 0.19 * exp(-age * 9)
             var tip := hit_pos + shake + Vector2(d * (beat.recoil*kick - 26),-7*kick)
             arrow(tip, Vector2(d,0.31+vibration),1.0-smoothstep(0.67,0.82,t),true)
     effects(event,beat,t,hit_pos + shake,d)
     if elapsed < beat.cue and event.crit:
-        critical_cue(beat,attacker)
+        critical_cue(beat,attacker,striker)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
 
 
-func spell(t: float, d: float, target: Vector2, hit: bool, fire: bool) -> void:
+func spell(t: float, hand: Vector2, target: Vector2, hit: bool, fire: bool) -> void:
     if t < 0.09 or t >= 0.67:
         return
     var tint := Color("ffad4f") if fire else Color("7fe5ff")
-    var origin := target - Vector2(512*d,54)
+    var origin := hand + Vector2(0,-15)
     var windup := smoothstep(0.09,0.27,t)
     var fade := 1.0 - smoothstep(0.31,0.45,t)
     if fade > 0:
