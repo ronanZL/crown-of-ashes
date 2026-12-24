@@ -1,0 +1,285 @@
+extends Control
+
+signal action(key: String)
+
+const Dusk = preload("res://ui/dusk.gd")
+const GOLD := Color("#f2c678")
+const IVORY := Color("#fff1d3")
+const MUTED := Color("#b7c7da")
+const BLUE := Color("#7edfff")
+const RED := Color("#ff9485")
+const NIGHT := Color("#101b2b")
+const EDGE := Color("#856343")
+const CENTER := HORIZONTAL_ALIGNMENT_CENTER
+const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+const HINT := {
+    "idle": "点击蓝方单位，查看移动与攻击范围",
+    "selected": "点蓝格移动，或点射程内敌军预览攻击",
+    "moved": "点敌军预览攻击，或待机结束行动",
+    "preview": "确认攻击后无法撤销",
+    "busy": "行动中，请稍候",
+}
+const TERRAIN := {
+    ".": "草地    移动消耗 1", "=": "道路    移动消耗 1", "b": "桥梁    移动消耗 1",
+    "r": "河流    不可通行", "#": "石墙    不可通行",
+    "f": "树林    步 / 骑 2 / 3    防御 +1    回避 +20",
+}
+
+var regular := SystemFont.new()
+var bold := SystemFont.new()
+var vista: Texture2D
+var view: Dictionary
+var buttons: Dictionary = {}
+var active: Array[String] = []
+var settings := false
+var mode := ""
+
+func _init() -> void:
+    size = Vector2(1280,720)
+    mouse_filter = MOUSE_FILTER_IGNORE
+    regular.font_names = PackedStringArray(["Microsoft YaHei","微软雅黑"])
+    bold.font_names = regular.font_names
+    bold.font_weight = 700
+
+func style(bg: Color, edge: Color, pressed: bool = false) -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = bg
+    s.border_color = edge
+    s.set_border_width_all(1)
+    s.border_width_bottom = 1 if pressed else 3
+    s.content_margin_top = 4 if pressed else 0
+    s.set_corner_radius_all(3)
+    return s
+
+func button(key: String, caption: String, x: int, y: int, w: int, h: int, primary: bool = false) -> void:
+    var b: Button = buttons.get(key)
+    if b == null:
+        b = Button.new()
+        b.name = key
+        b.focus_mode = FOCUS_NONE
+        b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+        b.pressed.connect(choose.bind(key))
+        b.add_theme_font_override("font",bold if primary else regular)
+        b.add_theme_color_override("font_color", NIGHT if primary else IVORY)
+        b.add_theme_color_override("font_hover_color", NIGHT if primary else Color.WHITE)
+        b.add_theme_color_override("font_pressed_color", NIGHT if primary else GOLD)
+        b.add_theme_stylebox_override("normal",style(GOLD if primary else Color("192940"),Color("bf9253") if primary else EDGE))
+        b.add_theme_stylebox_override("hover",style(IVORY if primary else Color("304969"),GOLD))
+        b.add_theme_stylebox_override("pressed",style(Color("d49c56") if primary else Color("0c1527"),EDGE,true))
+        add_child(b)
+        buttons[key] = b
+    active.append(key)
+    b.add_theme_font_size_override("font_size",21 if h>=52 else 17)
+    b.text = caption
+    b.position = Vector2(x,y)
+    b.size = Vector2(w,h)
+    b.show()
+
+func choose(key: String) -> void:
+    if key == "settings" or key == "back":
+        settings = key == "settings"
+        refresh(view)
+    else:
+        action.emit(key)
+
+func refresh(data: Dictionary) -> void:
+    view = data
+    mode = view.mode
+    var modal := mode in ["menu","victory","defeat"]
+    mouse_filter = MOUSE_FILTER_STOP if modal else MOUSE_FILTER_IGNORE
+    if mode != "menu":
+        settings = false
+    var speed := "动画   快速" if view.fast else "动画   普通"
+    var threat := "威胁范围   开" if view.threat else "威胁范围   关"
+    # Preserve pressed buttons when the board updates its hover cell.
+    active.clear()
+    if mode == "menu":
+        if not vista:
+            vista = Dusk.new().render()
+        if settings:
+            button("speed",speed,152,350,300,54)
+            button("threat",threat,152,416,300,54)
+            button("back","返　回",152,500,300,54,true)
+        else:
+            button("start","开 始 游 戏",152,350,300,56,true)
+            button("settings","设　置",152,420,300,54)
+            button("quit","退　出",152,488,300,54)
+    elif modal:
+        button("retry","重新挑战",449,436,182,52,true)
+        button("menu","回主菜单",649,436,182,52)
+    elif mode != "busy":
+        if mode in ["selected","moved","preview"]:
+            button("cancel","取消",882,494,170,46)
+            if mode == "preview":
+                button("attack","确认攻击",1064,494,170,46,true)
+            else:
+                button("wait","待机",1064,494,170,46,true)
+        if mode != "preview":
+            button("end_turn","结束回合",882,550,352,44)
+        button("speed",speed,882,604,170,40)
+        button("threat",threat,1064,604,170,40)
+        button("menu","回主菜单",882,652,352,38)
+    for key: String in buttons:
+        if key not in active:
+            buttons[key].hide()
+    queue_redraw()
+
+func label(t: String, x: int, y: int, w: int, px: int, color: Color = IVORY, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, heavy: bool = false) -> void:
+    var f: Font = bold if heavy else regular
+    while px>12 and f.get_string_size(t,align,-1,px).x>w:
+        px -= 1
+    draw_string(f,Vector2(x,y),t,align,w,px,color)
+
+func box(x: int, y: int, w: int, h: int, c: Color) -> void:
+    draw_rect(Rect2(x,y,w,h),c)
+
+func frame(r: Rect2, c: Color) -> void:
+    draw_rect(r,c,false,2)
+    draw_rect(r.grow(4),EDGE,false,1)
+    for x in [r.position.x,r.end.x]:
+        for y in [r.position.y,r.end.y]:
+            draw_set_transform(Vector2(x,y),PI/4)
+            box(-6,-6,12,12,NIGHT)
+            box(-4,-4,8,8,GOLD)
+            box(-2,-2,4,4,EDGE)
+    draw_set_transform(Vector2.ZERO)
+
+func crown(cx: int, y: int) -> void:
+    for side in [-1,1]:
+        for i in 7:
+            var p := Vector2(cx+side*(48+i*8),y+44-i*i*0.6)
+            draw_set_transform(p,side*(-0.35-i*0.1))
+            box(-4,-2,14,3,GOLD)
+            box(-2,-8,4,5,EDGE)
+    draw_set_transform(Vector2.ZERO)
+    for x in range(-10,11):
+        var top := 3+mini(absi(x)*2,(10-absi(x))+2)
+        var h := 13-top
+        box(cx+x*4-2,y+top*4,4,h*4,EDGE)
+        box(cx+x*4-2,y+top*4,4,(h-1)*4,GOLD)
+        box(cx+x*4-2,y+top*4,4,4,IVORY)
+    box(cx-38,y+55,76,5,GOLD)
+    for x in [-40,0,40]:
+        draw_set_transform(Vector2(cx+x,y+(4 if x==0 else 12)),PI/4)
+        box(-4,-4,8,8,IVORY)
+    draw_set_transform(Vector2(cx,y+36),PI/4)
+    box(-8,-8,16,16,NIGHT)
+    box(-5,-5,10,10,Color("e5483a"))
+    box(-5,-5,4,4,IVORY)
+    draw_set_transform(Vector2.ZERO)
+
+func menu() -> void:
+    draw_texture_rect(vista,Rect2(0,0,1280,720),false)
+    frame(Rect2(20,20,1240,680),Color("ad8354"))
+    crown(302,79)
+    for i in 4:
+        var ch := "灰烬王冠"[i]
+        label(ch,122+i*90,246,90,78,Color("080d20"),CENTER,true)
+        label(ch,122+i*90,241,90,78,EDGE,CENTER,true)
+        label(ch,122+i*90,238,90,78,IVORY,CENTER,true)
+    box(122,279,50,1,GOLD)
+    box(432,279,50,1,GOLD)
+    label("游 戏 设 置" if settings else "C R O W N   O F   A S H E S",172,286,260,17,GOLD,CENTER,true)
+    label("白 榆 河 渡 口",152,610,300,19,IVORY,CENTER,true)
+    label("全灭敌军  ·  艾德里安存活",152,643,300,16,MUTED,CENTER)
+
+func result() -> void:
+    var won := mode == "victory"
+    var color := GOLD if won else RED
+    box(0,0,1280,720,Color("05091acc"))
+    box(368,138,544,436,NIGHT)
+    frame(Rect2(368,138,544,436),color)
+    crown(640,180)
+    label("战 斗 胜 利" if won else "战 斗 失 败",370,315,540,42,color,CENTER,true)
+    label("白榆河渡口    /    第 %d 回合" % view.turn,370,360,540,18,MUTED,CENTER)
+    label("敌军已全灭，艾德里安生还" if won else "艾德里安倒下了",370,400,540,20,IVORY,CENTER)
+
+func unit_info() -> void:
+    var u: Dictionary = view.hover if not view.hover.is_empty() else view.selected
+    if u.is_empty():
+        label("部 队 状 况",882,189,352,18,GOLD)
+        for team in 2:
+            var alive := 0
+            var ready := 0
+            for member: Dictionary in view.units:
+                if member.team == team and member.hp>0:
+                    alive += 1
+                    ready += int(not member.acted)
+            var y := 230+team*46
+            var color := BLUE if team==0 else RED
+            label("我方" if team==0 else "敌军",882,y,80,20,color)
+            label("%d 人" % alive,970,y,80,20)
+            if team==0:
+                label("%d 人可行动" % ready,1080,y,154,17,MUTED,RIGHT)
+        label("悬停查看角色与地形",882,325,352,16,MUTED)
+    else:
+        var color := BLUE if u.team==0 else RED
+        label(u.name,882,190,145,24,color, HORIZONTAL_ALIGNMENT_LEFT,true)
+        label(u.role,1024,190,110,17)
+        label("已行动" if u.acted else ("我方" if u.team==0 else "敌军"),1134,190,100,16,color,RIGHT)
+        label("生命   %d / %d" % [u.hp,u.max_hp],882,226,145,17)
+        box(1024,214,210,10,Color("354557"))
+        box(1024,214,int(210.0*u.hp/u.max_hp),10,color)
+        label("%s    威力 %d    射程 %d" % [u.weapon,u.mt,u.max_range],882,263,352,18,GOLD)
+        var stats := ["力量","技巧","速度","防御","幸运","移动"]
+        var keys := ["str","skl","spd","def","luck","mov"]
+        for i in 6:
+            label("%s   %d" % [stats[i],u[keys[i]]],882+(i%3)*123,298+int(i>=3)*30,106,17,MUTED)
+    var cell: Vector2i = view.hover_cell
+    if cell.x<0 and not u.is_empty():
+        cell = u.pos
+    if cell.y>=0 and cell.y<view.rows.size() and cell.x>=0 and cell.x<view.rows[cell.y].length():
+        label(TERRAIN[view.rows[cell.y][cell.x]],882,372,352,16,GOLD)
+    else:
+        label("地形    —",882,372,352,16,MUTED)
+
+func forecast() -> void:
+    for i in 2:
+        var u: Dictionary = view.selected if i==0 else view.target
+        var p: Dictionary = view.preview.attacker if i==0 else view.preview.defender
+        var x := 878+i*220
+        var color := BLUE if u.team==0 else RED
+        label(u.name,x,184,140,21,color,CENTER,true)
+        label(u.weapon,x,211,140,16,MUTED,CENTER)
+        var values := ["%d → %d" % [u.hp,p.remaining_hp],str(p.damage),"%d%%" % p.hit,"%d%%" % p.crit]
+        if p.count==2:
+            values[1] += " + %d" % p.follow_damage
+        for j in 4:
+            label("—" if j>0 and p.count==0 else values[j],x,250+j*31,140,18,IVORY,CENTER)
+        label(["无法反击","先攻" if i==0 else "反击","可追击"][p.count],x,375,140,16,color,CENTER)
+    label("预测",1020,192,76,17,GOLD,CENTER,true)
+    for j in 4:
+        label(["生命","伤害","命中","暴击"][j],1020,250+j*31,76,16,MUTED,CENTER)
+
+func _draw() -> void:
+    if mode.is_empty():
+        return
+    if mode=="menu":
+        menu()
+        return
+    frame(Rect2(23,27,828,666),GOLD)
+    if mode in ["victory","defeat"]:
+        result()
+        return
+    box(862,16,392,688,NIGHT)
+    frame(Rect2(862,16,392,688),EDGE)
+    label("白榆河渡口",882,59,210,26,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    label("第 %d 回合" % view.turn,1092,58,142,19,IVORY,RIGHT)
+    label("全灭敌军  ·  艾德里安存活",882,96,352,17)
+    box(882,112,352,32,Color("1a334e") if view.team==0 else Color("492739"))
+    label("我 方 阶 段" if view.team==0 else "敌 军 阶 段",882,134,352,17,BLUE if view.team==0 else RED,CENTER,true)
+    if mode=="preview":
+        forecast()
+    else:
+        unit_info()
+    box(882,391,352,1,EDGE)
+    label(HINT[mode],882,421,352,17,GOLD)
+    var msg: String = view.message.strip_edges().replace("\n"," ")
+    var px := 16
+    while px>12 and regular.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>695:
+        px -= 1
+    draw_multiline_string(regular,Vector2(882,450),msg,HORIZONTAL_ALIGNMENT_LEFT,352,px,3,MUTED,TextServer.BREAK_GRAPHEME_BOUND)
+    if mode=="idle":
+        label("蓝格  移动     /     红格  攻击",882,522,352,16,MUTED,CENTER)
+    elif mode=="preview":
+        label("预计生命按全部命中、无暴击计算",882,579,352,16,MUTED,CENTER)
