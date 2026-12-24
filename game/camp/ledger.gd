@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Growth = preload("res://progression/growth.gd")
+const Forge = preload("res://progression/forge.gd")
 const Gear = preload("res://camp/gear.gd")
 const Catalog = preload("res://camp/catalog.gd")
 const Desk = preload("res://camp/career_desk.gd")
@@ -380,22 +381,8 @@ func smith(id: int, forge: bool) -> bool:
     if forge:
         if camp.ore < u.forge+1:
             return false
-        u.forge += 1
+        Forge.upgrade(u)
         camp.ore -= u.forge
-        if u.forge != 2:
-            u.mt += 1
-        if u.forge in [2,5]:
-            u.hit += 5
-            u.max_durability += 5
-            u.durability += 5
-        if u.forge == 3 or (u.forge == 4 and u.kind == "axe"):
-            var weight: int = u.wt-u.gear_bonus.get("wt",0)
-            if weight > 1:
-                u.wt -= 1
-            elif u.light_delta > 0:
-                u.light_delta -= 1
-        if u.forge == 5:
-            u.crit += 5
     else:
         u.durability = u.max_durability
     camp.gold -= charge

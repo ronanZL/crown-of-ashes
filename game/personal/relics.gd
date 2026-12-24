@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Careers = preload("res://progression/careers.gd")
+const Forge = preload("res://progression/forge.gd")
 const Stories = preload("res://personal/stories.gd")
 const EXTRA := {"item_key": "", "price": 400, "rune": "", "light_delta": 0, "bound": 0,
     "required": 0, "forge": 0, "magic": false}
@@ -121,6 +122,9 @@ static func sync(u: Dictionary, chapter: int, camp: Dictionary = {}) -> void:
         return
     var held: Dictionary = found[0].w
     var data := item(u.id, p.tier)
+    # 在全新的阶段模板上重放强化，只覆盖阶段属性，保留实物耐久和暴击。
+    for rank in clampi(held.get("forge", 0), 0, 5):
+        Forge.upgrade(data)
     held.merge(data)
     for key: String in ["mt", "hit", "wt", "personal_owner", "sellable", "enchantable", "bound", "item_key"]:
         held[key] = data[key]
