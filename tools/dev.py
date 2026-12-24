@@ -48,6 +48,12 @@ def main():
             if not png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
                 raise SystemExit("Krita export failed")
     run("import", cmd + ["--headless", "--import"])
+    if action == "test":
+        for label, suite, marker in [
+            ("combat", "combat/test_combat.gd", "0 failures"),
+            ("match", "integration/test_match.gd", "MATCH_OK"),
+        ]:
+            run(label, cmd + ["--headless", "--script", f"../tests/{suite}", "--quit-after", "60"], marker)
     smoke = ["--audio-driver", "Dummy", "--quit-after", "60", "--", "--smoke"]
     run("headless", cmd + ["--headless", *smoke], "COA_SMOKE_OK")
     old_time = BUILD.stat().st_mtime_ns if BUILD.exists() else 0
