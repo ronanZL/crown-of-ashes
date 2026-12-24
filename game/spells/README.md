@@ -2,6 +2,14 @@
 
 入口为 `const Grimoire = preload("res://spells/grimoire.gd")`。本模块不创建场景，不写玩家文件。所有公开方法均为静态方法。当前工作树的行囊、地图和战斗主循环尚未切换到这些入口。
 
+## 行囊与整备菜单
+
+预载 `const SpellCommands = preload("res://spells/commands.gd")`。菜单只依赖传入的会话对象，不预载 Match。使用以下两个调用后直接 return，避免父菜单重复记录行动、结束单位或覆盖消息。
+
+- 战场行囊在原有 ask 返回后先恢复 mode 为 selected 或 moved。选中法术与杖时，在行囊通用 record_action 之前调用 `await SpellCommands.choose(self)`。请先在入场、读档时完成下文的 prepare。攻击法术只切换当前选择，清空 art_id，再调用 update_range。战场继续负责点选敌人和交战预测。地图指令通过 targets、preview_map 和 cast 选目标、落点和确认，确认前再次校验，成功路径依次调用 record_action、cast、update_terrain、refresh 和 await finish_unit。finish_unit 之后保留主控产生的模式。
+- 整备技能页选修按钮调用 `await SpellCommands.study(self)`。使用 skill_unit、campaign.company.camp 和 campaign.chapter + 1。技能页准备后须与现有流程一致清掉成员的 battle。确认付款时二选一，按课程扣金币或对应训练书。学习、取消均恢复原模式，不结束战场行动。
+- 会话提供 `ask(title, body, options) -> String`。每页最多六条内容，另有 prev、next 和 return，合计至多九项。坐标按左上角第 1 列第 1 行显示，内部 cell_x_y 使用零基坐标。每层返回只退出当前步骤，末级退出恢复原提示。field 直接引用 campaign.flags.spell_field，主控的 update_terrain 负责将其叠加到关卡地图。
+
 ## 主控接入顺序
 
 1. 新地图在 Growth.carry、Gear.carry 和 Gear.qualify 后调用 `Grimoire.prepare(army, chapter)`，替代同位置的 Arts.prepare。新地图清除上一战的 battle。续战、读档、回溯、招募与升级后可重复 prepare，已有余量和减免记录不会刷新。chapter 是本场章号。正式同伴按当前职业学习，临时单位和敌人保留原战斗逻辑。
@@ -27,4 +35,4 @@
 
 ## 独立验证
 
-在仓库根目录导入 game 后运行 Godot 4.8，参数分别为 `--headless --path game --script ../tests/spells/state.gd` 和 `--headless --path game --script ../tests/spells/field.gd`。前者覆盖全部指令可达、射程、职业、费用、战技、协攻、范围、天气和 Chronicle 内存重放。后者覆盖杖、净化、护盾、传送、非法落点、视线、地形写回和快照。均不读写玩家记录。
+在仓库根目录导入 game 后运行 Godot 4.8，参数分别为 `--headless --path game --script ../tests/spells/state.gd` 和 `--headless --path game --script ../tests/spells/field.gd`。前者覆盖全部指令可达、射程、职业、费用、战技、协攻、范围、天气和 Chronicle 内存重放。后者覆盖杖、净化、护盾、传送、非法落点、视线、地形写回和快照。另运行 `--headless --path game --script ../tests/spells/commands.gd`，以异步模拟会话检查分页、返回、施法、快照、失效确认与选修付款。均不读写玩家记录。
