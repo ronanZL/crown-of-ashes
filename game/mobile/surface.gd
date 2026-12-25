@@ -138,6 +138,18 @@ func compose() -> void:
     elif game.mode == "menu":
         heading = "设置" if game.hud.settings else ("演武场" if game.hud.gallery else "灰 烬 王 冠")
         note = "选择指令"
+        if game.hud.gallery and game.hud.arena:
+            note = "点按武器立即试演   /   ◆ 表示当前选择"
+            for i: int in game.hud.active.size():
+                var key: String = game.hud.active[i]
+                var row := floori(i/4.0)
+                var col := i%4
+                if i>=16:
+                    row = 4 if i<19 else 5
+                    col = i-16 if i<19 else i-19
+                var width := 300 if i<16 else (400 if i<19 else 600)
+                button(key,game.hud.buttons[key].text,Rect2(45+col*width,166+row*87,width-10,77))
+            return
     elif game.mode == "dialogue":
         heading = v.speech.speaker + "    ·    " + v.page
         note = v.speech.text
@@ -417,7 +429,7 @@ func _draw() -> void:
         text_line(game.hud.view.selected.weapon,Rect2(196,266 if vertical_forecast else 6,168,70),23,GOLD)
     for key: String in buttons:
         var rect: Rect2 = buttons[key]
-        var primary := key in ["attack","strike"]
+        var primary := key in ["attack","strike","arena_play"]
         var focused: bool = game.hud.focused == key or key == "@row"+str(game.hub.selected)
         draw_rect(rect,GOLD if primary else Color("192940"))
         draw_rect(rect,BLUE if focused else GOLD,false,4 if focused else maxf(1,1.1/scale.x))

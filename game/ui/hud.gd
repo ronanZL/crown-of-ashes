@@ -1,5 +1,7 @@
 extends Control
 
+const Arena = preload("res://arena/selector.gd")
+
 const Handbook = preload("res://guide/handbook.gd")
 const Orders = preload("res://campaign/orders.gd")
 const Movement = preload("res://core/contracts/movement.gd")
@@ -42,6 +44,7 @@ var layout_name := ""
 var audio_page := false
 var settings := false
 var gallery := false
+var arena: Arena
 var mode := ""
 var focused := ""
 var controls := ""
@@ -169,6 +172,13 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
     b.show()
 
 func choose(key: String) -> void:
+    if gallery and arena and key.begins_with("arena_"):
+        if key=="arena_play":
+            action.emit("demo_"+arena.KINDS[arena.weapon])
+        else:
+            arena.select(key)
+            refresh(view)
+        return
     if key=="panel" and mode=="idle":
         floating.tray = not floating.tray
         refresh(view)
@@ -225,7 +235,9 @@ func refresh(data: Dictionary) -> void:
     if mode == "menu":
         if not vista:
             vista = Dusk.new().render()
-        if gallery:
+        if gallery and arena:
+            arena.prepare(self)
+        elif gallery:
             var kinds := ["sword","lance","axe","bow","fist"]
             var names := ["剑    突刺","枪    挺枪","斧    重劈","弓    贯射","拳套    震击"]
             for i in 5:
@@ -390,6 +402,9 @@ func crown(cx: int, y: int) -> void:
 func menu() -> void:
     draw_texture_rect(vista,Rect2(0,0,1280,720),false)
     frame(Rect2(20,20,1240,680),Color("ad8354"))
+    if gallery and arena:
+        arena.draw(self)
+        return
     crown(302,79)
     for i in 4:
         var ch := "灰烬王冠"[i]
