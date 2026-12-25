@@ -64,10 +64,10 @@ func paint() -> void:
         canvas.draw_line(Vector2(38,y+211),Vector2(1220,y+211),Color("8291ad"))
         art.prepare(Prince.SILHOUETTE if row==2 else Prince.EDGE)
         for j in 5:
-            var x := 135+j*244
+            var x := 167+j*239
             var key: String = "cool" if row==0 else ["cool","critical","boss","tired","somber"][j]
             var phase: float = [0.18,0.37,0.54,0.72,1.0][j] if row==0 else 1.0
-            art.draw(canvas,Vector2(x,y+211),0.52,1,"idle",0,beat,0,key,phase,true)
+            art.draw(canvas,Vector2(x,y+211),0.46,1,"idle",0,beat,0,key,phase,true)
             var caption: String = (["转身","提剑","甩剑","卸力","站定"] if row==0 else ["普通","暴击","首领","疲惫","旧友"])[j]
-            canvas.draw_string(font,Vector2(x-15,y+235),caption,0,-1,16,ink)
+            canvas.draw_string(font,Vector2(x-45,y+235),caption,0,-1,16,ink)
 

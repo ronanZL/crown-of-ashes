@@ -34,7 +34,7 @@ ctx.enable(gl.DEPTH_TEST)
 out=Path('game/assets/prince')
 if 'stances' in sys.argv:
     # Game view, facing the chest, profile, then three moments of the flick.
-    page=Image.new('RGB',(6*298,5*229),'#62718b')
+    page=Image.new('RGB',(6*370,5*229),'#62718b')
     fbo=ctx.simple_framebuffer((960,648),components=4)
     fbo.use()
     matrices=data['m']
@@ -50,8 +50,8 @@ if 'stances' in sys.argv:
             fbo.clear()
             vao.render()
             img=Image.frombytes('RGBA',fbo.size,fbo.read(components=4,alignment=1))
-            img=img.crop((158,118,754,576)).resize((298,229),Image.Resampling.BOX)
-            page.paste(img,(298*col,229*row),img)
+            img=img.crop((86,118,826,576)).resize((370,229),Image.Resampling.BOX)
+            page.paste(img,(370*col,229*row),img)
     page.save('builds/stances.png')
     sys.exit(0)
 

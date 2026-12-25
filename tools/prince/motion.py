@@ -31,9 +31,23 @@ def free_arm(m, name, t, finish):
         tired = name=='tired'
         upper = V(.48+.24*swing*amp, .14+.11*swing, -.88+.12*swing*amp)
         lower = V(.17+.46*trail*amp, -.17-.07*trail, -.97+.18*trail*amp)
-        if name in ('tired','somber'):
-            lower.x -= .06*rest
-            upper.x -= .04*rest
+        if name in ('flash','boss'):
+            # Lead with the elbow before curling the fist across the breastplate.
+            boss = name=='boss'
+            lead = smooth(.47,.76 if boss else .68,t)
+            curl = smooth(.53,.85 if boss else .75,t)
+            upper = upper.normalized().slerp(V(.38,-.72,-.61).normalized() if boss
+                        else V(.57,-.58,-.68).normalized(),lead)
+            goal = V(-.77,-.52,.39) if boss else V(-.60,-.70,.48)
+            via = V(.28,-1,.08).normalized()
+            lower = lower.normalized().slerp(via,curl).slerp(via.slerp(goal.normalized(),curl),curl)
+        elif name=='cool':
+            upper.x += .08*rest
+            lower.x += .12*rest
+            lower.y += .06*rest
+        else:
+            lower.x += .04*rest
+            upper.x -= .10*rest
         shoulder = m['ArmL'].translation
         shoulder.z -= open_arm*(1.8+(.8 if tired else 0)*rest)
         for bone,direction,length in [('ArmL',upper,30),('CuffL',lower,27)]:
@@ -46,7 +60,9 @@ def free_arm(m, name, t, finish):
         cuff = m['CuffL']
         if t>=.12:
             style = 'SoftL' if t<.28 else 'OpenL'
-            if t>=.73 and name not in ('tired','somber'):
+            if name=='somber':
+                style = 'SoftL' if t<.29 else ('TightL' if t<.71 else 'OpenL')
+            if t>=(.63 if name=='flash' else .71) and name not in ('tired','somber'):
                 style = 'TightL' if name in ('flash','boss') else 'SoftL'
     # The local finger axis follows the wrist; thumb points toward the camera.
     z = (cuff.to_3x3()@Z).normalized()
@@ -57,6 +73,45 @@ def free_arm(m, name, t, finish):
     hidden = T(cuff@V(0,0,18))@Matrix.Scale(.00001,4)
     for key in ('LegacyL','OpenL','SoftL','TightL'):
         m[key] = (cuff if key=='LegacyL' else hand) if key==style else hidden
+
+
+def salute(m,name,t,breath):
+    # Sweep toward the lens, then extend out to the sword side. Keep a
+    # little wrist lead so the blade clears the ground even at full reach.
+    begin,end,upper,lower,edge = {
+        'cool': (.345,.59,30,46,61),
+        'flash': (.315,.55,34,49,66),
+        'boss': (.36,.65,32,47,62),
+        'tired': (.28,.67,25,41,56),
+        'somber': (.22,.74,26,42,55),
+    }[name]
+    u = smooth(begin,end,t)
+    if not u: return
+    strength = dict(cool=1,flash=1.48,boss=.88,tired=.4,somber=.18)[name]
+    def pulse(delay):
+        x=t-end-delay
+        return strength*(smooth(-.13,0,x)-1.35*smooth(0,.095,x)+.35*smooth(.095,.21,x))
+    joint=m['ArmR'].translation
+    for key,angle,depth,length in [
+            ('ArmR',upper+2*pulse(-.04),-.26,30),
+            ('CuffR',lower+4*pulse(-.02)+.4*breath,-.35,27),
+            ('Sword',edge+7*pulse(0)+.66*breath,-.37,0)]:
+        r=angle*pi/180
+        axis=V(-sin(r),depth,-cos(r)).normalized()
+        # Blend directions in two arcs to avoid an antipodal flip at mid-swing.
+        old=m[key].to_3x3()@Z
+        via=V(.02,-1,-.23 if key=='Sword' else -.38).normalized()
+        direction=old.slerp(via,u).slerp(via.slerp(axis,u),u).normalized()
+        if key=='Sword':
+            # Settle the wrist progressively through the release.
+            forearm=m['CuffR'].to_3x3()@Z
+            direction=direction.slerp(forearm,.48*sin(pi*u))
+            pitch=atan2(direction.z,direction.xy.length)
+            rotation=R(atan2(direction.y,direction.x),'Z')@R(pi/2-pitch,'Y')
+        else:
+            rotation=Z.rotation_difference(direction).to_matrix().to_4x4()
+        m[key]=T(joint)@rotation
+        joint=joint+direction*length
 
 
 def pose(name,t):
@@ -74,15 +129,9 @@ def pose(name,t):
         lift=smooth(.05,.39,t)*(1-smooth(.4,.52,t))
         sweep=smooth(.39,.53,t)
         brake=sin(pi*smooth(.51,.71,t))
-        grip+=V(-10,4,23)*lift*weight+V(-35,-21,-10)*sweep
-        angle+=.54*lift*weight-(.99+.08*brake*weight)*sweep
-        twist=-2.38*sweep
+        grip+=V(-10,0,23)*lift*weight
+        angle+=.31*lift*weight
         turn=-.23*sweep+.26*lift
-        if name=='boss':twist+=.18*smooth(.58,1,t)
-        if name=='somber':
-            angle=.48-1.19*smooth(.12,.93,t)
-            grip=V(26,-21,96)+V(-12,-7,-15)*smooth(.12,.78,t)
-            twist=-.15*sweep
         bob=-3*brake*weight-3*sweep
         duck={'boss':-.16,'somber':.4,'tired':.56}.get(name,0)*sweep
         lean+=duck*.43
@@ -103,6 +152,9 @@ def pose(name,t):
     hip=V(-6*stagger+7*reach,0,91+bob)
     waist=T(hip)@R(yaw*.78,'Z')
     chest=T(hip+V(0,0,9))@R(lean,'Y')@R(yaw,'Z')
+    if finish:
+        breath=sin(pi*smooth(.62,1,t))*(2.9 if name=='tired' else 1.45)
+        chest=T(V(0,0,breath))@chest
     m['Waist']=waist
     m['Chest']=chest
     m['Head']=T(chest@V(1,0,56))@R(duck-lean*.12+.06*reach,'Y')@R(-.84+.81*turn,'Z')@Matrix.Scale(1.11,4)
@@ -125,14 +177,22 @@ def pose(name,t):
         ik(m,'Thigh'+side,'Shin'+side,waist@V(0,s*9,0),foot,V(1,s*.32,0),45,43)
         m['Foot'+side]=T(foot)@R(.45*s,'Z')@R((foot.z-9)*.026,'Y')
         elbow=V(-.6,s*.7,-1).lerp(V(-1.1,-.48,.12) if name in ('critical','second','riposte') else V(-.25,-1,-.37),smooth(0,.21,t)*(1-smooth(.75,1,t))) if action and s<0 else V(-.6,s*.55,-1)
+        if finish and side=='R':
+            elbow=V(-.5,-1,-.4)
         ik(m,'Arm'+side,'Cuff'+side,chest@V(0,s*20,30),grip if s<0 else palm,elbow,30,27)
     sword.cut_arm(m,name,t)
     free_arm(m,name,t,finish)
+    if finish:
+        salute(m,name,t,breath)
+        drift=sin(2*pi*smooth(.39,1,t))
+        m['Locks']=m['Locks']@R(.12*drift,'Y')
     cape=chest@V(-10,0,36)
     for i in range(7):
         delay=i*.023
         flare=(smooth(.40+delay,.62+delay,t)*(1-smooth(.71+delay,.95+delay,t))) if action else 0
         p=.31+.034*i+.58*flight+.34*reach+.50*flare+.12*sin(2*pi*t-i*.57)+lift*.28
+        if finish:
+            p+=.38*sin(pi*smooth(.31+delay,.84+delay,t))-.08*sin(pi*smooth(.78+delay,1,t))
         p=p*(1-fall)-.20*fall
         m['Cape'+str(i)]=T(cape)@R(-pi+p,'Y')@R(.13*i,'Z')
         cape=m['Cape'+str(i)]@V(0,0,15)
