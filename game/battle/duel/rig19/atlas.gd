@@ -1,8 +1,9 @@
 extends RefCounted
 
 # 资源路径交给 ResourceLoader 解析，兼容导出后的脚本和纹理重映射。
-static func load_edge(hero: int, required: Array, pages: Array[Texture2D]) -> GDScript:
+static func load_edge(hero: int, required: Array, pages: Array[Texture2D], steps := false) -> GDScript:
     var base := "res://assets/rig19/hero%d/" % hero
+    if steps: base = "res://assets/rig19/steps%d/" % hero
     var path := base+"edge_frames160.gd"
     if not ResourceLoader.exists(path): return null
     var data := load(path) as GDScript

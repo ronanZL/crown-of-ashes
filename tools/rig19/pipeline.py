@@ -32,6 +32,9 @@ def options():
     if actor!=1:
         base /= f'rig19/hero{actor}'
         dst = Path(f'game/assets/rig19/hero{actor}')
+    if '--steps' in sys.argv:
+        base = Path(f'builds/rig19/steps{actor}')
+        dst = Path(f'game/assets/rig19/steps{actor}')
     base.mkdir(parents=True,exist_ok=True)
     return actor,base,dst
 
@@ -45,6 +48,9 @@ def bind(actor,parts,frames):
         sequence=[name for name,_ in motion]
         parts,motion=importlib.import_module(module).bind(kind,parts,motion)
         motion=importlib.import_module(STYLES[actor]).personalize(actor,motion)
+        if actor==4:
+            from landing import personalize
+            motion=personalize(actor,motion)
         if [name for name,_ in motion]!=sequence:
             raise ValueError('Weapon changed clip timing')
         if tuple(parts)[:len(bones)]!=bones:

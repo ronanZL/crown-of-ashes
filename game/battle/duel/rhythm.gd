@@ -16,6 +16,20 @@ const IMPACT := 0.47
 const REVEAL := 0.51
 const BOW_LOOSE := 0.365
 
+# planted 始终表示命中锚点，离场站位由最后一步决定。
+var performer := 0
+var stepping := false
+var leap := false
+var entry := 0.0
+const BACK := 60.0*268.0*0.83/178.0
+var withdrawals := 1
+var cycles := 0
+var takeoff := 0.0
+var recovery := 0.0
+var landing := 0.0
+var exit_clip := ""
+var exit_x := 0.0
+var overrun := 0.0
 var feet := Vector2.ZERO
 var planted := Vector2.ZERO
 var follow := false
@@ -90,7 +104,8 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
         # 连击不回到待机。暴击蓄力 0.24 秒，停 0.24 秒，突刺 0.12 秒。
         prep = 0.60 if thrust() else (0.43 if follow else 0.58)
         if cut=="finish": prep = 0.54
-    var tempo := Style.tempo(event.get("performer",0))
+    performer = event.get("performer",0)
+    var tempo := Style.tempo(performer)
     prep *= tempo.y if follow else tempo.x
     if follow and cut!="" and kind=="fist":
         # 交替手至少保留十三帧左右的换肩时间。
@@ -108,6 +123,7 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     if chained:
         recover = spec[7]
     end = release + recover*tempo.w
+    recovery = end
     recoil = spec[3] * (1.25 + 0.1*tier if crit else 1.0)
     shake = spec[4] * (1.4 if crit else 1.0)
 
@@ -121,7 +137,7 @@ func phase(now: float) -> float:
         var p := clampf((now-cue)/(contact-cue),0.0,1.0)
         if kind=="axe":
             # 高点停住，随后迅速落斧。命中停顿仍单独由 release 控制。
-            if tier>0:
+            if tier>0 or leap:
                 # 腾空和落斧共享准备后半段，不改变命中时刻。
                 if p<0.55: return 0.295*p/0.55
                 return lerpf(0.295,IMPACT,inverse_lerp(0.55,1.0,p))
@@ -135,11 +151,96 @@ func phase(now: float) -> float:
                 return BOW_LOOSE*p/loose
             return lerpf(BOW_LOOSE,IMPACT,inverse_lerp(loose,1.0,p))
         return IMPACT*p
-    return lerpf(IMPACT, 1.0, clampf((now - release) / (end - release), 0.0, 1.0))
+    return lerpf(IMPACT, 1.0, clampf((now - release) / (recovery - release), 0.0, 1.0))
+
+
+# 步战图集只用于左侧我方。预备步在暴击特写之前，撤步在命中停顿及收招之后。
+func plan(hit: bool, finishing: bool, next_crit: bool) -> void:
+    stepping = true
+    leap = kind=="axe" and cut in ["critical","second","finish","riposte"]
+    var gap := planted.x-feet.x
+    var stride := {"axe":68.0,"sword":86.0,"lance":76.0,"fist":64.0}
+    var push := float(stride[kind])
+    if leap:
+        push = 178.0 if not counter else 140.0
+    if follow:
+        push = gap
+    elif gap>=push and gap-push<55:
+        push = gap
+    elif gap<push and gap>=0 and not leap:
+        push = gap
+    takeoff = planted.x-push
+    var approach := takeoff-feet.x
+    cycles = roundi(absf(approach)/(112.5 if approach>0 else 75.0))
+    takeoff = feet.x + cycles*BACK*(1.5 if approach>0 else -1.0)
+    entry = cycles*(0.19 if kind=="fist" else 0.23)
+    cue += entry
+    contact += entry
+    release += entry
+    recovery += entry
+    if leap:
+        # 命中在烘焙进度 60%，双脚于 66% 落地。
+        recovery = maxf(recovery,release+(0.39 if linked else 0.51))
+    var settle := 1.0 if chained else (0.87-IMPACT)/(1.0-IMPACT)
+    landing = release+(recovery-release)*settle*0.06/(0.18 if linked else 0.40)
+    end = recovery
+    exit_x = planted.x
+    if finishing: return
+    overrun = 0.0 if hit else (21.0 if kind=="axe" else 13.0)
+    exit_clip = "retreat" if hit else "stumble"
+    if linked:
+        exit_clip = "back_critical" if tier>0 else ("back_strike" if hit else "back_miss")
+    if linked and kind=="axe" and next_crit:
+        withdrawals = 2 if tier==0 else 1
+    elif linked and kind=="fist" and hit:
+        exit_clip = ""
+        return
+    exit_x = planted.x+overrun-withdrawals*BACK
+    end += (0.18 if kind=="fist" else (0.42 if withdrawals>1 else 0.25)) + (0.08 if not hit else 0.0)
+
+
+func step_clip(now: float) -> String:
+    if not stepping or now<start: return ""
+    if now<start+entry: return "approach" if takeoff>feet.x else "retreat"
+    return exit_clip if now>=recovery and now<end else ""
+
+
+func step_phase(now: float) -> float:
+    if now<start+entry and entry>0:
+        return fposmod((now-start)*cycles/entry,1.0)
+    return fposmod(exit_progress(now)*withdrawals,1.0)
+
+
+func exit_progress(now: float) -> float:
+    return clampf((now-recovery)/maxf(0.001,end-recovery),0,1)
+
+
+func quantized(progress: float, count: int) -> float:
+    return roundf(progress*count*20)/(count*20.0)
+
+
+func foot_x(now: float) -> float:
+    if now<start: return feet.x
+    if now<start+entry: return lerpf(feet.x,takeoff,quantized((now-start)/entry,cycles))
+    if now>=recovery and exit_clip!="":
+        return lerpf(planted.x+overrun,exit_x,quantized(exit_progress(now),withdrawals))
+    var t := phase(now)
+    var progress := advance(t)
+    if kind=="sword": progress = Style.step(performer,thrust(),t)
+    return lerpf(takeoff,planted.x,progress)+overrun*smoothstep(IMPACT,0.68,t)
+
+
+func tracking(now: float) -> float:
+    if not stepping: return 0.0
+    var amplitude := clampf((planted.x-takeoff)*0.16,0.0,32.0)
+    return -amplitude*smoothstep(cue,contact,now)*(1.0-smoothstep(release,end,now))
 
 
 func advance(t: float) -> float:
-    if distance<=0.0:
+    if leap:
+        var flight := clampf(inverse_lerp(0.19*IMPACT/0.6,IMPACT,t),0,1)
+        return lerpf(flight,smoothstep(0,1,flight),0.23)
+    if distance<=0.0 and not stepping:
         return 0.0
     # 先踩稳再出手，斧头在举到最高处时已结束迈步。
     var plant := 0.28 if kind=="axe" else (0.42 if kind=="sword" else 0.40)

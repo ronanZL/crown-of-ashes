@@ -71,9 +71,9 @@ static func gleam(canvas: Node2D, center: Vector2, hue: Color, strength: float) 
 
 
 static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> void:
-    if beat.cue<=beat.start:
+    if beat.cue<=beat.start+beat.entry:
         return
-    var p := inverse_lerp(beat.start,beat.cue,duel.get("elapsed"))
+    var p := inverse_lerp(beat.start+beat.entry,beat.cue,duel.get("elapsed"))
     var a := smoothstep(0,0.17,p)*(1.0-smoothstep(0.79,1,p))
     if a < 0.001:
         return

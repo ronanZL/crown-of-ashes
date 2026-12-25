@@ -6,6 +6,7 @@ signal impact(kind: String, critical: bool)
 signal contact_material(kind: String, armor: bool, blocked: bool)
 signal interrupted
 
+const LandingFX = preload("res://battle/duel/rig19/landing_fx.gd")
 const Cutin = preload("res://battle/duel/cutin.gd")
 const Reactions = preload("res://battle/duel/reactions.gd")
 const Ford = preload("res://battle/duel/ford.gd")
@@ -163,6 +164,8 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         var first: Dictionary = actors[events[0].source]
         if first.kind in ["sword","lance","axe","fist"]:
             feet = Vector2(362,807) if first.team==0 else Vector2(473,918)
+        if first.id==4 and first.team==0 and first.kind=="axe" and events[0].crit and players.has(4):
+            feet.x = 390
     var previous := {}
     for event: Dictionary in events:
         var source: Dictionary = actors[event.source]
@@ -179,12 +182,18 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             display.same_next = n+1<events.size() and events[n+1].source==event.source and events[n+1].target==event.target
         var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)
+        if source.kind=="axe" and beat.cut=="strike" and not beat.linked and event.crit and not event.hit:
+            beat.cut = "critical"
         if beat.cut!="" and source.kind in ["lance","axe","fist"]:
             var reach := players[source.id].tip_at(beat.cut,0.6,ACTOR_SCALE)
             # 对准敌方胸前而非模型中心。长兵器在贴身反击后先收步。
             beat.planted.x = feet.y-maxf(104.0,reach.x+22)
             beat.distance = absf(beat.planted.x-feet.x)
         feet = beat.planted
+        if beat.cut!="" and not reduced and players[source.id].prepare_steps():
+            var next_crit: bool = beat.linked and events[n+1].hit and events[n+1].crit
+            beat.plan(event.hit,display.finishing,next_crit)
+            feet.x = beat.exit_x
         previous = event
         # 只读演出账本。已结算事件不再扣减，零耐久也不移除武器。
         var uses: int = remaining.get(source.id,source.get("durability",-1))
@@ -255,7 +264,7 @@ func _process(delta: float) -> void:
     for i in beats.size():
         var beat := beats[i]
         var hit: Dictionary = records[i]
-        if hit.hit and hit.crit and before<=beat.start and elapsed>beat.start:
+        if hit.hit and hit.crit and before<=beat.start+beat.entry and elapsed>beat.start+beat.entry:
             impact.emit("glint",false)
         if hit.hit and before<beat.contact and elapsed>=beat.contact:
             impact.emit(beat.kind,hit.crit)
@@ -433,14 +442,16 @@ func _draw() -> void:
     if not demo:
         draw_rect(Rect2(0,0,1280,720),Color(INK,0.42 * sin(PI * zoom)))
         map_pair(zoom)
-    Crossing.landscape(self,backdrop,zoom,shake,reduced)
+    var pan := beat.tracking(elapsed) if not reduced else 0.0
+    Crossing.landscape(self,backdrop,zoom,shake+Vector2(pan*0.22,0),reduced)
+    shake.x += pan
     if beat.tier > 0 and not reduced and not silhouette:
         draw_rect(Rect2(0,114,1280,557),Color(INK,0.45 * smoothstep(0.05,0.34,t) * (1.0-smoothstep(IMPACT,0.65,t))))
         if t > 0.30 and t < 0.60:
             var pulse := smoothstep(0.30,IMPACT,t) * (1.0-smoothstep(IMPACT,0.60,t))
             for j in 32:
                 var ray := Vector2.RIGHT.rotated(j*TAU/32)
-                var near := hit_pos + ray * (160 + j*31%80)
+                var near := hit_pos + shake + ray * (160 + j*31%80)
                 var edge := near + ray * (160 + j*43%185)
                 var width := ray.orthogonal() * (4 + j%7)
                 draw_colored_polygon(PackedVector2Array([near,edge-width,edge+width]), Color(GOLD,pulse*0.36))
@@ -455,7 +466,7 @@ func _draw() -> void:
                 advance = Rhythm.Style.step(actor.id,beat.thrust(),t)
             elif beat.kind=="sword" and players.has(actor.id) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
-            home.x = lerpf(home.x,beat.planted[i],advance)
+            home.x = beat.foot_x(elapsed) if beat.stepping else lerpf(home.x,beat.planted[i],advance)
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
         var pos := home+shake
         var size := ACTOR_SCALE
@@ -482,12 +493,16 @@ func _draw() -> void:
             travel = beat.distance
             var settle := 1.0 if beat.chained else 0.87
             if (elapsed>=beat.cue or (beat.cut!="" and beat.follow)) and t<settle:
-                pose = "critical" if beat.tier>0 else "attack"
+                pose = "critical" if beat.tier>0 or beat.leap else "attack"
                 var motion := t if t<IMPACT else remap(t,IMPACT,settle,IMPACT,Puppet.RECOVER)
                 phase = motion/Puppet.RECOVER
                 if advance>0 and advance<1:
                     stride = advance
-            if not ranged and not reduced and travel>80 and advance>0.72 and t<IMPACT:
+            var stepping := beat.step_clip(elapsed)
+            if stepping!="":
+                pose = stepping
+                phase = beat.step_phase(elapsed)
+            if not beat.stepping and not ranged and not reduced and travel>80 and advance>0.72 and t<IMPACT:
                 var dust := smoothstep(0.72,1.0,advance)
                 for j in 4:
                     var trail := Vector2(-d*(26+j*14+32*dust),-dust*(9+4*j))
@@ -525,6 +540,11 @@ func _draw() -> void:
                 hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
                 absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "",closing,progress)
         if i == attacker:
+            if beat.stepping and not silhouette and opacity>0.98:
+                var land := Vector2(beat.foot_x(beat.landing)+(32 if beat.leap else 0),FLOOR_Y)
+                LandingFX.draw(self,land+shake,d,elapsed-beat.landing,beat.leap,reduced)
+                if beat.exit_clip!="" and not beat.chained:
+                    LandingFX.draw(self,Vector2(beat.exit_x,FLOOR_Y)+shake,-d,elapsed-beat.end+0.04,false,reduced)
             missile = players[actor.id].outlet if players.has(actor.id) else puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)
     if casting:
@@ -544,9 +564,9 @@ func _draw() -> void:
     if not silhouette:
         Reactions.draw(self,event,victim,beat,t,hit_pos+shake-Vector2(22*d,0),d,knocked_down,reduced)
     effects(event,t,hit_pos+shake)
-    feedback(event,beat,t,hit_pos,d,knocked_down)
+    feedback(event,beat,t,hit_pos+Vector2(pan,0),d,knocked_down)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
-    if elapsed >= beat.start and elapsed < beat.cue and beat.tier > 0 and not silhouette:
+    if elapsed >= beat.start+beat.entry and elapsed < beat.cue and beat.tier > 0 and not silhouette:
         Cutin.draw(self,beat,attacker,striker)
     if victory=="boss" and elapsed>=victory_start:
         var quotes := ["守住了。我们继续走。","都还站得稳吗？","走吧，大家在等我们。","这下，村里能睡个安稳觉了。","听，风声又回来了。"]

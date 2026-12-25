@@ -6,6 +6,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rig19'))
 from pipeline import ACTORS, bind, options, WEAPONS, traces
 actor,base,_=options()
 parts,motion_bank=bind(actor,parts,frames())
+if '--steps' in sys.argv:
+    from footwork import build
+    motion_bank=build(actor,motion_bank)
+    assert len(motion_bank)==126
 if actor in WEAPONS:
     (base/'trace.json').write_text(json.dumps(traces(actor,motion_bank),allow_nan=False))
 rig=bpy.data.armatures.new(ACTORS[actor])

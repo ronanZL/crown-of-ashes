@@ -10,6 +10,10 @@ const DATA := {EDGE:Edge,SILHOUETTE:Edge,128:preload("res://assets/prince/frames
 const Atlas = preload("res://battle/duel/rig19/atlas.gd")
 var data: GDScript
 const LOADOUT := {2:"sword",11:"sword",3:"lance",4:"axe",5:"bow",14:"fist",7:"magic",10:"staff",26:"dragon"}
+const STEPS := ["approach","retreat","stumble","back_strike","back_critical","back_miss"]
+var step_bank: GDScript
+var step_pages: Array[Texture2D] = []
+var step_id := 0
 var hero := 1
 var outlet := Vector2.ZERO
 var standard: Texture2D
@@ -32,6 +36,10 @@ static func standard_actor(actor: Dictionary) -> bool:
 
 # 试演档位仅适用于艾德里安。每次换人先释放旧页，再决定是否启用单手剑节奏。
 func select_actor(actor: Dictionary, height: int) -> void:
+    if step_id!=actor.id or Puppet.mount_id(actor)>=0 or actor.team!=0:
+        step_id = 0
+        step_bank = null
+        step_pages.clear()
     if eligible(actor):
         prepare(height)
         return
@@ -46,6 +54,14 @@ func select_actor(actor: Dictionary, height: int) -> void:
     if id!=0:
         data = Atlas.load_edge(id,Edge.CLIPS.keys(),pages)
         if data!=null: density = EDGE
+
+
+func prepare_steps() -> bool:
+    if not modern() or hero not in [1,2,11,3,4,14]: return false
+    if hero!=step_id:
+        step_bank = Atlas.load_edge(hero,STEPS,step_pages,true)
+        step_id = hero
+    return step_bank!=null
 
 
 func modern() -> bool:
@@ -106,14 +122,19 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         phase = remap(t,0,Rhythm.IMPACT,0,0.6) if t<Rhythm.IMPACT else remap(t,Rhythm.IMPACT,settle,0.6,1)
     elif pose=="defeat":
         opacity *= 1.0-smoothstep(0.73,1.0,phase)
-    var span: Array = data.CLIPS[clip]
+    var walking := clip in STEPS
+    var bank := step_bank if walking else data
+    var span: Array = bank.CLIPS[clip]
     var index := int(span[0])+roundi(clampf(phase,0,1)*(int(span[1])-1))
-    var cell: Array = data.FRAMES[index]
+    var cell: Array = bank.FRAMES[index]
     var factor := size*268.0/(160 if modern() else density)
     var origin := (foot+Vector2(cell[4],cell[5])*factor).round()
     var dims := Vector2(cell[2],cell[3])
     canvas.draw_set_transform(foot,0,Vector2(1,0.13))
-    canvas.draw_circle(Vector2.ZERO,62*size,Color(0.04,0.03,0.09,opacity*0.39))
+    var air := 0.0
+    if beat.leap and victory=="" and pose=="critical":
+        air = smoothstep(0.19,0.39,phase)*(1.0-smoothstep(0.39,0.66,phase))
+    canvas.draw_circle(Vector2.ZERO,62*size*(1.0-0.32*air),Color(0.04,0.03,0.09,opacity*(0.39-0.20*air)))
     canvas.draw_set_transform(Vector2.ZERO)
     var ink := Color.BLACK if density==SILHOUETTE else Color.WHITE
     ink.a = opacity
@@ -124,7 +145,7 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         outlet = foot+tip_at(clip,emit_phase,size)
         if not reduced and beat.kind in ["sword","axe","lance","fist"]:
             trail(canvas,foot,size*268.0/178.0,beat,phase,index,span[0],opacity)
-    canvas.draw_texture_rect_region(pages[cell[6]],Rect2(origin,(dims*factor).round()),
+    canvas.draw_texture_rect_region((step_pages if walking else pages)[cell[6]],Rect2(origin,(dims*factor).round()),
         Rect2(Vector2(cell[0],cell[1]),dims),ink)
 
 

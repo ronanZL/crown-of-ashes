@@ -122,6 +122,8 @@ func exercise(id: int, scene: String, variant: int, interrupt := false) -> void:
         if critical: expected.append(["glint",false])
         advance((beat.cue+beat.contact)*0.5)
         expect(signals_seen==expected,"接触前信号 %d"%i)
+        if not duel.reduced and scene=="axe_miss":
+            expect(beat.leap and beat.overrun>0 and beat.exit_clip=="stumble","跳劈失衡")
         var axe := id==4 and scene in ["critical","axe_miss","dodge"]
         if axe:
             await observe_frame()

@@ -124,6 +124,9 @@ def suites():
 
 def extended_suites():
     return [
+        ("travel19","m19c1/check.gd","M19C1_TRAVEL_OK"),
+        ("play19","m19c1_play/check.gd","M19C1_PLAY_OK 194"),
+        ("fx19","m19c1_fx/check.gd","m19c1_fx headless PASS"),
         ("styles19","m19c/check.gd","M19C_OK 30"),
         ("weapons19","m19b/check.gd","M19B_OK cases=88"),
         ("rig19","m19_runtime/check.gd","M19_RUNTIME_OK real"),

@@ -12,14 +12,22 @@ def main():
     parser.add_argument('--blender',default='D:/develop/game-tools/blender-4.5.18-windows-x64/blender.exe')
     parser.add_argument('--actors',type=int,nargs='+',choices=ACTORS,default=[2,11,*WEAPONS])
     parser.add_argument('--check',action='store_true',help='Compare regenerated files without replacing game assets')
+    parser.add_argument('--steps',action='store_true',help='Bake separate melee footwork pages')
     args=parser.parse_args()
+    extra=['--steps'] if args.steps else []
+    if args.steps and '--actors' not in sys.argv:
+        args.actors=[1,2,11,3,4,14]
+    if args.steps and set(args.actors)-{1,2,11,3,4,14}:
+        parser.error('Footwork requires melee actors')
     for actor in args.actors:
         flag=f'--actor={actor}'
         subprocess.run([args.blender,'-b','--factory-startup','--python-exit-code','1',
-                        '-P','tools/prince/bake.py','--',flag],check=True)
+                        '-P','tools/prince/bake.py','--',flag,*extra],check=True)
         target=Path('game/assets/prince' if actor==1 else f'game/assets/rig19/hero{actor}')
+        if args.steps:
+            target=Path(f'game/assets/rig19/steps{actor}')
         with tempfile.TemporaryDirectory(dir='builds') as folder:
-            subprocess.run([sys.executable,'tools/prince/render.py',flag,'--out='+folder],check=True)
+            subprocess.run([sys.executable,'tools/prince/render.py',flag,*extra,'--out='+folder],check=True)
             files=sorted(Path(folder).iterdir())
             if not {'edge160.png','edge_frames160.gd'} <= {p.name for p in files}:
                 raise SystemExit('Incomplete output')
