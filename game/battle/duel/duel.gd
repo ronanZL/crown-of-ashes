@@ -16,6 +16,12 @@ const Rhythm = preload("res://battle/duel/rhythm.gd")
 const Puppet = preload("res://battle/duel/puppet.gd")
 const Crossing = preload("res://battle/duel/crossing.gd")
 const Prince = preload("res://battle/duel/prince.gd")
+const Formation = preload("res://battle/duel/rig19/formation.gd")
+var company: Dictionary[int,Formation] = {}
+var studying := false
+var lab_paused := false
+var lab_marks := false
+var lab_hidden := false
 const FACEOFF := 0.45
 var prince := Prince.new()
 var players: Dictionary[int,Prince] = {}
@@ -155,6 +161,11 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             var extra := Prince.new()
             extra.select_actor(actor,height)
             if extra.density!=0: players[id] = extra
+    company.clear()
+    for id: int in seen:
+        if players.has(id): continue
+        var soldier := Formation.new()
+        if soldier.equip(actors[id]): company[id] = soldier
     # 每场只在首击之前对峙一次，反击与追击沿用原时间轴。
     ending = (0.0 if demo else ENTER) + (0.12 if reduced else FACEOFF)
     var remaining := {}
@@ -166,6 +177,8 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             feet = Vector2(362,807) if first.team==0 else Vector2(473,918)
         if first.id==4 and first.team==0 and first.kind=="axe" and events[0].crit and players.has(4):
             feet.x = 390
+    if not events.is_empty() and company.has(events[0].source) and company[events[0].source].riding:
+        feet = Vector2(290,990)
     var previous := {}
     for event: Dictionary in events:
         var source: Dictionary = actors[event.source]
@@ -189,17 +202,34 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             # 对准敌方胸前而非模型中心。长兵器在贴身反击后先收步。
             beat.planted.x = feet.y-maxf(104.0,reach.x+22)
             beat.distance = absf(beat.planted.x-feet.x)
+        if company.has(source.id):
+            if source.kind in ["axe","lance","sword"] and company.has(victim.id) and company[victim.id].riding:
+                beat.margin = 68.0 if company[source.id].riding else 52.0
+            beat.linked = n+1<events.size() and events[n+1].source==source.id and events[n+1].target==victim.id
+            company[source.id].plan(beat,display,source.team,ACTOR_SCALE,reduced)
+        if company.has(victim.id) and company[victim.id].riding:
+            beat.recoil *= 0.48 if source.kind!="lance" else 0.78
+        elif company.has(source.id) and company[source.id].riding and source.kind!="bow":
+            beat.recoil *= 1.75
         feet = beat.planted
+        feet[source.team] += beat.withdraw
         if beat.cut!="" and not reduced and players[source.id].prepare_steps():
             var next_crit: bool = beat.linked and events[n+1].hit and events[n+1].crit
             beat.plan(event.hit,display.finishing,next_crit)
             feet.x = beat.exit_x
-        if not reduced and players.has(victim.id) and players[victim.id].prepare_responses():
+        if not reduced and (company.has(victim.id) or (players.has(victim.id) and players[victim.id].prepare_responses())):
             var answers: bool = n+1<events.size() and events[n+1].source==victim.id and events[n+1].target==source.id
+            var withdrawn := beat.end-beat.recovery
             beat.defend(answers,display.finishing,event.crit or event.damage*3>=victim.max_hp)
+            beat.end = maxf(beat.end,beat.recovery+withdrawn)
             if event.hit and event.damage==0:
                 var block := Reactions.sample(event,victim,beat,IMPACT,false,false)
-                beat.guard_point = players[victim.id].defense_point(block.reaction,ACTOR_SCALE)
+                if company.has(victim.id):
+                    var y := players[source.id].tip_at(beat.cut,0.6,ACTOR_SCALE).y if beat.cut!="" else -130.0
+                    if company.has(source.id): y = company[source.id].reach(beat.formation_clip,ACTOR_SCALE).y
+                    beat.guard_point = company[victim.id].intercept(beat,block.reaction,ACTOR_SCALE,y)
+                else:
+                    beat.guard_point = players[victim.id].defense_point(block.reaction,ACTOR_SCALE)
         previous = event
         # 只读演出账本。已结算事件不再扣减，零耐久也不移除武器。
         var uses: int = remaining.get(source.id,source.get("durability",-1))
@@ -244,6 +274,7 @@ func skip() -> void:
     if visible:
         boost = false
         exchange.clear()
+        company.clear()
         interrupted.emit()
         field.transform = original
         if resume_board:
@@ -257,7 +288,34 @@ func skip() -> void:
         finished.emit()
 
 
+func lab_seek(delta_frames: int) -> void:
+    if not demo or not visible: return
+    lab_paused = true
+    elapsed = clampf((roundf(elapsed*60)+delta_frames)/60,0,ending+EXIT-0.001)
+    queue_redraw()
+
+
+func lab_info() -> String:
+    if beats.is_empty(): return ""
+    var i := 0
+    while i+1<beats.size() and elapsed>=beats[i].end: i+=1
+    var b := beats[i]
+    var stage := "对峙"
+    if elapsed>=ending: stage="退场"
+    elif elapsed>=victory_start: stage="胜姿"
+    elif elapsed>=b.recovery: stage="撤步"
+    elif elapsed>=b.release: stage="收招"
+    elif elapsed>=b.contact: stage="命中停顿" if records[i].hit else "避开"
+    elif elapsed>=b.cue: stage="出手"
+    elif elapsed>=b.start: stage="蓄势"
+    var clip := b.cut if b.formation_clip=="" else b.formation_clip
+    var names := {"strike":"普攻","critical":"暴击","second":"暴击追击","follow":"追击","finish":"双暴击","riposte":"反击后暴击","draw":"回身追击","miss":"落空追击"}
+    clip = names.get(clip,clip)
+    return "%s · %s  第 %d 帧 / %d" % [clip,stage,roundi(elapsed*60),ceili((ending+EXIT)*60)]
+
+
 func _process(delta: float) -> void:
+    if demo and lab_paused: return
     var before := elapsed
     elapsed += delta * (maxf(2.4,speed) if boost else speed)
     if not exchange.is_empty() and elapsed>=ENTER:
@@ -440,6 +498,10 @@ func _draw() -> void:
     var hit_pos := Vector2(beat.feet[1-attacker], FLOOR_Y-(161 if Puppet.mount_id(victim)>=0 else 140)*ACTOR_SCALE)
     if beat.cut!="" and beat.kind in ["lance","axe","fist"]:
         hit_pos.y = FLOOR_Y+players[striker.id].tip_at(beat.cut,0.6,ACTOR_SCALE).y
+    if company.has(striker.id) and not ranged:
+        hit_pos.y = FLOOR_Y+company[striker.id].reach(beat.formation_clip,ACTOR_SCALE).y
+    elif ranged and company.has(victim.id) and company[victim.id].riding:
+        hit_pos.y = FLOOR_Y-204
     if beat.responding and not event.hit:
         # 抬高落空射线，让箭和枪尖掠过闪避者的头肩。
         if bow: hit_pos.y = FLOOR_Y-215*ACTOR_SCALE
@@ -483,9 +545,13 @@ func _draw() -> void:
             elif beat.kind=="sword" and players.has(actor.id) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
             home.x = beat.foot_x(elapsed) if beat.stepping else lerpf(home.x,beat.planted[i],advance)
+            if beat.formation_clip!="":
+                var p := clampf(inverse_lerp(beat.cue,beat.contact,elapsed),0,1)
+                home.x = lerpf(beat.feet[i],beat.planted[i],lerpf(p,smoothstep(0,1,p),0.46))
+                home.x += beat.withdraw*beat.exit_progress(elapsed)
             if blocking and not ranged:
                 # 进攻者止步于招架点，保留原骨架伸展量，收招再归位。
-                home.x -= d*(beat.guard_point.x-6.0)*smoothstep(0.04,0.40,t)*(1.0-smoothstep(0.61,0.98,t))
+                home.x += (beat.guard_point.x+beat.margin*d)*smoothstep(0.04,0.40,t)*(1.0-smoothstep(0.61,0.98,t))
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
         var pos := home+shake
         var size := ACTOR_SCALE
@@ -501,7 +567,9 @@ func _draw() -> void:
             # 协攻与代承在原站位换人，不让替补以待机姿势横穿画面。
             var step := smoothstep(0.0,0.13,t)*(1.0-smoothstep(0.79,0.98,t))
             if alive and step<1:
-                if players.has(units[i].id):
+                if company.has(units[i].id):
+                    company[units[i].id].paint(self,pos,size,opacity*(1-step),"idle",phase,beat,t,elapsed,false,"",0,reduced)
+                elif players.has(units[i].id):
                     players[units[i].id].draw(self,pos,size,opacity*(1.0-step),"idle",phase,beat,t,"",0.0,reduced)
                 else:
                     puppet.draw(self,units[i],pos,size,"idle",phase,opacity*(1.0-step))
@@ -558,7 +626,13 @@ func _draw() -> void:
         var progress := 0.0
         if closing!="":
             progress = 1.0 if reduced else clampf((elapsed-victory_start)/victory_duration,0,1)
-        if players.has(actor.id):
+        if lab_marks:
+            draw_line(pos-Vector2(27,0),pos+Vector2(27,0),Color.CYAN,3)
+        if company.has(actor.id):
+            company[actor.id].paint(self,pos,size,opacity,pose,phase,beat,t,elapsed,i==attacker,closing,progress,reduced)
+            if company[actor.id].riding and i==attacker and not reduced and not ranged:
+                LandingFX.draw(self,home+shake+Vector2(68*d,0),d,elapsed-beat.release,beat.tier>0,false)
+        elif players.has(actor.id):
             players[actor.id].draw(self,pos,size,opacity,pose,phase,beat,t,closing,progress,reduced)
         else:
             puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
@@ -571,6 +645,7 @@ func _draw() -> void:
                 if beat.exit_clip!="" and not beat.chained:
                     LandingFX.draw(self,Vector2(beat.exit_x,FLOOR_Y)+shake,-d,elapsed-beat.end+0.04,false,reduced)
             missile = players[actor.id].outlet if players.has(actor.id) else puppet.missile_origin
+            if company.has(actor.id): missile = company[actor.id].outlet
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)
     if casting:
         spell(t,missile,hit_pos+shake,landed,beat.kind)
@@ -587,11 +662,19 @@ func _draw() -> void:
             var tip := hit_pos + shake + recoil - Vector2(26*d,0)
             arrow(tip, Vector2(d,0.08+vibration),1.0-smoothstep(0.67,0.82,t),true)
     if not silhouette:
-        var spark := intercept if blocking else hit_pos-Vector2(22*d,0)
+        var spark := intercept if blocking else hit_pos-Vector2(beat.margin*d,0)
         Reactions.draw(self,event,victim,beat,t,spark+shake,d,knocked_down,reduced)
+    if lab_marks:
+        var mark := (intercept if blocking else hit_pos-Vector2(beat.margin*d,0))+shake
+        draw_arc(mark,13,0,TAU,24,Color.YELLOW,2)
+        draw_circle(mark,3,Color.WHITE)
+    if lab_hidden:
+        if elapsed >= beat.start+beat.entry and elapsed < beat.cue and beat.tier>0 and not silhouette:
+            Cutin.draw(self,beat,attacker,striker)
+        return
     effects(event,t,hit_pos+shake)
     feedback(event,beat,t,hit_pos+Vector2(pan,0),d,knocked_down)
-    gauges(index,t,smoothstep(0.45,1.0,zoom))
+    if not studying: gauges(index,t,smoothstep(0.45,1.0,zoom))
     if elapsed >= beat.start+beat.entry and elapsed < beat.cue and beat.tier > 0 and not silhouette:
         Cutin.draw(self,beat,attacker,striker)
     if victory=="boss" and elapsed>=victory_start:

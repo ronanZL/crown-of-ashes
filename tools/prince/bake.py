@@ -13,6 +13,9 @@ if '--steps' in sys.argv:
 if '--responses' in sys.argv:
     from pipeline import responses
     motion_bank=responses(actor,motion_bank)
+if any(x in sys.argv for x in ('--ride','--raider','--foe')):
+    from formation import assemble
+    parts,motion_bank=assemble(actor,parts,motion_bank,'--foe' not in sys.argv,'--ride' not in sys.argv)
 if actor in WEAPONS:
     (base/'trace.json').write_text(json.dumps(traces(actor,motion_bank),allow_nan=False))
 rig=bpy.data.armatures.new(ACTORS[actor])

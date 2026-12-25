@@ -15,8 +15,16 @@ def main():
     variant=parser.add_mutually_exclusive_group()
     variant.add_argument('--responses',action='store_true',help='Bake individual defensive actions')
     variant.add_argument('--steps',action='store_true',help='Bake separate melee footwork pages')
+    groups={'foe':[3,1,2,4,5,7],'ride':[3,1,4,5],'raider':[3,1,4,5]}
+    for mode in groups:
+        variant.add_argument('--'+mode,action='store_true')
     args=parser.parse_args()
     extra=['--steps'] if args.steps else []
+    for mode,ids in groups.items():
+        if getattr(args,mode):
+            extra=['--'+mode]
+            if '--actors' not in sys.argv: args.actors=ids
+            if set(args.actors)-set(ids): parser.error('Unsupported formation')
     if args.responses:
         extra=['--responses']
         if '--actors' not in sys.argv:
@@ -30,6 +38,8 @@ def main():
         subprocess.run([args.blender,'-b','--factory-startup','--python-exit-code','1',
                         '-P','tools/prince/bake.py','--',flag,*extra],check=True)
         target=Path('game/assets/prince' if actor==1 else f'game/assets/rig19/hero{actor}')
+        for mode in groups:
+            if getattr(args,mode): target=Path(f'game/assets/rig19/{mode}{actor}')
         if args.steps:
             target=Path(f'game/assets/rig19/steps{actor}')
         if args.responses:

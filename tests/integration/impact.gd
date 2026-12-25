@@ -58,7 +58,10 @@ func run() -> void:
         var regular := duel.beats[0]
         var critical := duel.beats[1]
         check(regular.kind == kind and regular.start == duel.FACEOFF and regular.cue == regular.start+regular.entry and critical.start == regular.end,kind)
-        if regular.entry>0:
+        if regular.formation_clip!="" and regular.entry>0:
+            var rider = duel.company[duel.units[0].id]
+            check(rider.riding and rider.data.CLIPS.has("start") and regular.distance>0,"mounted launch after faceoff")
+        elif regular.entry>0:
             check(regular.stepping and regular.step_clip(regular.start)=="approach","approach after faceoff")
         var reveal := critical.cue-critical.start-critical.entry
         check(reveal>=0.50 and reveal<=0.59 and critical.phase(critical.cue)==0,"portrait before windup")

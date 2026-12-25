@@ -80,6 +80,9 @@ func compose() -> void:
             button("assist",game.hud.buttons.assist.text,Rect2(15,bottom,178,70))
         button("attack","确认攻击",Rect2(236,bottom,309,70))
         return
+    if game.mode=="lab":
+        page = FULL
+        return
     if game.duel.visible:
         if role != "map":
             button("@speed","快速播放" if game.duel.speed < 1.5 else "普通播放",Rect2(48,646,234,64))
@@ -222,7 +225,7 @@ func target(p: Vector2) -> String:
                 return "@page"
     if map_box.has_point(p):
         return "@map"
-    if page.has_point(p) and not game.duel.visible:
+    if page.has_point(p) and (not game.duel.visible or game.mode=="lab"):
         return "@page"
     return ""
 
@@ -404,7 +407,7 @@ func _draw() -> void:
         Forecast.draw(self,Rect2(15,84,530,316),game.hud.view)
     elif vertical_forecast:
         draw_forecast()
-    elif role != "panel":
+    elif role != "panel" or game.mode=="lab":
         draw_texture_rect(source,FULL,false)
     elif game.duel.visible:
         draw_rect(FULL,INK)

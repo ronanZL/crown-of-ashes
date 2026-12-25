@@ -29,6 +29,7 @@ var painter: RefCounted
 var board_script: Script
 var combat: Script
 var board: Node2D
+var lab := preload("res://battle/duel/lab.gd").new()
 var arena := Arena.new()
 var hud: Control
 var rng := RandomNumberGenerator.new()
@@ -146,6 +147,14 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     hud.connect("action", request)
     add_child(sound)
     add_child(duel)
+    add_child(lab)
+    lab.requested.connect(func(left: Dictionary,right: Dictionary,events: Array) -> void:
+        duel.play(board,left,right,events,false,true))
+    lab.closed.connect(func() -> void:
+        mode = "menu"
+        duel.studying = false
+        hud.gallery = true
+        refresh())
     duel.impact.connect(sound.cue)
     duel.contact_material.connect(sound.impact_layer)
     duel.interrupted.connect(sound.silence_hits)
@@ -185,7 +194,7 @@ func at(cell: Vector2i) -> Dictionary:
 
 
 func outside_hud() -> bool:
-    return mode in ["camp","deployment","careers","personal","bonds","ending","reward","status"]
+    return mode in ["lab","camp","deployment","careers","personal","bonds","ending","reward","status"]
 
 
 func refresh() -> void:
@@ -1090,6 +1099,12 @@ func action(key: String) -> void:
         var prior := duel.speed
         await duel.play(board,sample.a,sample.b,sample.events,false,true)
         duel.speed = prior
+        return
+    if mode=="menu" and key=="study_motion" and hud.gallery:
+        mode = "lab"
+        hud.hide()
+        duel.studying = true
+        lab.open(duel)
         return
     if key.begins_with("demo_") and mode == "menu":
         showcase(key.trim_prefix("demo_"))

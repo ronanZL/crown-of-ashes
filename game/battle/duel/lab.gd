@@ -4,9 +4,9 @@ signal closed
 signal requested(left: Dictionary, right: Dictionary, events: Array)
 
 const Arena = preload("res://arena/selector.gd")
-const ROLES := ["剑士","枪兵","斧兵","弓兵","魔法师","重甲兵"]
-const KINDS := ["sword","lance","axe","bow","magic","sword"]
-const GEAR := ["铁剑","铁枪","铁斧","铁弓","见习法器","钢剑"]
+const ROLES := ["剑士","枪兵","斧兵","弓兵","魔法师","重甲兵","骑剑士","枪骑士","骑斧兵","骑弓兵"]
+const KINDS := ["sword","lance","axe","bow","magic","sword","sword","lance","axe","bow"]
+const GEAR := ["铁剑","铁枪","铁斧","铁弓","见习法器","钢剑","军刀","骑枪","战斧","短弓"]
 const RANKS := ["普通","精锐","队长","首领"]
 const SPEEDS := [0.25,0.5,1.0,1.5]
 const KEYS := ["hero","mount","weapon","swap","enemy","rank","action","exit",
@@ -110,7 +110,8 @@ func sample() -> Dictionary:
     var right: Dictionary = Arena.Trial.roster()[6]
     right.merge({"name":RANKS[rank_index]+ROLES[enemy],"role":ROLES[enemy],
         "lab_rank":rank_index,"kind":KINDS[enemy],"weapon":GEAR[enemy],
-        "sprite":KINDS[enemy],"armored":enemy==5,"on_foot":true,
+        "sprite":KINDS[enemy],"armored":enemy==5,"on_foot":enemy<6,
+        "mount":"horse" if enemy>=6 else "","mounted":enemy>=6,
         "magic":enemy==4,"rank":"boss" if rank_index==3 else "normal"},true)
     var source := right if reversed else left
     var target := left if reversed else right
@@ -177,7 +178,7 @@ func _choose(key: String) -> void:
         "mount":
             riding = not riding
             if riding and hero>=4: hero = 0
-        "weapon": hero = (hero+1)%4 if hero<4 else 0
+        "weapon": hero = (hero+1)%(4 if riding else 8) if hero<8 else 1
         "swap": reversed = not reversed
         "enemy": enemy = (enemy+1)%ROLES.size()
         "rank": rank_index = (rank_index+1)%RANKS.size()

@@ -275,6 +275,9 @@ func navigate(op: String) -> void:
     sync()
     if game.mode == "busy":
         return
+    if game.mode=="menu" and hud.gallery and op in ["inspect","wait"]:
+        game.request("study_motion")
+        return
     if game.aiming and game.mode in ["selected","moved"]:
         if op=="back":
             game.request("cancel")

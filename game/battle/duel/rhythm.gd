@@ -17,7 +17,11 @@ const REVEAL := 0.51
 const BOW_LOOSE := 0.365
 
 # planted 始终表示命中锚点，离场站位由最后一步决定。
+var margin := 22.0
+var formation_clip := ""
+var withdraw := 0.0
 var performer := 0
+var buckler := false
 var guard_point := Vector2.ZERO
 var responding := false
 var answering := false

@@ -38,6 +38,10 @@ def options():
     if '--responses' in sys.argv:
         base = Path(f'builds/rig19/responses{actor}')
         dst = Path(f'game/assets/rig19/responses{actor}')
+    for mode in ('foe','ride','raider'):
+        if '--'+mode in sys.argv:
+            base = Path(f'builds/rig19/{mode}{actor}')
+            dst = Path(f'game/assets/rig19/{mode}{actor}')
     base.mkdir(parents=True,exist_ok=True)
     return actor,base,dst
 

@@ -361,7 +361,11 @@ func refresh(data: Dictionary) -> void:
             focus_action("strike" if "strike" in active else "wait")
         if floating.tray:
             mouse_filter = MOUSE_FILTER_STOP
+    if gallery and arena and mode=="menu":
+        button("study_motion","动作研究   X",106,59,211,46,true)
+        active.erase("study_motion")
     for key: String in buttons:
+        if key=="study_motion" and gallery and mode=="menu": continue
         if key not in active:
             buttons[key].hide()
         elif dual_active and screen.detail<2 and not modal and not view.get("overview",false):

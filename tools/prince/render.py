@@ -16,7 +16,7 @@ clips=json.loads((base/'clips.json').read_text())
 prog=ctx.program(vertex_shader="""#version 330
 in vec3 pos,n,col;
 in float bone;
-uniform mat4 bones[32];
+uniform mat4 bones[64];
 uniform vec2 viewport;
 out vec3 color;
 void main(){
@@ -52,7 +52,7 @@ if 'stances' in sys.argv:
             c,s=np.cos(angle),np.sin(angle)
             spin=np.array([[c,-s,0,0],[s,c,0,0],[0,0,1,0],[0,0,0,1]],'f')
             m=spin@matrices[first+round(phase*(n-1))]
-            mats=np.zeros((32,4,4),'f')
+            mats=np.zeros((64,4,4),'f')
             mats[:len(m)]=m.transpose(0,2,1)
             prog['bones'].write(mats.tobytes())
             fbo.clear()
@@ -64,12 +64,14 @@ if 'stances' in sys.argv:
     sys.exit(0)
 
 for size in [160]:
-    scale=size/178
+    mounted='--ride' in sys.argv or '--raider' in sys.argv
+    density=112 if mounted else (136 if '--foe' in sys.argv else size)
+    scale=density/178
     w,h=round(480*scale),round(324*scale)
     # Extra margin for taller rigs, without shrinking the actor or shifting the feet.
     cx,cy=round(w*228/480),round(h*270/324)
-    if actor!=1 or '--responses' in sys.argv:
-        pad=160 if actor in WEAPONS else 48
+    if density!=size or actor!=1 or '--responses' in sys.argv:
+        pad=180 if density!=size else (160 if actor in WEAPONS else 48)
         prog['viewport'].value=(w/(w+2*pad),h/(h+2*pad))
         w+=2*pad
         h+=2*pad
@@ -84,7 +86,7 @@ for size in [160]:
     for i,m in enumerate(data['m']):
         if 'review' in sys.argv and i not in picks:continue
         fbo.clear()
-        mats=np.zeros((32,4,4),'f')
+        mats=np.zeros((64,4,4),'f')
         mats[:len(m)]=m.transpose(0,2,1)
         prog['bones'].write(mats.tobytes())
         vao.render()
@@ -98,7 +100,7 @@ for size in [160]:
         tile.putalpha(alpha.filter(ImageFilter.MaxFilter(3)))
         tile.paste(img.crop(box),(0,0),alpha)
         tile.putalpha(alpha.filter(ImageFilter.MaxFilter(3)))
-        signature=(box,tile.tobytes())
+        signature=(box,__import__('hashlib').sha256(tile.tobytes()).digest())
         if signature in unique:
             duplicates[i]=unique[signature]
             continue
@@ -127,6 +129,7 @@ for size in [160]:
         row=max(row,tile.height)
     for i,j in duplicates.items():meta[i]=meta[j]
     save_page()
+    assert page<4
     print(size,page+1,len(cells))
     def point(mat,z):
         v=mat@[0,0,z,1]
