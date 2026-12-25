@@ -5,18 +5,25 @@ from PIL import Image,ImageFilter
 from pathlib import Path
 import json,sys
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rig19'))
+from pipeline import options
+actor,base,out=options()
+out=next((Path(arg.split('=',1)[1]) for arg in sys.argv if arg.startswith('--out=')),out)
+out.mkdir(parents=True,exist_ok=True)
 ctx=gl.create_standalone_context()
-data=np.load('builds/mesh.npz')
-clips=json.loads(Path('builds/clips.json').read_text())
+data=np.load(base/'mesh.npz')
+clips=json.loads((base/'clips.json').read_text())
 prog=ctx.program(vertex_shader="""#version 330
 in vec3 pos,n,col;
 in float bone;
 uniform mat4 bones[32];
+uniform vec2 viewport;
 out vec3 color;
 void main(){
  mat4 b=bones[int(bone)];
  vec3 v=(b*vec4(pos,1)).xyz;
  gl_Position=vec4((v.x-12.)/240.,(108.-v.z)/162.,v.y/256.,1);
+ gl_Position.xy*=viewport;
  vec3 normal=normalize(mat3(b)*n);
  if(normal.y>0.)normal=-normal;
  float light=dot(normal,normalize(vec3(.45,-.45,.85)));
@@ -29,9 +36,10 @@ in vec3 color;
 out vec4 pixel;
 void main(){pixel=vec4(color,1);}
 """)
+prog['viewport'].value=(1,1)
 vao=ctx.vertex_array(prog,[(ctx.buffer(data['v'].tobytes()),'3f 3f 3f 1f','pos','n','col','bone')])
 ctx.enable(gl.DEPTH_TEST)
-out=Path('game/assets/prince')
+
 if 'stances' in sys.argv:
     # Game view, facing the chest, profile, then three moments of the flick.
     page=Image.new('RGB',(6*370,5*229),'#62718b')
@@ -52,12 +60,20 @@ if 'stances' in sys.argv:
             img=Image.frombytes('RGBA',fbo.size,fbo.read(components=4,alignment=1))
             img=img.crop((86,118,826,576)).resize((370,229),Image.Resampling.BOX)
             page.paste(img,(370*col,229*row),img)
-    page.save('builds/stances.png')
+    page.save(base/'stances.png')
     sys.exit(0)
 
 for size in [160]:
     scale=size/178
     w,h=round(480*scale),round(324*scale)
+    # Extra margin for taller rigs, without shrinking the actor or shifting the feet.
+    cx,cy=round(w*228/480),round(h*270/324)
+    if actor!=1:
+        prog['viewport'].value=(w/(w+96),h/(h+96))
+        w+=96
+        h+=96
+        cx+=48
+        cy+=48
     fbo=ctx.simple_framebuffer((w*2,h*2),components=4)
     fbo.use()
     cells=[];unique={};duplicates={}
@@ -86,11 +102,11 @@ for size in [160]:
             duplicates[i]=unique[signature]
             continue
         unique[signature]=i
-        cells.append((i,tile,x-1-round(w*228/480),y-1-round(h*270/324)))
+        cells.append((i,tile,x-1-cx,y-1-cy))
         if i in picks:
             j=picks.index(i)
             review.paste(tile,(j%5*360+148+cells[-1][2],j//5*285+255+cells[-1][3]),tile)
-    review.save('builds/poses%d.png'%size)
+    review.save(base/('poses%d.png'%size))
     if 'review' in sys.argv:continue
     x=y=row=0
     sheet=Image.new('RGBA',(4096,8192))

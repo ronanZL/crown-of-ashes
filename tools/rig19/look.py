@@ -223,6 +223,12 @@ def dress(parts, actor):
         colors[:] = [palette.get(c,c) for c in colors]
     _face(result,knight)
     _armor(result,knight)
+    if knight:
+        # Taper the lower cuirass so the enlarged gauntlets clear it when turning.
+        vertices=result['Chest'][0]
+        for i,(x,y,z) in enumerate(vertices):
+            taper=max(0,min(1,(24-z)/9))
+            vertices[i]=(x*(1-.24*taper),y*(1-.12*taper),z)
     _cape(result,knight)
     _sword(result,knight)
     return result

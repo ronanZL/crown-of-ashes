@@ -2,8 +2,12 @@
 from pathlib import Path
 import runpy
 globals().update(runpy.run_path(str(Path(__file__).with_name("model.py"))))
-rig=bpy.data.armatures.new("Adrian")
-obj=bpy.data.objects.new("Adrian",rig)
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rig19'))
+from pipeline import ACTORS, bind, options
+actor,base,_=options()
+parts,motion_bank=bind(actor,parts,frames())
+rig=bpy.data.armatures.new(ACTORS[actor])
+obj=bpy.data.objects.new(ACTORS[actor],rig)
 scene.collection.objects.link(obj)
 bpy.context.view_layer.objects.active=obj
 bpy.ops.object.mode_set(mode='EDIT')
@@ -14,7 +18,7 @@ for key in parts:
 bpy.ops.object.mode_set(mode='POSE')
 clips={}
 poses=[]
-for frame,(name,pose) in enumerate(frames(),1):
+for frame,(name,pose) in enumerate(motion_bank,1):
     if name not in clips:
         scene.timeline_markers.new(name,frame=frame)
         clips[name]=[frame-1,0]
@@ -64,6 +68,6 @@ scene.render.resolution_y=600
 scene.render.film_transparent=True
 scene.render.engine='BLENDER_WORKBENCH'
 scene.display.shading.color_type='MATERIAL'
-bpy.ops.wm.save_as_mainfile(filepath=str(Path('builds/Adrian.blend').resolve()))
-np.savez('builds/mesh.npz',v=np.array(verts,'f'),m=np.array(poses,'f'),sword=list(parts).index('Sword'))
-Path('builds/clips.json').write_text(json.dumps(clips))
+bpy.ops.wm.save_as_mainfile(filepath=str((base/(ACTORS[actor]+'.blend')).resolve()))
+np.savez(base/'mesh.npz',bones=list(parts),v=np.array(verts,'f'),m=np.array(poses,'f'),sword=list(parts).index('Sword'))
+(base/'clips.json').write_text(json.dumps(clips))

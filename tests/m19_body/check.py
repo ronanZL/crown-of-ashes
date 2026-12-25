@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 from prince.model import parts
 import motion
 from rig19.body import adapt
+from rig19.look import dress
 
 Z = Vector((0, 0, 1))
 TIP = Z * 112
@@ -105,6 +106,10 @@ def check(actor, leg, arm, spine, width, girth):
     assert abs(top - {1: 179, 2: 188, 11: 170}[actor]) < 1
     tip_error = attacks(clips)
     stance(mesh, clips)
+    if actor!=1:
+        costume, dressed = adapt(dress(parts,actor), FRAMES, actor)
+        assert dressed == poses
+        stance(costume, clips)
     print(actor, 'frames', len(poses), 'height', top, 'max contact error', tip_error, dict(errors))
 
 
