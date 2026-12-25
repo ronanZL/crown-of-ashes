@@ -49,4 +49,29 @@ for first,links in [('strike',['follow','second','miss']),('critical',['draw','f
     i,n=clips[first]
     for link in links:
         assert np.allclose(D['m'][i+round(.78*(n-1))],D['m'][clips[link][0]])
+
+# Check the actual orthographic projection as well as the rig in 3D.
+arm = points('Sword') - points('CuffR')
+edge = points('Sword',112) - points('Sword')
+tip = points('Sword',112)
+angle = np.degrees(np.arctan2(np.linalg.norm(np.cross(arm,edge),axis=1),
+                              (arm*edge).sum(axis=1)))
+screen = np.degrees(np.arctan2(abs(arm[:,0]*edge[:,2]-arm[:,2]*edge[:,0]),
+                               (arm[:,[0,2]]*edge[:,[0,2]]).sum(axis=1)))
+for name in ('strike','follow','draw','miss'):
+    i,n = clips[name]
+    hit = i+round(.60*(n-1))
+    active = slice(i+round(.4*(n-1)),i+round(.78*(n-1))+1)
+    print(name,'contact angle',screen[hit],'max active 3D angle',angle[active].max())
+    assert screen[hit]<5 and angle[active].max()<15
+    assert 180<tip[hit,0]<195 and 100<tip[hit,2]<125
+    assert tip[i:i+n,2].min()>0
+    if name=='strike':
+        arc = tip[i+24:i+40,2]
+        assert (np.diff(arc)<0).all() and arc[0]-arc[-1]>215
+    else:
+        assert tip[hit-3,1]>tip[hit,1]>tip[hit+3,1]
+for name in ('follow','miss','second','draw'):
+    i,n = clips[name]
+    assert np.linalg.norm(tip[i+1]-tip[i])<8
 print('M18D_RIG_OK')

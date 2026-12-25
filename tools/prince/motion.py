@@ -79,6 +79,7 @@ def pose(name,t):
         m['Foot'+side]=T(foot)@R(.45*s,'Z')@R((foot.z-9)*.026,'Y')
         elbow=V(-.6,s*.7,-1).lerp(V(-1.1,-.48,.12) if name in ('critical','second','riposte') else V(-.25,-1,-.37),smooth(0,.21,t)*(1-smooth(.75,1,t))) if action and s<0 else V(-.6,s*.55,-1)
         ik(m,'Arm'+side,'Cuff'+side,chest@V(0,s*20,30),grip if s<0 else palm,elbow,30,27)
+    sword.cut_arm(m,name,t)
     cape=chest@V(-10,0,36)
     for i in range(7):
         delay=i*.023

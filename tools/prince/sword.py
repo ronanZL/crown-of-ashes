@@ -98,3 +98,84 @@ def key(name, t):
         feet[side] = V(x,s*10,9+lift)
     blade = T(V(gx,gy,gz))@R(azimuth,'Z')@R(pi/2-pitch,'Y')
     return waist,chest,head,blade,palm,feet,sprint,drive
+
+# Elevation and yaw in degrees, keyed on the whole arm. Only the
+# forearm carries the sword. Wrist offsets describe the small trailing angle.
+# time, upper pitch/yaw, forearm pitch/yaw, wrist pitch/yaw
+CUT = [
+    (.34,   0,-124, 114, 0, 10,0),
+    (.41,   4,-112, 109, 0, 11,0),
+    (.48,    7,-79,  81, 1, 10,0),
+    (.54,   12,-35,  39, 2,  8,0),
+    (.60,   4,-15,  -1, 1, -2,0),
+    (.68, -37,-27, -20, 8, -3,2),
+    (.78, -57,-63, -21,20, -2,1),
+]
+SWEEP = [
+    (0, *CUT[-1][1:]),
+    (.20,-46,-91,-18,48,-4,3),
+    (.39,-35,-104,-14,67,-4,5),
+    (.50, -57,-31, -1,49, 0,6),
+    (.60,  -5,-11,  5, 3, 0,2),
+    (.69, -18,-42,  1,-48,-2,-4),
+    (.78, -32,-82, -9,-84,-2,-6),
+]
+
+
+def curve(keys, t):
+    # Shape-preserving Hermite interpolation, with no overshoot on reversals.
+    if t <= keys[0][0]:
+        return keys[0][1:]
+    if t >= keys[-1][0]:
+        return keys[-1][1:]
+    i = next(j for j in range(len(keys)-1) if t <= keys[j+1][0])
+    a,b = keys[i:i+2]
+    dt = b[0]-a[0]
+    u = (t-a[0])/dt
+    def slope(j,k):
+        x,y = keys[j:j+2]
+        return (y[k]-x[k])/(y[0]-x[0])
+    def tangent(j,k):
+        if j==0 or j==len(keys)-1:
+            return 0
+        l,r = slope(j-1,k),slope(j,k)
+        return 2*l*r/(l+r) if l*r>0 else 0
+    return [a[k]+(b[k]-a[k])*u*u*(3-2*u)+dt*u*(1-u)*(
+        (1-u)*tangent(i,k)-u*tangent(i+1,k)) for k in range(1,len(a))]
+
+
+def cut_arm(m,name,t):
+    if name not in ('strike','follow','miss','draw','second'):
+        return
+    if name=='second':
+        # Release the low guard into the existing critical chamber.
+        weight = 1-ease(0,.20,t)
+        angles = CUT[-1][1:]
+    else:
+        weight = 1-ease(.78,1,t)
+        if name=='strike':
+            weight *= ease(0,.34,t)
+            angles = curve(CUT,t)
+        else:
+            if name=='draw':
+                weight *= ease(0,.36,t)
+            angles = curve(SWEEP,t)
+    if weight<=0:
+        return
+    up,uy,fp,fy,lag,turn = angles
+    def direction(p,y):
+        p,y = p*pi/180,y*pi/180
+        return V(cos(p)*cos(y),cos(p)*sin(y),sin(p))
+    z = V(0,0,1)
+    joint = m['ArmR'].translation
+    for bone,length,p,y in [('ArmR',30,up,uy),('CuffR',27,fp,fy),('Sword',0,fp+lag,fy+turn)]:
+        original = m[bone].to_quaternion()
+        target = direction(p,y)
+        if bone=='Sword':
+            rot = (R(y*pi/180,'Z')@R(pi/2-p*pi/180,'Y')).to_quaternion()
+        else:
+            rot = z.rotation_difference(target)
+        orientation = original.slerp(rot,weight)
+        m[bone] = T(joint)@orientation.to_matrix().to_4x4()
+        joint = joint+(orientation@z)*length
+
