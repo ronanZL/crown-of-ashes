@@ -1,15 +1,15 @@
 extends RefCounted
 
-# 首击准备、命中停顿、末击收势、受击幅度、震屏、近战间距、贴身准备。
+# 首击准备、命中停顿、末击收势、受击幅度、震屏、近战间距、贴身准备、衔接收势。
 const PROFILES := {
-    "sword": [0.59, 0.075, 0.50, 24.0, 4.0, 222.0, 0.255],
-    "lance": [0.68, 0.095, 0.53, 29.0, 5.0, 260.0, 0.32],
-    "axe": [0.91, 0.145, 0.66, 41.0, 9.0, 191.0, 0.49],
-    "bow": [0.79, 0.090, 0.49, 18.0, 3.0, 0.0, 0.47],
-    "fist": [0.49, 0.060, 0.43, 26.0, 6.0, 136.0, 0.19],
-    "magic": [0.81, 0.115, 0.55, 24.0, 4.0, 0.0, 0.49],
-    "staff": [0.76, 0.045, 0.54, 12.0, 1.0, 0.0, 0.44],
-    "dragon": [0.94, 0.175, 0.65, 43.0, 8.0, 0.0, 0.55],
+    "sword": [0.58, 0.075, 0.46, 24.0, 4.0, 222.0, 0.28, 0.16],
+    "lance": [0.66, 0.095, 0.50, 30.0, 5.0, 260.0, 0.34, 0.18],
+    "axe": [0.91, 0.145, 0.59, 44.0, 9.0, 191.0, 0.54, 0.23],
+    "bow": [0.80, 0.090, 0.46, 16.0, 3.0, 0.0, 0.52, 0.17],
+    "fist": [0.46, 0.060, 0.39, 29.0, 5.0, 136.0, 0.22, 0.14],
+    "magic": [0.79, 0.115, 0.50, 24.0, 4.0, 0.0, 0.51, 0.19],
+    "staff": [0.73, 0.045, 0.48, 12.0, 1.0, 0.0, 0.46, 0.17],
+    "dragon": [0.90, 0.175, 0.60, 43.0, 8.0, 0.0, 0.57, 0.23],
 }
 const IMPACT := 0.47
 const REVEAL := 0.51
@@ -55,15 +55,24 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     distance = absf(planted[team]-feet[team])
     cue = start + (REVEAL + (tier-1)*0.035 if crit else 0.0)
     var prep: float = spec[0]
-    if not previous.is_empty() and distance<110:
-        prep = spec[6]*(0.84 if follow else 1.0)
+    if not previous.is_empty():
+        # 同人续击省去起手。异种武器反击仍需按补步距离留出时间。
+        var close: float = spec[6] * (0.86 if follow else 1.0)
+        prep = lerpf(close, prep, smoothstep(30, 200, distance))
+        if crit:
+            prep = maxf(prep, spec[0]*0.68)
     contact = cue + prep
     release = contact
     if event.hit:
-        release += spec[1] + (0.12 + (tier-1)*0.035 if crit else 0.0)
+        release += spec[1]
+        if crit:
+            release += 0.085 + (tier-1)*0.025
+        # 终结由展示事件指定。与暴击叠加时缩短额外停顿。
+        if event.get("finishing",false):
+            release += 0.065 if crit else 0.10
     var recover: float = spec[2]
     if chained:
-        recover = 0.22 if kind=="axe" else 0.155
+        recover = spec[7]
     end = release + recover
     recoil = spec[3] * (1.25 + 0.1*tier if crit else 1.0)
     shake = spec[4] * (1.4 if crit else 1.0)
@@ -77,6 +86,12 @@ func phase(now: float) -> float:
             if p<0.55:
                 return 0.295*p/0.55
             return lerpf(0.295,IMPACT,clampf((p-0.77)/0.23,0,1))
+        if kind == "bow":
+            # 贴身二射也要留出箭飞行的可读时间，弦与箭共用松手帧。
+            var loose := 1.0 - minf(0.16/(contact-cue),0.30)
+            if p < loose:
+                return BOW_LOOSE*p/loose
+            return lerpf(BOW_LOOSE,IMPACT,inverse_lerp(loose,1.0,p))
         return IMPACT*p
     return lerpf(IMPACT, 1.0, clampf((now - release) / (end - release), 0.0, 1.0))
 
@@ -93,7 +108,13 @@ func advance(t: float) -> float:
 func impulse(t: float) -> float:
     if t < IMPACT:
         return 0.0
-    var kick := smoothstep(IMPACT,0.56,t)
-    if kind == "fist":
-        kick += 0.27 * sin(PI * clampf((t - 0.56) / 0.08, 0, 1))
-    return kick * (1.0 - smoothstep(0.64, 0.92, t))
+    # 轻箭短促回弹，拳套在最初几帧压实后卸力，重斧延迟回正。
+    match kind:
+        "bow":
+            return smoothstep(IMPACT,0.53,t)*(1.0-0.24*smoothstep(0.53,0.59,t)) * (
+                1.0-smoothstep(0.60,0.84,t))
+        "fist":
+            return smoothstep(IMPACT,0.54,t)*(1.0-smoothstep(0.59,0.83,t))
+        "axe", "dragon":
+            return smoothstep(IMPACT,0.59,t)*(1.0-smoothstep(0.68,0.95,t))
+    return smoothstep(IMPACT,0.56,t)*(1.0-smoothstep(0.64,0.92,t))
