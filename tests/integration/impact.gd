@@ -57,7 +57,7 @@ func run() -> void:
         duel.set_process(false)
         var regular := duel.beats[0]
         var critical := duel.beats[1]
-        check(regular.kind == kind and regular.cue == 0 and critical.start == regular.end,kind)
+        check(regular.kind == kind and regular.cue == duel.FACEOFF and critical.start == regular.end,kind)
         var reveal := critical.cue-critical.start
         check(reveal>=0.50 and reveal<=0.59 and critical.phase(critical.cue)==0,"portrait before windup")
         check(critical.release - critical.contact > regular.release - regular.contact,"critical freeze")

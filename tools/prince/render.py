@@ -1,0 +1,88 @@
+﻿"""Orthographic cel pass on Blender triangles, fixed pixel grid and a 1px contour."""
+import moderngl as gl
+import numpy as np
+from PIL import Image,ImageFilter
+from pathlib import Path
+import json,sys
+
+ctx=gl.create_standalone_context()
+data=np.load('builds/mesh.npz')
+clips=json.loads(Path('builds/clips.json').read_text())
+prog=ctx.program(vertex_shader="""#version 330
+in vec3 pos,n,col;
+in float bone;
+uniform mat4 bones[32];
+out vec3 color;
+void main(){
+ mat4 b=bones[int(bone)];
+ vec3 v=(b*vec4(pos,1)).xyz;
+ gl_Position=vec4((v.x-12.)/240.,(108.-v.z)/162.,v.y/256.,1);
+ vec3 normal=normalize(mat3(b)*n);
+ if(normal.y>0.)normal=-normal;
+ float light=dot(normal,normalize(vec3(.45,-.45,.85)));
+ vec3 base=col/255.;
+ color=base*(light<.04?vec3(.52,.49,.68):light<.45?vec3(.79,.78,.88):vec3(1.));
+ if(light>.9) color+=vec3(.14,.13,.13);
+ if(normal.x<-.74&&normal.z>.0)color+=vec3(.19,.22,.28);
+}""",fragment_shader="""#version 330
+in vec3 color;
+out vec4 pixel;
+void main(){pixel=vec4(color,1);}
+""")
+vao=ctx.vertex_array(prog,[(ctx.buffer(data['v'].tobytes()),'3f 3f 3f 1f','pos','n','col','bone')])
+ctx.enable(gl.DEPTH_TEST)
+out=Path('game/assets/prince')
+for size in ([192] if 'review' in sys.argv else [128,160,192]):
+    scale=size/178
+    w,h=round(480*scale),round(324*scale)
+    fbo=ctx.simple_framebuffer((w*2,h*2),components=4)
+    fbo.use()
+    cells=[];unique={};duplicates={}
+    meta=[None]*len(data['m'])
+    review=Image.new('RGB',(310*5,264*3),'#7f8698')
+    picks=[0,41,50,62,77,102,119,162,169,250,333,350,363,370,390]
+    for i,m in enumerate(data['m']):
+        if 'review' in sys.argv and i not in picks:continue
+        fbo.clear()
+        mats=np.zeros((32,4,4),'f')
+        mats[:len(m)]=m.transpose(0,2,1)
+        prog['bones'].write(mats.tobytes())
+        vao.render()
+        img=Image.frombytes('RGBA',fbo.size,fbo.read(components=4,alignment=1)).resize((w,h),Image.Resampling.BOX)
+        alpha=img.getchannel('A').point(lambda a:255 if a>=100 else 0)
+        x,y,r,b=alpha.getbbox()
+        assert min(x,y,w-r,h-b)>1,(i,x,y,r,b,w,h)
+        box=x-1,y-1,r+1,b+1
+        alpha=alpha.crop(box)
+        tile=Image.new('RGBA',alpha.size,(19,16,44,0))
+        tile.putalpha(alpha.filter(ImageFilter.MaxFilter(3)))
+        tile.paste(img.crop(box),(0,0),alpha)
+        tile.putalpha(alpha.filter(ImageFilter.MaxFilter(3)))
+        signature=(box,tile.tobytes())
+        if signature in unique:
+            duplicates[i]=unique[signature]
+            continue
+        unique[signature]=i
+        cells.append((i,tile,x-1-round(w*228/480),y-1-round(h*270/324)))
+        if i in picks:
+            j=picks.index(i)
+            review.paste(tile,(j%5*310+114+cells[-1][2],j//5*264+236+cells[-1][3]),tile)
+    review.save('builds/poses%d.png'%size)
+    if 'review' in sys.argv:continue
+    x=y=row=0
+    sheet=Image.new('RGBA',(4096,8192))
+    for i,tile,dx,dy in sorted(cells,key=lambda a:-a[1].height):
+        if x+tile.width>=4096:x=0;y+=row+2;row=0
+        sheet.paste(tile,(x,y))
+        meta[i]=[x,y,tile.width,tile.height,dx,dy]
+        x+=tile.width+2
+        row=max(row,tile.height)
+    for i,j in duplicates.items():meta[i]=meta[j]
+    print(size,y+row,len(cells))
+    assert y+row<=8192
+    split=next((v[1] for v in sorted(meta,key=lambda r:r[1]) if v[1]+v[3]>4096),y+row)
+    if split<y+row:
+        sheet.crop((0,split,4096,y+row)).save(out/f'prince{size}b.png')
+    sheet.crop((0,0,4096,split)).save(out/f'prince{size}.png')
+    meta=[v+[0] if v[1]<split else [v[0],v[1]-split]+v[2:]+[1] for v in meta]
+    (out/f'frames{size}.gd').write_text('extends RefCounted\nconst CLIPS := '+json.dumps(clips)+'\nconst FRAMES := [\n'+''.join('    '+str(row)+',\n' for row in meta)+']\n')

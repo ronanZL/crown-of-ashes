@@ -150,7 +150,7 @@ func compose() -> void:
                 if i>=16:
                     row = 4 if i<19 else 5
                     col = i-16 if i<19 else i-19
-                var width := 300 if i<16 else (400 if i<19 else 600)
+                var width := 300 if i<16 else (400 if i<19 or game.hud.active.size()==22 else 600)
                 button(key,game.hud.buttons[key].text,Rect2(45+col*width,166+row*87,width-10,77))
             return
     elif game.mode == "dialogue":

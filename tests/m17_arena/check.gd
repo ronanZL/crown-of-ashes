@@ -72,7 +72,7 @@ func run() -> void:
     var previous: Variant = duel.get("preview_speed")
     click(hud.buttons.gallery)
     await create_timer(0.25).timeout
-    check(hud.gallery and hud.active.size()==21,"入口")
+    check(hud.gallery and hud.active.size()==22 and "arena_model" in hud.active,"入口")
     var panel := Surface.new()
     panel.game = game
     panel.place(Surface.FULL,"panel")

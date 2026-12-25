@@ -14,6 +14,10 @@ const Art = preload("res://assets/pixel_art.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
 const Puppet = preload("res://battle/duel/puppet.gd")
 const Crossing = preload("res://battle/duel/crossing.gd")
+const Prince = preload("res://battle/duel/prince.gd")
+const FACEOFF := 0.45
+var prince := Prince.new()
+var sample_height := 160
 const ENTER := 0.78
 const EXIT := 0.60
 const IMPACT := Rhythm.IMPACT
@@ -78,6 +82,8 @@ func finish_pose() -> void:
     else:
         victory = "critical" if last.crit else "cool"
     victory_duration = 0.36 if reduced else float({"cool":0.65,"critical":1.03,"boss":1.55,"tired":0.85,"somber":1.0}[victory])
+    if not reduced and prince.density>0 and Prince.eligible(winner):
+        victory_duration = maxf(1.16,victory_duration)
     ending += victory_duration
 
 var field: Node2D
@@ -92,6 +98,8 @@ func _ready() -> void:
     set_process(false)
     backdrop = Ford.new().landscape()
     stages[-1] = backdrop
+    if DisplayServer.get_name()!="headless":
+        prince.prepare(160)
 
 
 func set_stage(chapter: int, route: String = "") -> void:
@@ -130,7 +138,10 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     map_parent = global_transform.affine_inverse()*board.global_transform*original.affine_inverse()
     records = events
     beats.clear()
-    ending = ENTER if not demo else 0.0
+    var height := sample_height if demo else 160
+    prince.prepare(height if Prince.eligible(units[0]) else 0)
+    # 每场只在首击之前对峙一次，反击与追击沿用原时间轴。
+    ending = (0.0 if demo else ENTER) + (0.12 if reduced else FACEOFF)
     var remaining := {}
     # 近战从斜对面起步，后续事件继承落脚点。远程保留射击距离。
     var feet := Vector2(325,955)
@@ -414,6 +425,8 @@ func _draw() -> void:
         var home := Vector2(beat.feet[i],FLOOR_Y)
         var advance := beat.advance(t)
         if i==attacker:
+            if prince.density>0 and Prince.eligible(actor) and beat.tier==0:
+                advance = smoothstep(0.14,0.43,t)
             home.x = lerpf(home.x,beat.planted[i],advance)
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
         var pos := home+shake
@@ -437,7 +450,7 @@ func _draw() -> void:
         if i == attacker:
             travel = beat.distance
             var settle := 1.0 if beat.chained else 0.87
-            if t<settle:
+            if elapsed>=beat.cue and t<settle:
                 pose = "critical" if beat.tier>0 else "attack"
                 var motion := t if t<IMPACT else remap(t,IMPACT,settle,IMPACT,Puppet.RECOVER)
                 phase = motion/Puppet.RECOVER
@@ -474,9 +487,12 @@ func _draw() -> void:
         var progress := 0.0
         if closing!="":
             progress = 1.0 if reduced else clampf((elapsed-victory_start)/victory_duration,0,1)
-        puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
-            hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
-            absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "",closing,progress)
+        if prince.density>0 and Prince.eligible(actor):
+            prince.draw(self,pos,size,opacity,pose,phase,beat,t,closing,progress)
+        else:
+            puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
+                hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
+                absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "",closing,progress)
         if i == attacker:
             missile = puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)

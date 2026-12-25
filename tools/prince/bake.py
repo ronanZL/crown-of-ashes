@@ -1,0 +1,67 @@
+﻿# Run in Blender with model.py loaded in the same namespace.
+from pathlib import Path
+import runpy
+globals().update(runpy.run_path(str(Path(__file__).with_name("model.py"))))
+rig=bpy.data.armatures.new("Adrian")
+obj=bpy.data.objects.new("Adrian",rig)
+scene.collection.objects.link(obj)
+bpy.context.view_layer.objects.active=obj
+bpy.ops.object.mode_set(mode='EDIT')
+for key in parts:
+    bone=rig.edit_bones.new(key)
+    bone.head=(0,0,0)
+    bone.tail=(0,8,0)
+bpy.ops.object.mode_set(mode='POSE')
+clips={}
+poses=[]
+for frame,(name,pose) in enumerate(frames(),1):
+    if name not in clips:
+        scene.timeline_markers.new(name,frame=frame)
+        clips[name]=[frame-1,0]
+    clips[name][1]+=1
+    poses.append([np.array(pose[k]) for k in parts])
+    for key in parts:
+        pb=obj.pose.bones[key]
+        q=pose[key].to_quaternion()
+        if pb.rotation_quaternion.dot(q)<0:q.negate()
+        pb.rotation_quaternion=q
+        pb.location=pose[key].translation
+        for prop in ['location','rotation_quaternion']:pb.keyframe_insert(prop,frame=frame)
+bpy.ops.object.mode_set(mode='OBJECT')
+materials={}
+verts=[]
+for idx,(key,(vs,fs,cs)) in enumerate(parts.items()):
+    mesh=bpy.data.meshes.new(key)
+    mesh.from_pydata(vs,[],fs)
+    mesh.update()
+    item=bpy.data.objects.new(key,mesh)
+    scene.collection.objects.link(item)
+    item.parent=obj
+    item.parent_type='BONE'
+    item.parent_bone=key
+    item.location=(0,-8,0)
+    pal=list(dict.fromkeys(cs))
+    for col in pal:
+        if col not in materials:
+            mat=bpy.data.materials.new(col)
+            mat.diffuse_color=tuple((x/255)**2.2 for x in bytes.fromhex(col))+(1,)
+            materials[col]=mat
+        mesh.materials.append(materials[col])
+    for face,col in zip(mesh.polygons,cs):
+        face.material_index=pal.index(col)
+        for vi in face.vertices:verts.append((*vs[vi],*face.normal,*bytes.fromhex(col),idx))
+scene.frame_end=len(poses)
+scene.render.fps=48
+scene.frame_set(1)
+bpy.ops.object.camera_add(location=(0,-500,90),rotation=(pi/2,0,0))
+scene.camera=bpy.context.object
+scene.camera.data.type='ORTHO'
+scene.camera.data.ortho_scale=440
+scene.render.resolution_x=880
+scene.render.resolution_y=600
+scene.render.film_transparent=True
+scene.render.engine='BLENDER_WORKBENCH'
+scene.display.shading.color_type='MATERIAL'
+bpy.ops.wm.save_as_mainfile(filepath=str(Path('builds/Adrian.blend').resolve()))
+np.savez('builds/mesh.npz',v=np.array(verts,'f'),m=np.array(poses,'f'))
+Path('builds/clips.json').write_text(json.dumps(clips))

@@ -13,6 +13,9 @@ const MOUNTS := ["随角色","步战","战马","飞龙","狮鹫"]
 const BEASTS := ["","","courier","ember","bronze_beak"]
 const OPTIONS := ["arena_actor","arena_mount","arena_speed","arena_play","back"]
 
+const Prince = preload("res://battle/duel/prince.gd")
+const HEIGHTS := [160,192,0,128]
+var model := 0
 var weapon := 0
 var actor := 0
 var mount := 0
@@ -79,6 +82,7 @@ func sample() -> Dictionary:
 
 func select(key: String) -> void:
     match key:
+        "arena_model": model = (model+1)%HEIGHTS.size()
         "arena_actor": actor = (actor+1)%(HEROES.size()+1)
         "arena_mount": mount = (mount+1)%MOUNTS.size()
         "arena_speed": slow = not slow
@@ -95,13 +99,13 @@ func neighbor(keys: Array, key: String, op: String) -> String:
     var col := floori(i/8.0)
     var row := i%8
     if op in ["up","down"]:
-        row = posmod(row+(1 if op=="down" else -1),OPTIONS.size() if col==2 else 8)
+        row = posmod(row+(1 if op=="down" else -1),keys.size()-16 if col==2 else 8)
     else:
         col = posmod(col+(1 if op=="right" else -1),3)
         if col==2:
-            row = clampi(row-3,0,4)
+            row = clampi(row-(24-keys.size()),0,keys.size()-17)
         elif i>=16:
-            row += 3
+            row += 24-keys.size()
     return keys[col*8+row]
 
 
@@ -127,8 +131,12 @@ func prepare(h: Control) -> void:
     var captions := ["角色　"+("随武器" if actor==0 else u.name)+"   ›",
         "骑乘　"+MOUNTS[mount]+"   ›","慢动作　"+("开  ×0.5" if slow else "关  ×1"),
         "开始试演　"+TITLES[weapon].get_slice("　",0),"返回主菜单"]
-    for i in OPTIONS.size():
-        h.button(OPTIONS[i],captions[i],802,332+i*59,372,52,i==3)
+    var keys := OPTIONS.duplicate()
+    if Prince.eligible(u):
+        keys.insert(3,"arena_model")
+        captions.insert(3,"王子步剑　"+("原版" if HEIGHTS[model]==0 else "新绘 %d"%HEIGHTS[model])+"   ›")
+    for i in keys.size():
+        h.button(keys[i],captions[i],802,332+i*59 if keys.size()==5 else 320+i*52,372,50,keys[i]=="arena_play")
 
 
 func draw(h: Control) -> void:

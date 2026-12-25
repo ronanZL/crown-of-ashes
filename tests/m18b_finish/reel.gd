@@ -31,11 +31,6 @@ func run() -> void:
         game.arena.finish_index = entry[2]
         game.hud.choose("arena_play")
         duel.set_process(false)
-        for i in 24:
-            duel.elapsed = -0.4+i/60.0
-            duel.queue_redraw()
-            await record()
-        duel.elapsed = 0
         for i in ceili(duel.ending*60)+9:
             duel._process(1.0/60)
             await record()

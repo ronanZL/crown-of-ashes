@@ -67,7 +67,7 @@ func run() -> void:
     var arena := game.arena
     hud.choose("gallery")
     await create_timer(0.25).timeout
-    check(hud.active.size()==21,"兼容旧键")
+    check(hud.active.size()==22 and "arena_model" in hud.active,"兼容旧键")
     for i in 9:
         hud.choose("arena_actor")
     check(arena.fighter().name=="罗兰","罗兰")

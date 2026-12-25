@@ -116,7 +116,7 @@ func run() -> void:
             "hit":damage >= 0,"crit":damage == 14})
     duel.play(board,prince,boss,display,false,true)
     duel.set_process(false)
-    check(duel.demo and duel.beats[0].start == 0.0,"showcase")
+    check(duel.demo and duel.beats[0].start == duel.FACEOFF,"showcase")
     for i in display.size():
         var beat := duel.beats[i]
         await shot("reaction%d"%i,lerpf(beat.release,beat.end,0.68 if i == 4 else 0.2))
