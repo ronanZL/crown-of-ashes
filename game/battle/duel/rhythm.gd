@@ -18,6 +18,7 @@ const BOW_LOOSE := 0.365
 var feet := Vector2.ZERO
 var planted := Vector2.ZERO
 var follow := false
+var chain_mode := ""
 var counter := false
 var chained := false
 var tier := 0
@@ -48,12 +49,21 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     if not previous.is_empty():
         follow = previous.source==event.source and previous.target==event.target
         counter = previous.target==event.source
+        if follow:
+            if not previous.get("hit",true):
+                chain_mode = "miss"
+            elif crit and previous.get("crit",false):
+                chain_mode = "double"
+        elif counter and event.get("riposte",false):
+            chain_mode = "riposte"
     var gap: float = spec[5]*(0.78 if mounted else 1.0)
     if gap>0:
         var advance := maxf(0,feet.y-feet.x-gap)
         planted[team] += advance*(1.0 if team==0 else -1.0)
     distance = absf(planted[team]-feet[team])
     cue = start + (REVEAL + (tier-1)*0.035 if crit else 0.0)
+    if chain_mode=="double":
+        cue = start + 0.235
     var prep: float = spec[0]
     if not previous.is_empty():
         # 同人续击省去起手。异种武器反击仍需按补步距离留出时间。

@@ -110,9 +110,18 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
                 Vector2(x+r,0),Vector2(x,r)]),Color(LIGHT,a))
     var slide := roundf(14*smoothstep(0,0.28,motion)+7*motion-13)*4
     var face := origin+Vector2((-148+slide)*d,0)
-    var portrait := Portraits.portrait(u.id,"resolve") if u.team==0 else null
+    var study: bool = u.team==0 and u.id in range(1,6)
+    var portrait := Portraits.display(u.id,"critical" if study else "resolve",false) if u.team==0 else null
     var shine := a*(0.42 if reduced else 1.0-smoothstep(0.0,0.29,absf(p-0.39)))
-    if portrait:
+    if study:
+        var width := 602.0 if beat.chain_mode=="double" else 488.0
+        var height := width*portrait.get_height()/portrait.get_width()
+        duel.draw_set_transform(face,0,mirror)
+        var top := maxf(-263,-height*0.50)
+        duel.draw_texture_rect(portrait,Rect2(-width/2.0,top,width,height),false,Color(Color.WHITE,a))
+        if beat.chain_mode=="double":
+            gleam(duel,center,hue,shine)
+    elif portrait:
         duel.draw_set_transform(face,0,mirror*5)
         duel.draw_texture_rect_region(portrait,Rect2(-48,-51,96,92),Rect2(0,0,96,92),Color(Color.WHITE,a))
         var jewels := {"dawn":Vector2(-15,-25),"oath":Vector2(8,-24),"rose":Vector2(-18,-15)}
@@ -141,3 +150,6 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
         duel.draw_rect(Rect2(i*32-640,y,32,5),Color(hue,a))
         duel.draw_rect(Rect2(i*32-640,y+10,32,2),Color(LIGHT,a))
     duel.draw_set_transform(Vector2.ZERO)
+    if study and beat.chain_mode!="double":
+        var line: String = preload("res://ui/folio.gd").LINES[u.id-1]
+        duel.caption(line,center.x,589,29,Color(LIGHT,a))

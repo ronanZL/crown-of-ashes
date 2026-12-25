@@ -44,6 +44,7 @@ var layout_name := ""
 var audio_page := false
 var settings := false
 var gallery := false
+var folio := preload("res://ui/folio.gd").new()
 var arena: Arena
 var mode := ""
 var focused := ""
@@ -111,7 +112,7 @@ func face(speaker: String, line: String) -> Texture2D:
         mood = "smile"
     for id: int in Cast.MEMBERS:
         if speaker == Cast.MEMBERS[id].name:
-            return Portraits.portrait(id,mood)
+            return Portraits.display(id,mood)
     return null
 
 
@@ -172,6 +173,14 @@ func button(key: String, caption: String, x: int, y: int, w: int, h: int, primar
     b.show()
 
 func choose(key: String) -> void:
+    if mode=="menu" and (key=="folio" or folio.opened):
+        if key=="folio_play":
+            action.emit(key)
+            return
+        folio.opened = key!="back"
+        folio.select(key)
+        refresh(view)
+        return
     if gallery and arena and key.begins_with("arena_"):
         if key=="arena_play":
             action.emit("demo_"+arena.KINDS[arena.weapon])
@@ -212,7 +221,7 @@ func choose(key: String) -> void:
 
 func refresh(data: Dictionary) -> void:
     var arrived: bool = data.mode=="moved" and mode!="moved"
-    if mode!=data.mode:
+    if mode!=data.mode or (mode=="dialogue" and view.get("page")!=data.get("page")):
         opening_time = 0.0
     if mode!=data.mode or data.get("confirmation","")!="":
         floating.tray = false
@@ -228,6 +237,7 @@ func refresh(data: Dictionary) -> void:
         audio_page = false
         screen_page = false
         gallery = false
+        folio.opened = false
     var speed := "动画   快速" if view.fast else "动画   普通"
     var threat := "威胁范围   开" if view.threat else "威胁范围   关"
     # Preserve pressed buttons when the board updates its hover cell.
@@ -235,7 +245,9 @@ func refresh(data: Dictionary) -> void:
     if mode == "menu":
         if not vista:
             vista = Dusk.new().render()
-        if gallery and arena:
+        if folio.opened:
+            folio.prepare(self)
+        elif gallery and arena:
             arena.prepare(self)
         elif gallery:
             var kinds := ["sword","lance","axe","bow","fist"]
@@ -277,7 +289,8 @@ func refresh(data: Dictionary) -> void:
             button("start","白榆河试炼",152,410,300,40)
             button("settings","设　置",152,456,300,40)
             button("gallery","演 武 场",152,502,300,40)
-            button("quit","退　出",152,548,300,40)
+            button("folio","人物画廊",152,548,165,40)
+            button("quit","退　出",326,548,126,40)
     elif confirming:
         var caption := "覆盖存档" if mode=="slots" else ("结束回合" if view.confirmation=="end_turn" else "返回主菜单")
         button("confirm",caption,530,403,220,52,true)
@@ -402,6 +415,9 @@ func crown(cx: int, y: int) -> void:
 func menu() -> void:
     draw_texture_rect(vista,Rect2(0,0,1280,720),false)
     frame(Rect2(20,20,1240,680),Color("ad8354"))
+    if folio.opened:
+        folio.draw(self)
+        return
     if gallery and arena:
         arena.draw(self)
         return
@@ -482,7 +498,7 @@ func _draw() -> void:
             var actions := [["accept","确定"]]
             if mode=="dialogue":
                 actions.append(["back","选中跳过"])
-            elif view.get("confirmation","")!="" or (mode=="menu" and (settings or gallery)) or mode in ["slots","skills"] or (mode=="choice" and view.get("can_back",false)):
+            elif view.get("confirmation","")!="" or (mode=="menu" and (settings or gallery or folio.opened)) or mode in ["slots","skills"] or (mode=="choice" and view.get("can_back",false)):
                 actions.append(["back","返回"])
             Prompts.strip(self,bold,bindings,controls!="keys",actions,Vector2(1056,655) if mode=="menu" else Vector2(640,694),24,402)
     if focused in active and buttons[focused].modulate.a>0:
@@ -572,7 +588,7 @@ func draw_page() -> void:
         label(view.message,233,555 if view.saving else 601,814,16,RED,CENTER)
         return
     if mode == "dialogue":
-        preload("res://direction/story.gd").draw(self,view,pulse)
+        preload("res://direction/story.gd").draw(self,view,opening_time)
         return
     if mode in ["victory","defeat"]:
         result()

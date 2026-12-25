@@ -110,6 +110,10 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         var source: Dictionary = actors[event.source]
         var victim: Dictionary = actors[event.target]
         var display := event.duplicate()
+        # 只把同一对交锋者的 A→B→A 识别为反击后再进攻。
+        var n := beats.size()
+        display.riposte = n>=2 and previous.source==event.target and previous.target==event.source \
+            and records[n-2].source==event.source and records[n-2].target==event.target
         display.finishing = event.hit and event.damage>=hp_before(beats.size(),victim)
         var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)

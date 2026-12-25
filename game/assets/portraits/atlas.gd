@@ -5,6 +5,35 @@ const MOODS := ["neutral", "tense", "smile", "grief", "angry", "resolve"]
 const SIZE := Vector2i(96, 112)
 const COUNT := 34
 static var _regions: Dictionary = {}
+const STUDIES := [
+    preload("res://assets/cast/hero1.png"), preload("res://assets/cast/hero2.png"),
+    preload("res://assets/cast/hero3.png"), preload("res://assets/cast/hero4.png"),
+    preload("res://assets/cast/hero5.png")]
+const EXPRESSIONS := MOODS + ["shock", "closed", "critical"]
+static var _studies: Dictionary = {}
+
+
+# 通用界面沿用 6:7 画框，补白只放在头顶。剧情和特写直接取原图。
+static func display(id: int, mood: String = "neutral", framed := true) -> Texture2D:
+    if id < 1 or id > STUDIES.size():
+        return portrait(id,mood)
+    var frame := EXPRESSIONS.find(mood)
+    if frame < 0:
+        return null
+    var key := Vector3i(id,frame,int(framed))
+    if not _studies.has(key):
+        var part := AtlasTexture.new()
+        part.atlas = STUDIES[id-1]
+        var cell := part.atlas.get_size()/3.0
+        var start := (cell*Vector2(frame%3,floori(frame/3.0))).round()
+        var bottom: int = [388,400,[393,397,403][floori(frame/3.0)],394,386][id-1]
+        part.region = Rect2(start,Vector2(cell.x-1,bottom))
+        if framed:
+            var pad := roundf(part.region.size.x*7.0/6.0)-bottom
+            part.margin = Rect2(0,pad,0,pad)
+        part.filter_clip = true
+        _studies[key] = part
+    return _studies[key]
 
 
 static func portrait(id: int, mood: String = "neutral") -> Texture2D:

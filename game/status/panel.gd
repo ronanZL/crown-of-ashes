@@ -308,7 +308,7 @@ func _identity() -> void:
         var half := 3*roundi(sqrt(529-(i-23)**2))
         draw_rect(Rect2(213-half*2,122+i*6,half*4,6),Color("#29435b").lerp(INK,i/46.0))
     if data.member:
-        draw_texture_rect(Faces.portrait(u.id),Rect2(93,122,240,280),false)
+        draw_texture_rect(Faces.display(u.id),Rect2(93,122,240,280),false)
     elif u.has_all(["sprite","team"]):
         draw_set_transform(Vector2(213,265),0,Vector2(6,6))
         Art.new().draw_unit(self,u,Vector2.ZERO,"idle",0)

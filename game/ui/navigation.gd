@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
     if game.duel.visible:
         held = ""
         pan = Vector2.ZERO
-        if not hud.gallery:
+        if not hud.gallery and not hud.folio.opened:
             state = ""
         if boost_held>=0:
             boost_held += delta
@@ -217,6 +217,7 @@ func next_unit(step: int) -> void:
 
 func sync() -> void:
     var page := str(hud.screen_page)+str(game.overview)+game.mode + game.confirmation + str(hud.settings) + str(hud.audio_page) + str(hud.gallery) + str(game.campaign.serial)
+    page += str(hud.folio.opened)
     if page == state:
         if game.mode=="dialogue" and hud.focused!="" and hud.focused not in hud.active:
             hud.focus_action("advance")
@@ -329,7 +330,7 @@ func navigate(op: String) -> void:
                 hud.focus_action("advance")
             else:
                 hud.focus_action("skip_lines")
-        elif hud.settings or hud.gallery:
+        elif hud.settings or hud.gallery or hud.folio.opened:
             hud.choose("back")
         elif panel and game.mode!="moved":
             panel = false

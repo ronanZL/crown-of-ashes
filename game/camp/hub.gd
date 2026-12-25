@@ -713,7 +713,7 @@ func _draw() -> void:
         draw_texture_rect_region(grounds.texture,Rect2(36,136,800,376),Rect2(22,0,200,94))
         draw_rect(Rect2(36,136,800,376),Color("#14152760"))
         var mood: String = {"伤势":"tense","支援":"smile","武器":"resolve"}.get(grounds.topics[unit_id][0],"neutral")
-        var portrait := Portraits.portrait(unit_id,mood)
+        var portrait := Portraits.display(unit_id,mood)
         if portrait:
             draw_texture_rect(portrait,Rect2(292,174,288,336),false)
     else:

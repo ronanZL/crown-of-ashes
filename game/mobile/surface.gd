@@ -138,6 +138,9 @@ func compose() -> void:
     elif game.mode == "menu":
         heading = "设置" if game.hud.settings else ("演武场" if game.hud.gallery else "灰 烬 王 冠")
         note = "选择指令"
+        if game.hud.folio.opened:
+            heading = "人物画廊"
+            note = "选择神态与招式，试演不影响战役"
         if game.hud.gallery and game.hud.arena:
             note = "点按武器立即试演   /   ◆ 表示当前选择"
             for i: int in game.hud.active.size():
@@ -333,7 +336,7 @@ func _battle(v: Dictionary) -> void:
             for j in values.size():
                 text_line(values[j],Rect2(x,198+j*51,274,48),26,(BLUE if i == 0 else RED) if j == 0 else IVORY)
     elif not u.is_empty():
-        var icon := Portraits.portrait(u.id,"neutral") if u.team == 0 else null
+        var icon := Portraits.display(u.id,"neutral") if u.team == 0 else null
         if icon:
             draw_texture_rect(icon,Rect2(70,218,144,168),false)
         var area := Rect2(225 if icon else 60,210,358 if icon else 520,54)

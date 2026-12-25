@@ -134,7 +134,7 @@ class Painter:
             return
         var hp: int = u.get("hp", 0)
         var low: bool = hp*4 <= u.get("max_hp", hp)
-        var icon := Portraits.portrait(u.get("id", 0), "grief" if low else "resolve") if ally else null
+        var icon := Portraits.display(u.get("id", 0), "grief" if low else "resolve") if ally else null
         box(11, 9, 74, 86, BRASS)
         box(12, 10, 72, 84, NIGHT.lerp(tint, 0.24))
         box(12, 67, 72, 27, NIGHT.lerp(tint, 0.10))

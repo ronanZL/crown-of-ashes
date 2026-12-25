@@ -93,13 +93,27 @@ static func _actor(hud, who: String, right: bool, active: bool, expression: Stri
     var tint := Color.WHITE if active else Color(0.59,0.63,0.74)
     var y := (8 if active else 26) + rise
     hud.draw_set_transform(Vector2(1236 if right else 44,y),0,Vector2(-4 if right else 4,4))
-    if id <= Faces.COUNT and not blink:
+    if id <= Faces.STUDIES.size():
+        var eyes := "closed" if blink and expression in ["neutral","resolve","smile"] else expression
+        var bust := Faces.display(id,eyes,false)
+        var height := 106.0*bust.get_height()/bust.get_width()
+        hud.draw_texture_rect(bust,Rect2(-5,108-height,106,height),false,tint)
+    elif id <= Faces.COUNT and not blink:
         hud.draw_texture(Faces.portrait(id,expression),Vector2.ZERO,tint)
     else:
         var index := id - 1 + (0 if blink else EXTRAS.size())
         var frame := index % 2 * 6 + maxi(0,Faces.MOODS.find(expression))
         hud.draw_texture_rect_region(PLAYERS,Rect2(0,0,96,112),Rect2(frame*96,floori(index/2.0)*112,96,112),tint)
     hud.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
+
+static func emotion(speech: Dictionary, active: bool, time: float) -> String:
+    var key := "mood" if active else "listener"
+    var result: String = speech.get(key,mood(speech.text) if active else "neutral")
+    for beat: Dictionary in speech.get("beats",[]):
+        if time < 0.0 or time >= beat.at:
+            result = beat.get(key,result)
+    return result
 
 
 static func draw(hud, view: Dictionary, elapsed: float) -> void:
@@ -119,8 +133,9 @@ static func draw(hud, view: Dictionary, elapsed: float) -> void:
         if pair[i] == "":
             continue
         var active: bool = pair[i] == speech.speaker
-        var expression: String = speech.get("mood",mood(speech.text)) if active else "neutral"
-        if expression not in Faces.MOODS:
+        var expression := emotion(speech,active,time)
+        var id := Book.NAMES.find(pair[i])
+        if expression not in (Faces.EXPRESSIONS if id in range(1,6) else Faces.MOODS):
             expression = "neutral"
         _actor(hud,pair[i],i==1,active,expression,time)
     var title: String = view.get("title","")

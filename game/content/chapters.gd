@@ -15,9 +15,10 @@ static func chapter(index: int) -> Dictionary:
             "markers": {Maps.EXIT: "南门", Maps.CIVILIAN: "平民"},
             "intro": [
                 {"speaker": "奥斯温", "text": "艾德里安，趁庆典的钟还响着，接过这把剑。它叫晨誓。"},
-                {"speaker": "艾德里安", "text": "父王，我发誓……莉赛特，你怎么了？"},
-                {"speaker": "莉赛特", "text": "哥哥，钟停了。你听，石板底下还有人在哭。"},
-                {"speaker": "艾琳娜", "text": "陛下！加雷斯将军亲手开了西门，帝国骑兵已经进城！"},
+                {"speaker": "艾德里安", "text": "父王，我发誓……莉赛特，你怎么了？", "mood":"resolve",
+                    "beats":[{"at":0.85,"mood":"shock"},{"at":1.52,"mood":"tense"}]},
+                {"speaker": "莉赛特", "text": "哥哥，钟停了。你听，石板底下还有人在哭。", "listener":"tense"},
+                {"speaker": "艾琳娜", "text": "陛下！加雷斯将军亲手开了西门，帝国骑兵已经进城！", "mood":"angry","listener":"shock"},
                 {"speaker": "奥斯温", "text": "传令，烧掉那份名单。罗兰，带他们走！"},
                 {"speaker": "帝国军官", "text": "搜遍回廊！元帅要找一个穿白衣的少女。"},
                 {"speaker": "艾德里安", "text": "莉赛特！……父王，快过来！"},
@@ -26,9 +27,11 @@ static func chapter(index: int) -> Dictionary:
                 {"speaker": "艾琳娜", "text": "殿下，别回头！往南门走，西边还有平民困在火里。"},
             ],
             "outro": [
-                {"speaker": "艾德里安", "text": "我看见卡西乌斯元帅拔出了剑。父王呢？"},
-                {"speaker": "罗兰", "text": "陛下已经殒命。东廊塌了，没人知道公主在哪儿。"},
-                {"speaker": "艾德里安", "text": "连誓词都没念完……罗兰，我要找回妹妹。杀父的仇，我也会报。"},
+                {"speaker": "艾德里安", "text": "我看见卡西乌斯元帅拔出了剑。父王呢？","listener":"closed"},
+                {"speaker": "罗兰", "text": "陛下已经殒命。东廊塌了，没人知道公主在哪儿。","mood":"closed","listener":"tense",
+                    "beats":[{"at":0.65,"listener":"shock"},{"at":1.72,"mood":"grief","listener":"grief"}]},
+                {"speaker": "艾德里安", "text": "连誓词都没念完……罗兰，我要找回妹妹。杀父的仇，我也会报。",
+                    "mood":"grief","listener":"grief","beats":[{"at":1.35,"mood":"resolve","listener":"resolve"}]},
             ],
         }
     if index == 1:

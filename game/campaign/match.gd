@@ -1082,6 +1082,12 @@ func action(key: String) -> void:
     if mode == "skills":
         skill_action(key)
         return
+    if key=="folio_play" and mode=="menu" and hud.folio.opened:
+        var sample: Dictionary = hud.folio.sample()
+        var prior := duel.speed
+        await duel.play(board,sample.a,sample.b,sample.events,false,true)
+        duel.speed = prior
+        return
     if key.begins_with("demo_") and mode == "menu":
         showcase(key.trim_prefix("demo_"))
         return

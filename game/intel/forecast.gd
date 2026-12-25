@@ -98,7 +98,7 @@ static func _side(c: Cards.Painter, v: Dictionary, u: Dictionary, foe: Dictionar
     c.box(face_x-1,10,50,58,tint.darkened(0.32))
     c.box(face_x,11,48,56,Cards.INK)
     if c.h is CanvasItem:
-        var face := Cards.Portraits.portrait(u.id,"grief" if p.remaining_hp<=0 else "resolve") if u.team==0 else null
+        var face := Cards.Portraits.display(u.id,"grief" if p.remaining_hp<=0 else "resolve") if u.team==0 else null
         var dest := Rect2(c.origin+Vector2(face_x,11),Vector2(48,56))
         if face:
             c.h.draw_texture_rect(face,dest,false)

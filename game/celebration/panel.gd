@@ -213,7 +213,7 @@ func _portrait() -> void:
         var rise: int = 0 if _still else int(_elapsed * 24)
         _star(154 + (i * 107) % 288, 448 - (i * 73 + rise) % 320, 2 + i % 5, GOLD)
     var empty: bool = _kind == "xp" and _changed.is_empty()
-    var face: Texture2D = Faces.portrait(_after.id, "smile" if _elapsed >= _finish and not empty else "resolve")
+    var face: Texture2D = Faces.display(_after.id, "smile" if _elapsed >= _finish and not empty else "resolve")
     draw_texture_rect(face, Rect2(154, 130, 288, 336), false)
     _box(144, 466, 308, 140, Color("#242e43"))
     _box(144, 466, 308, 3, GOLD)
