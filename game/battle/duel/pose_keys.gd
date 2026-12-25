@@ -16,10 +16,10 @@ const KEYS := {
         [-8,3,-0.26, 7,-19, 14,8, -2.32],
         [3,6,0.22, 17,-15, -6,14, -1.04],
         [10,8,0.59, 12,2, -21,8, 0.04]],
-    "sword_rise":[
-        [-9,13,0.57, -6,15, 15,-4, 0.05],
-        [4,10,0.35, 9,15, -8,4, 0.18],
-        [11,0,-0.09, 17,-4, -18,15, -0.32]],
+    "sword_drop":[
+        [-8,6,-0.28, 4,-22, 0,0, -2.18],
+        [3,3,0.16, 15,-16, 0,0, -1.24],
+        [10,7,0.51, 11,-2, 0,0, 0.04]],
     "axe":[
         [-7,2,-0.28, -6,-22, 0,0, -2.39],
         [6,5,0.33, 15,-19, 0,0, -1.58],
@@ -29,17 +29,17 @@ const KEYS := {
         [1,-3,-0.15, 5,-24, 0,0, -1.98],
         [12,11,0.76, 7,0, 0,0, -0.39]],
     "axe_back":[
-        [-9,9,0.32, -10,9, 0,0, 0.02],
-        [0,6,-0.16, 7,9, 0,0, 0.02],
-        [10,3,0.23, 16,1, 0,0, -0.29]],
+        [-6,4,-0.14, 4,-18, 0,0, -1.92],
+        [3,5,0.22, 12,-15, 0,0, -1.29],
+        [10,9,0.52, 9,2, 0,0, -0.25]],
     "lance":[
-        [-6,6,0.19, -4,12, 0,0, 0.20],
-        [4,8,0.38, 6,14, 0,0, 0.23],
-        [10,3,0.29, 14,4, 0,0, -0.14]],
+        [-5,4,0.10, 2,7, 0,0, 0.0],
+        [2,5,0.24, 7,7, 0,0, 0.0],
+        [9,5,0.34, 10,7, 0,0, 0.0]],
     "lance_crit":[
-        [-11,12,0.43, -9,17, 0,0, 0.14],
-        [1,11,0.56, 5,17, 0,0, 0.20],
-        [11,0,0.08, 17,-2, 0,0, -0.25]],
+        [-12,10,-0.15, -4,3, 0,0, 0.0],
+        [-3,9,0.20, 1,3, 0,0, 0.0],
+        [11,8,0.61, 6,4, 0,0, 0.0]],
     "bow_side":[
         [-6,10,0.32, -15,-7, 30,-49, -0.09],
         [-6,10,0.32, -15,-7, 30,-49, -0.09],
@@ -79,14 +79,15 @@ func _init(kind: String, critical: bool, follow: bool, t: float, mode := "", can
     var track := kind+("_crit" if critical else "")
     if follow:
         match kind:
-            "sword": track = "sword_rise" if critical else "sword_back"
-            "axe": track = "axe_back"
+            "sword": track = "sword_drop" if critical else "sword_back"
+            "axe": track = "axe_crit" if critical else "axe_back"
             "bow": track = "bow_side"
     var keys: Array = KEYS[track]
     var times := Vector3(0.25,0.333,0.397)
     if track=="sword_crit": times = Vector3(0.19,0.335,0.405)
     if follow: times = Vector3(0.205,0.27,0.382)
     if kind=="axe": times = Vector3(0.28,0.305,0.399)
+    if kind=="lance" and critical: times = Vector3(0.21,0.365,0.415)
     if kind=="bow": times = Vector3(0.145,0.343,Rhythm.BOW_LOOSE)
     blend = smoothstep(0.012,times.x,t)*(1.0-smoothstep(0.533,0.70,t))
     var drive := smoothstep(times.y,times.z,t)
@@ -106,29 +107,20 @@ func _init(kind: String, critical: bool, follow: bool, t: float, mode := "", can
             turn = -6*wind
             sweep = 0.37
             follow_through = Vector2(-6,4)
-        "sword_rise":
-            turn = 5*wind
-            sweep = -1.28
-            follow_through = Vector2(-8,-15)
+        "sword_drop":
+            turn = -4*wind
+            sweep = 0.58
+            follow_through = Vector2(-4,5)
         "axe_crit":
-            # 冲刺止于 0.28，高举定帧在 0.295。
             if can_jump:
                 var air := clampf((t-0.30)/0.16,0,1)
-                lift = 4*air*(1-air)*23
+                lift = 4*air*(1-air)*40
         "axe_back":
-            turn = -5*wind
-            sweep = -0.77 if critical else -0.42
-            follow_through = Vector2(-7,-8)
-            if critical:
-                hip.y += 4*wind
-                lean -= 0.36*wind
+            turn = -3*wind
         "lance","lance_crit":
-            sweep = -0.94 if critical else -0.56
-            follow_through = Vector2(-10,-9)
             if follow:
                 turn = -5*wind
                 hip.x += 6*wind
-                pitch -= 0.22*wind
         "bow_side":
             turn = -6
             if critical:

@@ -239,8 +239,8 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             back.y -= 2.4*push*swing*weight if kind!="bow" else 0.0
     hip.x -= minf(9,stagger/size*0.55)
     if keys and keys.lift>0:
-        back += Vector2(-5,-13)*keys.lift/23
-        front += Vector2(4,-7)*keys.lift/23
+        back += Vector2(-5,-13)*keys.lift/40
+        front += Vector2(4,-7)*keys.lift/40
     if link>0:
         var center := Vector2(-3,-59) if riding else Vector2(0,-34)
         var offset: Vector2 = bridge[0]
@@ -289,6 +289,8 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
                 if keys.sweep!=0:
                     wrist += keys.follow_through*finish
                     angle += keys.sweep*finish
+                elif kind=="lance":
+                    wrist.x -= 13*finish
                 elif kind=="axe":
                     wrist += Vector2(-3,11)*finish
                     angle += 0.83*finish
@@ -367,6 +369,15 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             "fist":
                 if punch: wrist += Vector2(-5,6)*swing
                 else: other += Vector2(-8,8)*swing
+    # 出手前对准目标，骑乘高差由握高与固定斜率分担。
+    if keys and (kind=="lance" or (kind=="sword" and crit and not follow)):
+        var aim := smoothstep(0.09,0.24,t) if kind=="lance" else smoothstep(0.335,0.405,t)
+        aim *= 1.0-smoothstep(0.59,RECOVER,t)
+        var height := (target_y-base.origin.y)/size
+        var axis := clampf(height,-61 if riding else -53,-51 if riding else -41)
+        var length := 79.0 if kind=="lance" else 62.0
+        wrist.y = lerpf(wrist.y,axis,aim)
+        angle = lerpf(angle,asin(clampf((height-axis)/length,-0.78,0.78)),aim)
     if kind in ["sword","lance","axe","fist"] and swing>0:
         # 刃口相对握点。先算高度再沿水平轴收肘，避免斜枪穿过目标。
         var reach: float = {"sword":62,"lance":79,"axe":48,"fist":12}[kind]
@@ -378,7 +389,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             hand.y = lerpf(hand.y,target,contact)
             pitch = 0.0
         if gap>0:
-            var correction := clampf((gap-6)/size-reach*cos(pitch)-hand.x,-32,13 if riding and kind=="sword" else 9)
+            var correction := clampf((gap-6)/size-reach*cos(pitch)-hand.x,-32,24 if kind in ["sword","lance","axe"] else 9)
             # 收势时先撤肘，再解除间距修正，防止出现第二次前刺。
             hand.x += correction*(keys.release*keys.blend if keys else swing)
         if punch: other = hand
@@ -399,10 +410,17 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         var limit := asin(clampf((lift-wrist.y-2)/edge.length(),0,1))-edge.angle()
         angle = minf(angle,limit)
     var haft := wrist
-    if kind in ["lance","axe"]:
-        if kind=="axe":
-            wrist += Vector2(10*swing,0).rotated(angle)
-        other = wrist+Vector2(14 if kind == "lance" else 8,0).rotated(angle)
+    # 两手沿柄分开，落斧时加大间距。
+    var paired_sword := kind=="sword" and crit and attacking
+    if paired_sword:
+        var clasp := smoothstep(0.01,0.18,t)*(1.0-smoothstep(0.57,RECOVER,t))
+        wrist = haft+Vector2(-5*clasp,0).rotated(angle)
+        other = other.lerp(haft+Vector2(6,0).rotated(angle),clasp)
+    elif kind=="axe":
+        wrist = haft+Vector2(3*swing,0).rotated(angle)
+        other = wrist+Vector2(11+4*swing,0).rotated(angle)
+    elif kind=="lance":
+        other = wrist+Vector2(14,0).rotated(angle)
     var head_angle := lean*0.48+0.05*wave+0.15*breath+response.head
     var muzzle := wrist
     if kind == "bow":
@@ -462,11 +480,14 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             canvas.draw_line(string,tip,Color("ffce72",tint.a),1.7)
             canvas.draw_line(tip-Vector2(4,1),tip,Color("fff4d4",tint.a),2.8)
     elif kind not in ["fist","axe"]:
-        weapon(kind,wrist,angle)
-    if kind in ["axe","lance"]:
+        weapon(kind,haft,angle)
+    if kind in ["axe","lance"] and not attacking:
         piece(7,other)
     chain(shoulder,wrist,false,false)
     piece(12 if style.armored else 8,shoulder,lean)
+    if paired_sword or (kind in ["axe","lance"] and attacking):
+        piece(7,other)
+        piece(7,wrist)
     if kind == "fist": weapon(kind,wrist,angle)
     if response.shield>0:
         shield(other,response.shield)

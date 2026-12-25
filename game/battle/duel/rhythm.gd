@@ -2,9 +2,9 @@ extends RefCounted
 
 # 首击准备、命中停顿、末击收势、受击幅度、震屏、近战间距、贴身准备、衔接收势。
 const PROFILES := {
-    "sword": [0.58, 0.075, 0.46, 24.0, 4.0, 222.0, 0.28, 0.16],
-    "lance": [0.66, 0.095, 0.50, 30.0, 5.0, 260.0, 0.34, 0.18],
-    "axe": [0.91, 0.145, 0.59, 44.0, 9.0, 191.0, 0.54, 0.23],
+    "sword": [0.58, 0.075, 0.46, 24.0, 4.0, 246.0, 0.28, 0.16],
+    "lance": [0.66, 0.095, 0.50, 30.0, 5.0, 286.0, 0.34, 0.18],
+    "axe": [0.91, 0.145, 0.59, 44.0, 9.0, 211.0, 0.54, 0.23],
     "bow": [0.80, 0.090, 0.46, 16.0, 3.0, 0.0, 0.52, 0.17],
     "fist": [0.46, 0.060, 0.39, 29.0, 5.0, 136.0, 0.22, 0.14],
     "magic": [0.79, 0.115, 0.50, 24.0, 4.0, 0.0, 0.51, 0.19],
@@ -93,6 +93,10 @@ func phase(now: float) -> float:
         var p := clampf((now-cue)/(contact-cue),0.0,1.0)
         if kind=="axe":
             # 高点停住，随后迅速落斧。命中停顿仍单独由 release 控制。
+            if tier>0:
+                # 腾空和落斧共享准备后半段，不改变命中时刻。
+                if p<0.55: return 0.295*p/0.55
+                return lerpf(0.295,IMPACT,inverse_lerp(0.55,1.0,p))
             if p<0.55:
                 return 0.295*p/0.55
             return lerpf(0.295,IMPACT,clampf((p-0.77)/0.23,0,1))
@@ -113,6 +117,9 @@ func advance(t: float) -> float:
     var plant := 0.28 if kind=="axe" else (0.42 if kind=="sword" else 0.40)
     # 剑暴击的举剑动作留在原地，到送肩时再踏出。
     var launch := 0.235 if kind=="sword" and tier>0 else 0.035
+    if kind=="lance" and tier>0:
+        launch = 0.23
+        plant = 0.445
     var p := clampf(inverse_lerp(launch,plant,t),0,1)
     return lerpf(p,smoothstep(0,1,p),0.48)
 

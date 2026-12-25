@@ -50,7 +50,7 @@ func pose(row: Array, t: float, pos := Vector2(-600,-600), team := 0, variant :=
     var unit := {"id":id,"team":team,"kind":kind,"sprite":"hero_%02d"%id,"role":role,"mounted":ride}
     var before := hash(unit)
     var actor := Probe.new()
-    var scale := 0.45 if pos.x>0 else 0.83
+    var scale := 0.41 if pos.x>0 else 0.83
     var gap: float = Puppet.Rhythm.PROFILES[kind][5]*(0.78 if ride else 1.0)*scale/0.83
     var target := pos.y-140*scale
     actor.draw(stage,unit,pos,scale,"critical" if row[1] else "attack",t/Puppet.RECOVER,
@@ -101,8 +101,14 @@ func verify() -> void:
             var normal := pose([id,true,follow,""],0.21)
             var special := pose([id,true,follow,mode],0.21)
             check(normal.waist.distance_to(special.waist)>3,"variant "+str(id,mode))
-    check(pose(ROWS[1],0.56).pitch>0.35 and pose(ROWS[2],0.56).pitch<-0.8,"sword arcs")
-    check(pose(ROWS[3],0.38).base.origin.y<-650,"apex")
+    check(pose(ROWS[1],0.56).pitch>0.35 and pose(ROWS[2],0.56).pitch>0.45,"sword arcs")
+    check(pose(ROWS[3],0.38).base.origin.y<-695,"apex")
+    for row in [[3,false,false,""],ROWS[6],ROWS[10],[3,true,true,"double"],ROWS[0]]:
+        for i in range(41,59):
+            var actor := pose(row,i/100.0)
+            check(absf(actor.pitch)<0.01 and absf(actor.grip.y+140.0/3)<0.1,"axial "+str(row,i))
+    for row in [ROWS[2],ROWS[3],ROWS[4],ROWS[5]]:
+        check(pose(row,0.38).pitch < pose(row,0.47).pitch and pose(row,0.47).pitch < pose(row,0.56).pitch,"down "+str(row))
 
 
 func render() -> void:
