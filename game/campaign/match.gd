@@ -1,5 +1,7 @@
 extends Node
 
+const Arena = preload("res://arena/selector.gd")
+
 signal remap_requested
 var sound := preload("res://audio/mixer.gd").new()
 signal decided(answer: String)
@@ -27,6 +29,7 @@ var painter: RefCounted
 var board_script: Script
 var combat: Script
 var board: Node2D
+var arena := Arena.new()
 var hud: Control
 var rng := RandomNumberGenerator.new()
 var army: Array = []
@@ -137,6 +140,8 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     board.connect("cell_pressed", press)
     board.connect("cell_hovered", hover)
     hud = interface.new()
+    if "arena" in hud:
+        hud.arena = arena
     add_child(hud)
     hud.connect("action", request)
     add_child(sound)
@@ -1323,17 +1328,25 @@ func record_action() -> void:
 
 
 func showcase(kind: String) -> void:
-    # 试映借用独立阵容与示例记录，不读取战局随机流。
-    var actors := Trial.roster()
-    var source: Dictionary = actors[{"sword":0,"lance":2,"axe":3,"bow":5,"fist":6}[kind]]
-    if kind == "fist":
-        source.merge({"sprite":"fist","kind":"fist","name":"演武拳师","weapon":"铜拳套"},true)
-    var victim: Dictionary = actors[8 if source.team == 0 else 1]
-    var sample := []
-    for critical in [false,true]:
-        sample.append({"source":source.id,"target":victim.id,"damage":15 if critical else 5,
-            "hit":true,"crit":critical})
-    duel.play(board,source,victim,sample,fast,true)
+    if mode!="menu" or duel.visible or kind not in arena.KINDS:
+        return
+    arena.weapon = arena.KINDS.find(kind)
+    if hud.get("gallery"):
+        hud.refresh(hud.view)
+    var sample := arena.sample()
+    var old_speed: float = duel.speed
+    var previous: Variant = duel.get("preview_speed")
+    var rate := 0.5 if arena.slow else 1.0
+    if previous!=null:
+        duel.set("preview_speed",rate)
+    # 兼容尚未接入 preview_speed 的播放器。
+    duel.play(board,sample.a,sample.b,sample.events,false,true)
+    if previous==null:
+        duel.speed = rate
+    await duel.finished
+    duel.speed = old_speed
+    if previous!=null:
+        duel.set("preview_speed",previous)
 
 
 func _unhandled_input(event: InputEvent) -> void:

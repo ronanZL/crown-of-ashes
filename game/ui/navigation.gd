@@ -346,6 +346,9 @@ func navigate(op: String) -> void:
             hud.focus_action("attack" if hud.focused=="assist" else "assist")
     elif hud.focused != "":
         if op in DIR:
+            if hud.gallery and hud.arena:
+                hud.focus_action(hud.arena.neighbor(hud.active,hud.focused,op))
+                return
             var step := -1 if op in ["up","left"] else 1
             if game.mode == "slots" and game.confirmation == "" and op in ["left","right"] and hud.focused != "close_slots":
                 var half := 6 if game.campaign.saving else 8
