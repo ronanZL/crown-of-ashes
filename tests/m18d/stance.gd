@@ -4,7 +4,7 @@ const Prince = preload("res://battle/duel/prince.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
 const Scene = preload("res://scenes/start.tscn")
 var art := Prince.new()
-var canvas := Node2D.new()
+var canvas: Node2D
 var font := SystemFont.new()
 
 
@@ -42,6 +42,7 @@ func run() -> void:
     root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
     root.size = Vector2i(1260,795)
     font.font_names = PackedStringArray(["Microsoft YaHei","SimHei"])
+    canvas = Node2D.new()
     canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     root.add_child(canvas)
     canvas.draw.connect(paint)
@@ -54,7 +55,7 @@ func run() -> void:
 
 func paint() -> void:
     canvas.draw_rect(Rect2(0,0,1260,795),Color("121b30"))
-    var beat := Rhythm.new("sword",{"one_hand":true,"hit":true},0)
+    var beat := Rhythm.new("sword",{"one_hand":true,"hit":true,"crit":false},0)
     for row in 3:
         var y := row*257+14
         var ink := Color("1a2946") if row==2 else Color("ffd48e")
