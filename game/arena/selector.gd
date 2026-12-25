@@ -5,7 +5,10 @@ const Trial = preload("res://core/contracts/trial.gd")
 const Portraits = preload("res://assets/portraits/atlas.gd")
 const KINDS := ["sword","lance","axe","bow","fist","magic","staff","dragon"]
 const TITLES := ["剑　突刺","枪　挺枪","斧　重劈","弓　贯射","拳套　震击","法器　魔弹","杖　圣光","龙石　吐息"]
-const HEROES := [1,3,4,5,14,7,10,26,2]
+const HEROES := [1,3,4,5,14,7,10,26,2,11]
+# 常规选角仍在罗兰后回到「随武器」。步剑快捷键独立使用末位凯尔。
+const ROLAND := 9
+const KAEL := 10
 const FOLLOW_TITLES := ["追击","暴击 → 普攻","双暴击","落空 → 追击","反击后暴击追击"]
 const SCENES := ["普攻 → 暴击","普攻","暴击","闪避","格挡","反击","追击","击倒"]
 const SCENE_KEYS := ["pair","normal","critical","dodge","block","counter","follow","defeat"]
@@ -16,7 +19,10 @@ const OPTIONS := ["arena_actor","arena_mount","arena_speed","arena_play","back"]
 const Prince = preload("res://battle/duel/prince.gd")
 const HEIGHTS := [Prince.EDGE,160,Prince.SILHOUETTE,192,0,128]
 const MODELS := ["单手 · D","旧版 · C 160","剪影 · D","旧版 · C 192","分件原版","旧版 · C 128"]
-var model := 0
+var model := 0:
+    get:
+        # 主场景通过 HEIGHTS[model] 传入试演档位，旧版仅属于王子。
+        return 0 if actor in [ROLAND,KAEL] else model
 var weapon := 0
 var actor := 0
 var mount := 0
@@ -84,7 +90,11 @@ func sample() -> Dictionary:
 func select(key: String) -> void:
     match key:
         "arena_model": model = (model+1)%HEIGHTS.size()
-        "arena_actor": actor = (actor+1)%(HEROES.size()+1)
+        "arena_actor": actor = 0 if actor>=ROLAND else actor+1
+        "arena_sword":
+            actor = next_sword()
+            weapon = 0
+            mount = 1
         "arena_mount": mount = (mount+1)%MOUNTS.size()
         "arena_speed": slow = not slow
         _:
@@ -93,6 +103,12 @@ func select(key: String) -> void:
                 follow_index = (follow_index+1)%FOLLOW_TITLES.size() if index==scene and SCENE_KEYS[index]=="follow" else 0
                 finish_index = (finish_index+1)%FINISH.size() if index==scene and SCENE_KEYS[index]=="defeat" else 0
                 scene = index
+
+
+func next_sword() -> int:
+    if actor==ROLAND: return KAEL
+    if actor==KAEL: return 0
+    return ROLAND if actor in [0,1] and weapon==0 else 0
 
 
 func neighbor(keys: Array, key: String, op: String) -> String:
@@ -119,9 +135,10 @@ func option(h: Control, key: String, title: String, x: int, row: int, chosen: bo
 
 
 func prepare(h: Control) -> void:
+    var modern: bool = HEIGHTS[model] in [Prince.EDGE,Prince.SILHOUETTE]
+    var foot_sword := mount==1 if actor==ROLAND else actor in [0,1,KAEL] and mount<=1
     for i in 8:
-        var modern: bool = HEIGHTS[model] in [Prince.EDGE,Prince.SILHOUETTE]
-        var cutting: bool = i==0 and modern and actor in [0,1] and mount<=1
+        var cutting := i==0 and modern and foot_sword
         option(h,"demo_"+KINDS[i],"剑　斜砍" if cutting else TITLES[i],106,i,i==weapon)
     for i in 8:
         var title: String = SCENES[i]
@@ -131,15 +148,26 @@ func prepare(h: Control) -> void:
             title = "%s  %d/%d  ›" % [FINISH[finish_index],finish_index+1,FINISH.size()]
         option(h,"arena_"+SCENE_KEYS[i],title,454,i,i==scene)
     var u := fighter()
-    var captions := ["角色　"+("随武器" if actor==0 else u.name)+"   ›",
-        "骑乘　"+MOUNTS[mount]+"   ›","慢动作　"+("开  ×0.5" if slow else "关  ×1"),
+    var auto_sword := actor==0 and weapon==0 and mount==1
+    var cast_title: String = "随武器" if actor==0 else u.name
+    if auto_sword: cast_title = u.name+" · 选定可换版"
+    var riding: String = "随角色 · 切到步战可换人" if mount==0 and actor==0 and weapon==0 else MOUNTS[mount]
+    var captions := ["角色　"+cast_title+"   ›",
+        "骑乘　"+riding+"   ›","慢动作　"+("开  ×0.5" if slow else "关  ×1"),
         "开始试演　"+TITLES[weapon].get_slice("　",0),"返回主菜单"]
     var keys := OPTIONS.duplicate()
-    if Prince.eligible(u):
+    # 副屏固定两行各三格。选定王子时保留版本键，其余配置复用此格。
+    if u.id==1 and Prince.eligible(u) and not auto_sword:
         keys.insert(3,"arena_model")
         captions.insert(3,"王子步剑　"+MODELS[model]+"   ›")
+    else:
+        var next := next_sword()
+        var next_id: int = HEROES[0] if next==0 else HEROES[next-1]
+        var name: String = Roster.Data.MEMBERS[next_id].name
+        keys.insert(3,"arena_sword")
+        captions.insert(3,"步剑换人　→ "+name)
     for i in keys.size():
-        h.button(keys[i],captions[i],802,332+i*59 if keys.size()==5 else 320+i*52,372,50,keys[i]=="arena_play")
+        h.button(keys[i],captions[i],802,320+i*52,372,50,keys[i]=="arena_play")
 
 
 func draw(h: Control) -> void:
@@ -159,4 +187,9 @@ func draw(h: Control) -> void:
     var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]
     if SCENE_KEYS[scene]=="defeat": title = FINISH[finish_index]
     h.label(title,952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-    h.label("自由搭配仅展示动作，不影响战役与存档",84,676,720,18,h.IVORY)
+    var hint := "选「步剑换人」轮换艾德里安、罗兰、凯尔"
+    if actor==0 and weapon==0 and mount==0:
+        hint = "骑乘切到「步战」，可轮换艾德里安、罗兰、凯尔"
+    elif actor==1 and weapon==0 and mount<=1:
+        hint = "选「角色」换人，再用「步剑换人」切换三位剑士"
+    h.label(hint+"　·　试演不影响战役与存档",84,676,744,18,h.IVORY)
