@@ -57,8 +57,10 @@ func run() -> void:
         duel.set_process(false)
         var regular := duel.beats[0]
         var critical := duel.beats[1]
-        check(regular.kind == kind and regular.cue == duel.FACEOFF and critical.start == regular.end,kind)
-        var reveal := critical.cue-critical.start
+        check(regular.kind == kind and regular.start == duel.FACEOFF and regular.cue == regular.start+regular.entry and critical.start == regular.end,kind)
+        if regular.entry>0:
+            check(regular.stepping and regular.step_clip(regular.start)=="approach","approach after faceoff")
+        var reveal := critical.cue-critical.start-critical.entry
         check(reveal>=0.50 and reveal<=0.59 and critical.phase(critical.cue)==0,"portrait before windup")
         check(critical.release - critical.contact > regular.release - regular.contact,"critical freeze")
         for beat: Rhythm in duel.beats:
