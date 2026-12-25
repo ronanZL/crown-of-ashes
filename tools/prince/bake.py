@@ -26,7 +26,9 @@ for frame,(name,pose) in enumerate(frames(),1):
         if pb.rotation_quaternion.dot(q)<0:q.negate()
         pb.rotation_quaternion=q
         pb.location=pose[key].translation
-        for prop in ['location','rotation_quaternion']:pb.keyframe_insert(prop,frame=frame)
+        pb.scale=pose[key].to_scale()
+        for prop in ['location','rotation_quaternion','scale']:
+            pb.keyframe_insert(prop,frame=frame)
 bpy.ops.object.mode_set(mode='OBJECT')
 materials={}
 verts=[]

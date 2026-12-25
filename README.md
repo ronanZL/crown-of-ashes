@@ -2,14 +2,14 @@
 
 一款以方格战术与角色培养为双核心的原创单机 SRPG。十七岁的亡国王子夺回故土后，必须决定谁来承担这片大陆维持繁荣的代价。
 
-**M18-B 全员肖像、转身收招与战后成长 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，在「人物画廊」对比 34 人新旧肖像，在「演武场」连按「击倒」切换收招和成长片段。选「开启战役」或按 Enter / 手柄 A 开始序章。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
+**M18-C 王子步战持剑动画样板 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，在「人物画廊」对比 34 人新旧肖像，在「演武场」选择剑和步战，点「王子步剑」切换新旧动画，选择「击倒」后开始试演。选「开启战役」或按 Enter / 手柄 A 开始序章。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
 
 下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
 
-先看 [M18-B 试玩与验收](docs/m18-b.md) 或 [五人收招录像](builds/CrownOfAshes-M18-B-preview.mp4)。对比 [M18-A 样板](docs/m18-a.md) 和 [M17 战斗动画](docs/m17.md)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
+先看 [M18-C 样板与验收](docs/m18-c.md) 或 [实机录像](builds/CrownOfAshes-M18-C-preview.mp4)。上一版见 [M18-B 全员肖像与成长](docs/m18-b.md)。对比 [M18-A 样板](docs/m18-a.md) 和 [M17 战斗动画](docs/m17.md)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
 
-- [Windows x64 解压包](builds/CrownOfAshes-M18-B-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
-- [Android 调试包](builds/CrownOfAshes-M18-B-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
+- [Windows x64 解压包](builds/CrownOfAshes-M18-C-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
+- [Android 调试包](builds/CrownOfAshes-M18-C-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
 - [序章实战录像](builds/CrownOfAshes-M16-preview.mp4) · [移动路径](builds/CrownOfAshes-M16-route.png) · [预测详情](builds/CrownOfAshes-M16-detail.png) · [像素营地](builds/CrownOfAshes-M16-camp.png) · [战前部署](builds/CrownOfAshes-M16-deploy.png) · [下屏战报](builds/CrownOfAshes-M16-lower-log.png)
 
