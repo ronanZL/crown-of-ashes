@@ -14,7 +14,8 @@ const BEASTS := ["","","courier","ember","bronze_beak"]
 const OPTIONS := ["arena_actor","arena_mount","arena_speed","arena_play","back"]
 
 const Prince = preload("res://battle/duel/prince.gd")
-const HEIGHTS := [160,192,0,128]
+const HEIGHTS := [Prince.EDGE,160,Prince.SILHOUETTE,192,0,128]
+const MODELS := ["单手 · D","旧版 · C 160","剪影 · D","旧版 · C 192","分件原版","旧版 · C 128"]
 var model := 0
 var weapon := 0
 var actor := 0
@@ -119,7 +120,9 @@ func option(h: Control, key: String, title: String, x: int, row: int, chosen: bo
 
 func prepare(h: Control) -> void:
     for i in 8:
-        option(h,"demo_"+KINDS[i],TITLES[i],106,i,i==weapon)
+        var modern: bool = HEIGHTS[model] in [Prince.EDGE,Prince.SILHOUETTE]
+        var cutting: bool = i==0 and modern and actor in [0,1] and mount<=1
+        option(h,"demo_"+KINDS[i],"剑　斜砍" if cutting else TITLES[i],106,i,i==weapon)
     for i in 8:
         var title: String = SCENES[i]
         if SCENE_KEYS[i]=="follow":
@@ -134,7 +137,7 @@ func prepare(h: Control) -> void:
     var keys := OPTIONS.duplicate()
     if Prince.eligible(u):
         keys.insert(3,"arena_model")
-        captions.insert(3,"王子步剑　"+("原版" if HEIGHTS[model]==0 else "新绘 %d"%HEIGHTS[model])+"   ›")
+        captions.insert(3,"王子步剑　"+MODELS[model]+"   ›")
     for i in keys.size():
         h.button(keys[i],captions[i],802,332+i*59 if keys.size()==5 else 320+i*52,372,50,keys[i]=="arena_play")
 

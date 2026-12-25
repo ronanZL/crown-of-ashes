@@ -124,6 +124,7 @@ def suites():
 
 def extended_suites():
     return [
+        ("edge18d","m18d/check.gd","M18D_OK"),
         ("prince18c","m18c/check.gd","M18C_OK"),
         ("cast18b","m18b_finish/cast.gd","M18B_CAST_OK"),
         ("portraits18b1","m18b_art1/check.gd","M18B_ART1 failures=0"),

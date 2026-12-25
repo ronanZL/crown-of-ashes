@@ -2,10 +2,14 @@
 
 const Puppet = preload("res://battle/duel/puppet.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
-const DATA := {128:preload("res://assets/prince/frames128.gd"),
+const EDGE := -1
+const SILHOUETTE := -2
+const Edge = preload("res://assets/prince/edge_frames160.gd")
+const DATA := {EDGE:Edge,SILHOUETTE:Edge,128:preload("res://assets/prince/frames128.gd"),
     160:preload("res://assets/prince/frames160.gd"),192:preload("res://assets/prince/frames192.gd")}
 # 常用档随场景初始化。切换试演分辨率时释放它，避免常驻两档纹理。
 var standard: Texture2D
+var tail: Texture2D
 var density := 0
 var pages: Array[Texture2D] = []
 
@@ -14,29 +18,40 @@ static func eligible(actor: Dictionary) -> bool:
     return actor.id==1 and actor.team==0 and actor.kind=="sword" and Puppet.mount_id(actor)<0
 
 
+func modern() -> bool:
+    return density in [EDGE,SILHOUETTE]
+
+
 func prepare(height: int) -> void:
     if density==height: return
     pages.clear()
     density = height
     if height in DATA:
-        if height==160:
+        if modern():
             if standard==null:
-                standard = load("res://assets/prince/prince160.png")
-            pages.append(standard)
-        else:
-            standard = null
-            pages.append(load("res://assets/prince/prince%d.png"%height))
+                standard = load("res://assets/prince/edge160.png")
+                tail = load("res://assets/prince/edge160b.png")
+            pages.assign([standard,tail])
+            return
+        standard = null
+        tail = null
+        pages.append(load("res://assets/prince/prince%d.png"%height))
         var second := "res://assets/prince/prince%db.png"%height
         if ResourceLoader.exists(second):
             pages.append(load(second))
 
 
 func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: String,
-        phase: float, beat: Rhythm, t: float, victory: String, progress: float) -> void:
+        phase: float, beat: Rhythm, t: float, victory: String, progress: float, reduced := false) -> void:
     var clip := pose
     if victory!="":
         clip = "flash" if victory=="critical" else victory
         phase = progress
+    elif modern() and pose in ["attack","critical"]:
+        clip = beat.cut
+        var end := 0.78 if beat.linked else 1.0
+        var settle := 1.0 if beat.chained else 0.87
+        phase = remap(t,0,Rhythm.IMPACT,0,0.6) if t<Rhythm.IMPACT else remap(t,Rhythm.IMPACT,settle,0.6,end)
     elif pose in ["attack","critical"]:
         clip = "critical" if beat.tier>0 else "strike"
         if beat.follow: clip = "second" if beat.tier>0 else "follow"
@@ -47,11 +62,48 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
     var span: Array = DATA[density].CLIPS[clip]
     var index := int(span[0])+roundi(clampf(phase,0,1)*(int(span[1])-1))
     var cell: Array = DATA[density].FRAMES[index]
-    var factor := size*268.0/density
+    var factor := size*268.0/(160 if modern() else density)
     var origin := (foot+Vector2(cell[4],cell[5])*factor).round()
     var dims := Vector2(cell[2],cell[3])
     canvas.draw_set_transform(foot,0,Vector2(1,0.13))
     canvas.draw_circle(Vector2.ZERO,62*size,Color(0.04,0.03,0.09,opacity*0.39))
     canvas.draw_set_transform(Vector2.ZERO)
+    var ink := Color.BLACK if density==SILHOUETTE else Color.WHITE
+    ink.a = opacity
+    if density==EDGE and not reduced and victory=="" and pose in ["attack","critical"]:
+        trail(canvas,foot,size*268.0/178.0,beat,phase,index,span[0],opacity)
     canvas.draw_texture_rect_region(pages[cell[6]],Rect2(origin,(dims*factor).round()),
-        Rect2(Vector2(cell[0],cell[1]),dims),Color(1,1,1,opacity))
+        Rect2(Vector2(cell[0],cell[1]),dims),ink)
+
+
+# 使用同帧握柄与剑尖的投影，剑光跟随刃线。闪避也有挥剑轨迹，命中反馈由交锋层决定。
+func trail(c: Node2D, foot: Vector2, scale_px: float, beat: Rhythm, p: float,
+        frame: int, first: int, alpha: float) -> void:
+    var row: Array = Edge.TRACE[frame]
+    var guard := foot+Vector2(row[0],row[1])*scale_px
+    var tip := foot+Vector2(row[2],row[3])*scale_px
+    if beat.thrust():
+        if p>=0.24 and p<0.48:
+            var u := (p-0.24)/0.24
+            var light := guard.lerp(tip,u)
+            var tint := Color("ffe197",sin(u*PI)*alpha)
+            c.draw_line(guard,tip,tint,3)
+            c.draw_circle(light,10,tint*Color(1,1,1,0.35))
+            c.draw_line(light-Vector2(0,15),light+Vector2(0,15),tint,3)
+            c.draw_circle(light,4,tint)
+        elif p>=0.5 and p<0.73:
+            var fade := alpha*(1.0-smoothstep(0.6,0.73,p))
+            var axis := (tip-guard).normalized()
+            c.draw_line(guard,tip+axis*7,Color("ffb333",0.42*fade),11)
+            c.draw_line(guard,tip,Color("fffde1",fade),4)
+        return
+    if p<0.44 or p>0.81: return
+    var prev := tip
+    for step in range(1,6):
+        var old: Array = Edge.TRACE[maxi(first,frame-step)]
+        var point := foot+Vector2(old[2],old[3])*scale_px
+        var fade := alpha*(1.0-smoothstep(0.62,0.81,p))*(6-step)/6.0
+        var hue := Color("ffd37c") if beat.tier>0 else Color("9de9ff")
+        c.draw_line(prev,point,Color(hue,fade*0.45),18-step*2)
+        c.draw_line(prev,point,Color("fffaf0",fade),4)
+        prev = point

@@ -1352,7 +1352,7 @@ func showcase(kind: String) -> void:
     duel.preview_speed = 0.5 if arena.slow else 1.0
     await duel.play(board,sample.a,sample.b,sample.events,false,true)
     duel.speed = old_speed
-    duel.sample_height = 160
+    duel.sample_height = arena.Prince.EDGE
     duel.preview_speed = previous
     if reward>=5:
         # 试演只使用独立副本，不访问战役成长随机流或存档。

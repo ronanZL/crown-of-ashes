@@ -1,4 +1,4 @@
-﻿"""Orthographic cel pass on Blender triangles, fixed pixel grid and a 1px contour."""
+"""Orthographic cel pass on Blender triangles, fixed pixel grid and a 1px contour."""
 import moderngl as gl
 import numpy as np
 from PIL import Image,ImageFilter
@@ -32,15 +32,15 @@ void main(){pixel=vec4(color,1);}
 vao=ctx.vertex_array(prog,[(ctx.buffer(data['v'].tobytes()),'3f 3f 3f 1f','pos','n','col','bone')])
 ctx.enable(gl.DEPTH_TEST)
 out=Path('game/assets/prince')
-for size in ([192] if 'review' in sys.argv else [128,160,192]):
+for size in [160]:
     scale=size/178
     w,h=round(480*scale),round(324*scale)
     fbo=ctx.simple_framebuffer((w*2,h*2),components=4)
     fbo.use()
     cells=[];unique={};duplicates={}
     meta=[None]*len(data['m'])
-    review=Image.new('RGB',(310*5,264*3),'#7f8698')
-    picks=[0,41,50,62,77,102,119,162,169,250,333,350,363,370,390]
+    review=Image.new('RGB',(360*5,285*4),'#7f8698')
+    picks=[0,43,51,59,62,71,99,109,116,119,128,159,168,209,219,249,260,279,307,364]
     for i,m in enumerate(data['m']):
         if 'review' in sys.argv and i not in picks:continue
         fbo.clear()
@@ -66,7 +66,7 @@ for size in ([192] if 'review' in sys.argv else [128,160,192]):
         cells.append((i,tile,x-1-round(w*228/480),y-1-round(h*270/324)))
         if i in picks:
             j=picks.index(i)
-            review.paste(tile,(j%5*310+114+cells[-1][2],j//5*264+236+cells[-1][3]),tile)
+            review.paste(tile,(j%5*360+148+cells[-1][2],j//5*285+255+cells[-1][3]),tile)
     review.save('builds/poses%d.png'%size)
     if 'review' in sys.argv:continue
     x=y=row=0
@@ -82,7 +82,11 @@ for size in ([192] if 'review' in sys.argv else [128,160,192]):
     assert y+row<=8192
     split=next((v[1] for v in sorted(meta,key=lambda r:r[1]) if v[1]+v[3]>4096),y+row)
     if split<y+row:
-        sheet.crop((0,split,4096,y+row)).save(out/f'prince{size}b.png')
-    sheet.crop((0,0,4096,split)).save(out/f'prince{size}.png')
+        sheet.crop((0,split,4096,y+row)).save(out/f'edge{size}b.png')
+    sheet.crop((0,0,4096,split)).save(out/f'edge{size}.png')
     meta=[v+[0] if v[1]<split else [v[0],v[1]-split]+v[2:]+[1] for v in meta]
-    (out/f'frames{size}.gd').write_text('extends RefCounted\nconst CLIPS := '+json.dumps(clips)+'\nconst FRAMES := [\n'+''.join('    '+str(row)+',\n' for row in meta)+']\n')
+    def point(mat,z):
+        v=mat@[0,0,z,1]
+        return [round(float(v[0]),2),round(float(-v[2]),2)]
+    trace=[point(m,10)+point(m,112) for m in data['m'][:,int(data['sword'])]]
+    (out/f'edge_frames{size}.gd').write_text('extends RefCounted\nconst CLIPS := '+json.dumps(clips)+'\nconst FRAMES := [\n'+''.join('    '+str(row)+',\n' for row in meta)+']\nconst TRACE := [\n'+''.join('    '+str(row)+',\n' for row in trace)+']\n')

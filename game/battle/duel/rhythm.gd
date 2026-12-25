@@ -24,6 +24,8 @@ var chained := false
 var tier := 0
 var exhausted := false
 var kind: String
+var cut := ""
+var linked := false
 var start: float
 var cue: float
 var contact: float
@@ -56,6 +58,18 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
                 chain_mode = "double"
         elif counter and event.get("riposte",false):
             chain_mode = "riposte"
+    if event.get("one_hand",false):
+        linked = event.get("same_next",false)
+        if follow:
+            if chain_mode=="double": cut = "finish"
+            elif crit: cut = "second"
+            elif chain_mode=="miss": cut = "miss"
+            elif previous.get("crit",false): cut = "draw"
+            else: cut = "follow"
+        elif crit:
+            cut = "riposte" if chain_mode=="riposte" else "critical"
+        else:
+            cut = "strike"
     var gap: float = spec[5]*(0.78 if mounted else 1.0)
     if gap>0:
         var advance := maxf(0,feet.y-feet.x-gap)
@@ -71,10 +85,14 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
         prep = lerpf(close, prep, smoothstep(30, 200, distance))
         if crit:
             prep = maxf(prep, spec[0]*0.68)
+    if cut!="":
+        # 连击不回到待机。暴击蓄力 0.24 秒，停 0.24 秒，突刺 0.12 秒。
+        prep = 0.60 if thrust() else (0.43 if follow else 0.58)
+        if cut=="finish": prep = 0.54
     contact = cue + prep
     release = contact
     if event.hit:
-        release += spec[1]
+        release += 0.09 if cut!="" else float(spec[1])
         if crit:
             release += 0.085 + (tier-1)*0.025
         # 终结由展示事件指定。与暴击叠加时缩短额外停顿。
@@ -86,6 +104,10 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     end = release + recover
     recoil = spec[3] * (1.25 + 0.1*tier if crit else 1.0)
     shake = spec[4] * (1.4 if crit else 1.0)
+
+
+func thrust() -> bool:
+    return cut in ["critical","second","riposte"]
 
 
 func phase(now: float) -> float:

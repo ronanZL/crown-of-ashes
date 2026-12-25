@@ -1,4 +1,4 @@
-﻿# Run in Blender with model.py loaded in the same namespace.
+# Run in Blender with model.py loaded in the same namespace.
 from pathlib import Path
 import runpy
 globals().update(runpy.run_path(str(Path(__file__).with_name("model.py"))))
@@ -65,5 +65,5 @@ scene.render.film_transparent=True
 scene.render.engine='BLENDER_WORKBENCH'
 scene.display.shading.color_type='MATERIAL'
 bpy.ops.wm.save_as_mainfile(filepath=str(Path('builds/Adrian.blend').resolve()))
-np.savez('builds/mesh.npz',v=np.array(verts,'f'),m=np.array(poses,'f'))
+np.savez('builds/mesh.npz',v=np.array(verts,'f'),m=np.array(poses,'f'),sword=list(parts).index('Sword'))
 Path('builds/clips.json').write_text(json.dumps(clips))

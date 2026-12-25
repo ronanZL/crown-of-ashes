@@ -1,4 +1,4 @@
-﻿"""Blender 4.5. Local Z follows bone, camera looks along +Y. Dimensions in cm."""
+"""Blender 4.5. Local Z follows bone, camera looks along +Y. Dimensions in cm."""
 import bpy, json, sys
 from mathutils import Matrix, Vector
 from math import pi, sin, cos, sqrt, atan2
@@ -70,31 +70,35 @@ def build():
         for i in range(8):
             y=(13 if i<5 else 9)*s
             x=5-i*3.6
-            rings(b,hair if i%2 else '29327a',[(x-9,y,-9+i*1.6,0.2,.2),(x,y,2+i,6,3),(x+2,y*.7,12,4,4),(x+6,y*.35,17,.1,.1)],7)
+            rings('Locks',hair if i%2 else '29327a',[(x-9,y,-9+i*1.6,0.2,.2),(x,y,2+i,6,3),(x+2,y*.7,12,4,4),(x+6,y*.35,17,.1,.1)],7)
         for i in range(3):
             rings(b,'434ead',[(14-i*2,s*(2+4*i),3-2*i,.1,.1),(12-i,s*4*i,10,4,5),(4,s*4*i,17,5,4),(-6,s*3*i,21-i,0.1,.1)],8)
         for i in range(3):
             bar(b,gold,(15-i,6*s,7+i),(11-i,12*s,9+i*1.4),.78)
         bar(b,gold,(16,0,5),(10,s*13,10),1.4)
     for i in range(4):
-        rings(b,'434daa', [(-9,0,6+i,7,10),(-14,0,9+i*2,6,7),(-23+i,0,8+i*4,.1,.1)],7)
+        rings('Locks','434daa', [(-9,0,6+i,7,10),(-14,0,9+i*2,6,7),(-23+i,0,8+i*4,.1,.1)],7)
     oval(b,gold,16,0,7,2,4,5,4)
     oval(b,'168bf5',18,0,7,1,2,3,4)
     b='Chest'
     rings(b,navy,[(0,0,0,10,14),(0,0,32,12,21),(0,0,39,9,14)])
     rings(b,silver,[(4,0,3,7,10),(4,0,24,11,18),(3,0,34,10,18)],10)
     bar(b,boot,(11,-12,3),(15,13,34),2.6)
+    for sign in [-1,1]:
+        bar(b,gold,(15,0,21),(12,sign*13,30),1.25)
+        bar(b,ink,(14,0,18),(11,sign*13,27),.8)
     band(b,skin,35,12,6,6)
     band(b,red,35,9,10,11)
     band(b,gold,43,1,10.4,11.5)
     oval(b,blue,-2,0,34,16,26,6)
     oval(b,gold,15,0,33,3,5,5)
     oval(b,'126ce1',17,0,33,2,3.4,3.4)
-    b='Waist'
+    b='Hem'
     rings(b,navy,[(0,0,-16,19,23),(0,0,10,11,14)])
     band(b,gold,-16,1.6,19.5,23.5)
     for s in [-1,1]:
         bar(b,gold,(18,5*s,-15),(11,3*s,6),.95)
+    b='Waist'
     band(b,boot,5,6,14,17)
     band(b,gold,4,7,2,5,14)
     bar(b,blue,(5,17,8),(-57,19,-21),3)
@@ -111,7 +115,9 @@ def build():
         oval('Foot'+s,boot,5,0,-2,13,6,6)
         band('Foot'+s,ink,-9,3,13,6,5)
         b='Arm'+s
-        band(b,navy,0,30,6,6)
+        rings(b,navy,[(0,0,0,7,7),(0,0,12,8,8),(0,0,25,5.7,5.7),(0,0,30,6,6)])
+        band(b,'374586',19,2,7,7)
+        oval(b,ink,0,0,29,6.3,6.3,5)
         oval(b,silver,0,0,2,10,10,9)
         band(b,ink,5,1,9.5,9.5)
         band(b,gold,6,2,9.4,9.4)
@@ -121,7 +127,10 @@ def build():
         rings(b,silver,[(0,0,2,7,7),(0,0,19,4,4),(0,0,24,5,5)])
         band(b,gold,3,2,7.4,7.4)
         band(b,ink,21,3,5.3,5.3)
-        oval(b,'586085',0,0,27,5,5,6)
+        oval(b,'394466',0,0,27,5,5,6)
+        for z in (25,28,31):
+            band(b,'a9b8d9',z,1.9,5.35,5.35)
+        oval(b,'d6e3fa',3,-3,25,2.6,2.6,4)
     b='Sword'
     band(b,navy,-17,26,2,2)
     oval(b,gold,0,0,-17,3,3,4)

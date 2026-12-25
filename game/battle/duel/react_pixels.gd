@@ -39,7 +39,7 @@ func _star(at: Vector2, color: Color, radius: int) -> void:
 
 
 func contact(weapon: String, reaction: String, age: float, tier: int, follow: bool,
-        reduced: bool) -> void:
+        reduced: bool, cut := "") -> void:
     var slip := reaction in ["duck","lean","step"]
     var block := reaction in ["shield","parry"]
     var tint := GOLD
@@ -80,7 +80,14 @@ func contact(weapon: String, reaction: String, age: float, tier: int, follow: bo
                 _line(edge,Vector2(4,-side*3),ICE)
                 _line(edge+Vector2(3,0),Vector2.ZERO,HOT)
         "sword":
+            if cut in ["critical","second","riposte"]:
+                _line(Vector2(-22,2),Vector2(15+9*out,-2),GOLD)
+                _line(Vector2(-17,2),Vector2(11+9*out,-1),HOT)
+                _star(Vector2.ZERO,HOT,3)
+                return
             var axis := Vector2(1,0.25 if follow else -0.2)
+            if cut!="":
+                axis = Vector2(0.72,1.05) if cut in ["strike","finish"] else Vector2(1,-0.34)
             _line(-axis*21,axis*(r+4),ICE)
             _line(-axis*16+Vector2.DOWN,axis*r+Vector2.DOWN,HOT)
             _line(-axis*9+Vector2.DOWN*2,axis*3+Vector2.DOWN*2,STEEL)

@@ -90,6 +90,6 @@ static func draw(canvas: Node2D, event: Dictionary, victim: Dictionary, beat: Rh
     var life := 0.29 if event.crit or down else 0.22
     var age := (t-I)/life
     if age < 1:
-        art.contact(beat.kind,state.reaction,age,beat.tier,beat.follow,reduced)
+        art.contact(beat.kind,state.reaction,age,beat.tier,beat.follow,reduced,beat.cut)
     if down and event.hit and not reduced and t > 0.65:
         art.landing(state.offset,state.reaction=="retreat",inverse_lerp(0.65,0.96,t))

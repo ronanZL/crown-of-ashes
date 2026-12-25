@@ -17,7 +17,7 @@ const Crossing = preload("res://battle/duel/crossing.gd")
 const Prince = preload("res://battle/duel/prince.gd")
 const FACEOFF := 0.45
 var prince := Prince.new()
-var sample_height := 160
+var sample_height := Prince.EDGE
 const ENTER := 0.78
 const EXIT := 0.60
 const IMPACT := Rhythm.IMPACT
@@ -82,7 +82,7 @@ func finish_pose() -> void:
     else:
         victory = "critical" if last.crit else "cool"
     victory_duration = 0.36 if reduced else float({"cool":0.65,"critical":1.03,"boss":1.55,"tired":0.85,"somber":1.0}[victory])
-    if not reduced and prince.density>0 and Prince.eligible(winner):
+    if not reduced and prince.density!=0 and Prince.eligible(winner):
         victory_duration = maxf(1.16,victory_duration)
     ending += victory_duration
 
@@ -99,7 +99,7 @@ func _ready() -> void:
     backdrop = Ford.new().landscape()
     stages[-1] = backdrop
     if DisplayServer.get_name()!="headless":
-        prince.prepare(160)
+        prince.prepare(Prince.EDGE)
 
 
 func set_stage(chapter: int, route: String = "") -> void:
@@ -138,7 +138,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     map_parent = global_transform.affine_inverse()*board.global_transform*original.affine_inverse()
     records = events
     beats.clear()
-    var height := sample_height if demo else 160
+    var height := sample_height if demo else Prince.EDGE
     prince.prepare(height if Prince.eligible(units[0]) else 0)
     # 每场只在首击之前对峙一次，反击与追击沿用原时间轴。
     ending = (0.0 if demo else ENTER) + (0.12 if reduced else FACEOFF)
@@ -159,6 +159,9 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         display.riposte = n>=2 and previous.source==event.target and previous.target==event.source \
             and records[n-2].source==event.source and records[n-2].target==event.target
         display.finishing = event.hit and event.damage>=hp_before(beats.size(),victim)
+        if prince.modern() and Prince.eligible(source):
+            display.one_hand = true
+            display.same_next = n+1<events.size() and events[n+1].source==event.source and events[n+1].target==event.target
         var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)
         feet = beat.planted
@@ -399,7 +402,8 @@ func _draw() -> void:
     var heavy := beat.kind == "axe"
     var hit_pos := Vector2(beat.feet[1-attacker], FLOOR_Y-(161 if Puppet.mount_id(victim)>=0 else 140)*ACTOR_SCALE)
     var shake := Vector2.ZERO
-    if landed and not reduced:
+    var silhouette := prince.density==Prince.SILHOUETTE
+    if landed and not reduced and not silhouette:
         var age := elapsed - beat.contact
         var force := beat.shake * (1.0 - smoothstep(0, 0.26, age))
         shake = Vector2(d * cos(age*78), sin(age*92) * (1.0 if heavy else 0.45)) * force
@@ -408,7 +412,7 @@ func _draw() -> void:
         draw_rect(Rect2(0,0,1280,720),Color(INK,0.42 * sin(PI * zoom)))
         map_pair(zoom)
     Crossing.landscape(self,backdrop,zoom,shake,reduced)
-    if beat.tier > 0 and not reduced:
+    if beat.tier > 0 and not reduced and not silhouette:
         draw_rect(Rect2(0,114,1280,557),Color(INK,0.45 * smoothstep(0.05,0.34,t) * (1.0-smoothstep(IMPACT,0.65,t))))
         if t > 0.30 and t < 0.60:
             var pulse := smoothstep(0.30,IMPACT,t) * (1.0-smoothstep(IMPACT,0.60,t))
@@ -425,7 +429,9 @@ func _draw() -> void:
         var home := Vector2(beat.feet[i],FLOOR_Y)
         var advance := beat.advance(t)
         if i==attacker:
-            if prince.density>0 and Prince.eligible(actor) and beat.tier==0:
+            if beat.thrust():
+                advance = smoothstep(0.80*IMPACT,IMPACT,t)
+            elif prince.density!=0 and Prince.eligible(actor) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
             home.x = lerpf(home.x,beat.planted[i],advance)
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
@@ -450,7 +456,7 @@ func _draw() -> void:
         if i == attacker:
             travel = beat.distance
             var settle := 1.0 if beat.chained else 0.87
-            if elapsed>=beat.cue and t<settle:
+            if (elapsed>=beat.cue or (beat.cut!="" and beat.follow)) and t<settle:
                 pose = "critical" if beat.tier>0 else "attack"
                 var motion := t if t<IMPACT else remap(t,IMPACT,settle,IMPACT,Puppet.RECOVER)
                 phase = motion/Puppet.RECOVER
@@ -487,8 +493,8 @@ func _draw() -> void:
         var progress := 0.0
         if closing!="":
             progress = 1.0 if reduced else clampf((elapsed-victory_start)/victory_duration,0,1)
-        if prince.density>0 and Prince.eligible(actor):
-            prince.draw(self,pos,size,opacity,pose,phase,beat,t,closing,progress)
+        if prince.density!=0 and Prince.eligible(actor):
+            prince.draw(self,pos,size,opacity,pose,phase,beat,t,closing,progress,reduced)
         else:
             puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
                 hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
@@ -510,11 +516,12 @@ func _draw() -> void:
             var vibration := 0.0 if reduced else sin(age * 96) * 0.19 * exp(-age * 9)
             var tip := hit_pos + shake + recoil - Vector2(26*d,0)
             arrow(tip, Vector2(d,0.08+vibration),1.0-smoothstep(0.67,0.82,t),true)
-    Reactions.draw(self,event,victim,beat,t,hit_pos+shake-Vector2(22*d,0),d,knocked_down,reduced)
+    if not silhouette:
+        Reactions.draw(self,event,victim,beat,t,hit_pos+shake-Vector2(22*d,0),d,knocked_down,reduced)
     effects(event,t,hit_pos+shake)
     feedback(event,beat,t,hit_pos,d,knocked_down)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
-    if elapsed >= beat.start and elapsed < beat.cue and beat.tier > 0:
+    if elapsed >= beat.start and elapsed < beat.cue and beat.tier > 0 and not silhouette:
         Cutin.draw(self,beat,attacker,striker)
     if victory=="boss" and elapsed>=victory_start:
         var quotes := ["守住了。我们继续走。","都还站得稳吗？","走吧，大家在等我们。","这下，村里能睡个安稳觉了。","听，风声又回来了。"]

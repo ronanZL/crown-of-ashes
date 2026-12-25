@@ -36,6 +36,7 @@ func run() -> void:
     var contact := 0.0
     var events := 0
     for density: int in [160,192,0,128]:
+        game.arena.model = game.arena.HEIGHTS.find(density)
         hud.choose("arena_play")
         duel.set_process(false)
         check(duel.prince.density==density,"图集档位")
@@ -77,7 +78,7 @@ func run() -> void:
     duel.skip()
     var cached := duel.prince.standard
     duel.prince.prepare(0)
-    duel.prince.prepare(160)
+    duel.prince.prepare(duel.Prince.EDGE)
     check(cached!=null and cached==duel.prince.pages[0],"复用默认档")
     for damage in [-1,0,3,100]:
         var reply := game.arena.strike(sample.b,sample.a,maxi(0,damage),false,damage>=0)

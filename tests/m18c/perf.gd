@@ -17,7 +17,7 @@ func run() -> void:
     hud.choose("gallery")
     hud.choose("arena_defeat")
     for i in 15: await process_frame
-    for size: int in [160,192,0,128]:
+    for size: int in game.arena.HEIGHTS:
         var before := Time.get_ticks_usec()
         hud.choose("arena_play")
         var load_ms := (Time.get_ticks_usec()-before)/1000.0
@@ -34,7 +34,7 @@ func run() -> void:
             times.append((now-last)/1000.0)
             last = now
         times.sort()
-        print("height=%d load=%.2f ms rgba=%.2f MiB frames=%d p95=%.3f ms"%[
+        print("model=%d load=%.2f ms rgba=%.2f MiB frames=%d p95=%.3f ms"%[
             size,load_ms,pixels/262144.0,times.size(),times[floori(0.95*times.size())]])
         hud.choose("arena_model")
     print("M18C_PERF_OK")

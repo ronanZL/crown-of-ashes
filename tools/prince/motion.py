@@ -1,4 +1,5 @@
-﻿from mathutils import Matrix,Vector
+import sword
+from mathutils import Matrix,Vector
 from math import pi,sin,cos,sqrt,atan2
 V=lambda *v:Vector(v)
 T=Matrix.Translation
@@ -18,9 +19,7 @@ def ik(m,b,c,a,target,pole,h,k):
 
 def pose(name,t):
     m={}
-    action=name in ('strike','critical','follow','second')
-    crit=name in ('critical','second')
-    follow=name in ('follow','second')
+    action=name in sword.ATTACKS
     finish=name in ('cool','boss','somber','tired','flash')
     flight=turn=reach=lift=kick=wind=stagger=duck=fall=0
     grip=V(26,-21,96)
@@ -28,21 +27,6 @@ def pose(name,t):
     twist=0
     lean=.05
     bob=sin(2*pi*t)*1.4 if name=='idle' else 0
-    if action:
-        # Frame 60% is contact. Chamber across the chest, release from a planted stance.
-        turn=smooth(0,.24,t)*(1-smooth(.81,1,t))
-        flight=0 if follow else smooth(.12,.29,t)*(1-smooth(.42,.58,t))
-        reach=smooth(.44,.6,t)*(1-smooth(.65,.97,t))
-        wind=smooth(0,.23,t)*(1-smooth(.43,.58,t))
-        kick=sin(2*pi*(t-.12)/.41)*flight
-        lean+=flight*.41+reach*.4
-        chamber=V(40,-17,123) if crit else (V(26,-19,146) if follow else V(6,-21,105))
-        grip=grip.lerp(chamber,wind).lerp(V(75,-7,115),reach)
-        angle+=(1.08 if crit or follow else -.29)*wind-.46*reach
-        if follow:
-            twist=-1.36*wind+1.02*smooth(.60,.73,t)*(1-smooth(.73,1,t))
-            angle-=1.14*smooth(.6,.74,t)*(1-smooth(.74,1,t))
-        bob=-6*flight-5*wind-9*reach
     if finish:
         weight={'flash':1.22,'cool':1,'boss':.92,'somber':.08,'tired':.26}[name]
         lift=smooth(.05,.39,t)*(1-smooth(.4,.52,t))
@@ -76,27 +60,30 @@ def pose(name,t):
     m['Chest']=chest
     m['Head']=T(chest@V(1,0,56))@R(duck-lean*.12+.06*reach,'Y')@R(-.84+.81*turn,'Z')@Matrix.Scale(1.11,4)
     blade=T(grip)@R(twist,'Z')@R(pi/2-angle,'Y')
-    # Clamp the weapon to the intersection of both reachable arm spheres.
-    grips=[(-1,0)]
-    if crit and .18<=t<=.76:grips.append((1,-10))
-    for _ in range(4):
-        for side,z in grips:
-            delta=blade@V(0,0,z)-chest@V(0,side*20,30)
-            if delta.length>56.9: blade.translation-=delta.normalized()*(delta.length-56.9)
+    palm=chest@V(20,15,10)
+    if action:
+        waist,chest,head,blade,palm,feet,flight,reach=sword.key(name,t)
+        m.update(Waist=waist,Chest=chest,Head=head)
+    # Only the sword hand controls the blade.
+    shoulder=chest@V(0,-20,30)
+    delta=blade.translation-shoulder
+    if delta.length>56.9:
+        blade.translation=shoulder+delta.normalized()*56.9
     grip=blade.translation
     m['Sword']=blade
+    m['Locks']=m['Head']@T(V(-5,0,6))@R(.29*flight+.18*reach+.06*sin(t*pi*2),'Y')@T(V(5,0,-6))
+    m['Hem']=waist@R(.18*flight+.22*reach,'Y')
     for side,s in [('R',-1),('L',1)]:
-        foot=V(s*(21+17*reach+kick*40-20*flight),s*9,9+max(0,s*sin(2*pi*(t-.12)/.41+pi/2))*29*flight)
+        foot=feet[side] if action else V(s*21,s*9,9)
         ik(m,'Thigh'+side,'Shin'+side,waist@V(0,s*9,0),foot,V(1,s*.32,0),45,43)
         m['Foot'+side]=T(foot)@R(.45*s,'Z')@R((foot.z-9)*.026,'Y')
-        palm=grip if s<0 else chest@V(20,15,10)
-        if s>0 and crit:
-            palm=palm.lerp(blade@V(0,0,-10),smooth(0,.19,t)*(1-smooth(.74,.96,t)))
-        if s>0 and not crit: palm+=V(-46,0,7)*max(reach,flight)
-        ik(m,'Arm'+side,'Cuff'+side,chest@V(0,s*20,30),palm,V(-.6,s*.55,-1),30,27)
+        elbow=V(-.6,s*.7,-1).lerp(V(-1.1,-.48,.12) if name in ('critical','second','riposte') else V(-.25,-1,-.37),smooth(0,.21,t)*(1-smooth(.75,1,t))) if action and s<0 else V(-.6,s*.55,-1)
+        ik(m,'Arm'+side,'Cuff'+side,chest@V(0,s*20,30),grip if s<0 else palm,elbow,30,27)
     cape=chest@V(-10,0,36)
     for i in range(7):
-        p= .31+.034*i+.69*flight+.48*reach+.12*sin(2*pi*t-i*.57)+lift*.28
+        delay=i*.023
+        flare=(smooth(.40+delay,.62+delay,t)*(1-smooth(.71+delay,.95+delay,t))) if action else 0
+        p=.31+.034*i+.58*flight+.34*reach+.50*flare+.12*sin(2*pi*t-i*.57)+lift*.28
         p=p*(1-fall)-.20*fall
         m['Cape'+str(i)]=T(cape)@R(-pi+p,'Y')@R(.13*i,'Z')
         cape=m['Cape'+str(i)]@V(0,0,15)
@@ -105,7 +92,24 @@ def pose(name,t):
     return m
 
 def frames():
-    for name,n in [('idle',32),('strike',51),('critical',61),('follow',41),('second',51),
+    for name,n in [('idle',32),('strike',51),('critical',61),('follow',41),('second',51),('draw',41),('finish',51),('miss',41),('riposte',61),
                    ('hurt',21),('block',21),('dodge',25),('defeat',31),('cool',47),('flash',53),
                    ('boss',55),('somber',37),('tired',37)]:
-        for i in range(n):yield name,pose(name,i/(n-1))
+        # Carry the cape and elbow through the cut, even when a cut-in holds frame zero.
+        source = {'follow':'strike','second':'strike','miss':'strike',
+                  'draw':'critical','finish':'critical'}.get(name)
+        if source:
+            previous = pose(source,47/60 if source=='critical' else .78)
+        for i in range(n):
+            t = i/(n-1)
+            m = pose(name,t)
+            if source and t<.28:
+                mix = smooth(0,.28,t)
+                anchor = m['Cape0'].translation
+                for j in range(7):
+                    key = 'Cape'+str(j)
+                    m[key] = previous[key].lerp(m[key],mix)
+                    m[key].translation = anchor
+                    anchor = m[key]@V(0,0,15)
+                if i==0: m=previous
+            yield name,m
