@@ -2,18 +2,20 @@
 
 一款以方格战术与角色培养为双核心的原创单机 SRPG。十七岁的亡国王子夺回故土后，必须决定谁来承担这片大陆维持繁荣的代价。
 
-**M19-B 八类步战动作库 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，在「人物画廊」对比 34 人新旧肖像，在「演武场」把「角色」设为「随武器」，将「骑乘」切到「步战」，选择「普攻 → 暴击」，点击左侧的武器立即试演。选「击倒」再点「开始试演」，重复点「击倒」切换胜姿。选「开启战役」或按 Enter / 手柄 A 开始序章。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
+**M19-C 十人步战与个性化招式 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，在「人物画廊」对比 34 人新旧肖像，在「演武场」把「角色」设为「随武器」，将「骑乘」切到「步战」，选择「普攻 → 暴击」，点击左侧的武器立即试演。持剑时按「步剑换人」比较艾德里安、罗兰、凯尔。选「击倒」再点「开始试演」，重复点「击倒」切换胜姿。选「开启战役」或按 Enter / 手柄 A 开始序章。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
 
 下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
 
-查看 [M19-B 八类武器与验收](docs/m19-b.md)、[八类动作对照](builds/m19b-weapons.png) 和 [战斗录像](builds/CrownOfAshes-M19-B.mp4)。
+查看 [M19-C 个性化步战](docs/m19-c.md)、[三剑士同屏](builds/m19c-swords.mp4)、[十人实录](builds/CrownOfAshes-M19-C.mp4) 和 [八类武器对照](builds/m19c-weapons.png)。
+
+此前有 [M19-B 八类武器与验收](docs/m19-b.md)、[八类动作对照](builds/m19b-weapons.png) 和 [战斗录像](builds/CrownOfAshes-M19-B.mp4)。
 
 上阶段见 [M19-A 制作与验收](docs/m19-a.md)、[三人对照](builds/m19a/lineup.png) 和 [步剑实录](builds/CrownOfAshes-M19-A.mp4)。
 
 往期有 [M18-E 收势验收](docs/m18-e.md)、[五种胜姿](builds/m18e-sheet.png) 或 [五种击倒实录](builds/CrownOfAshes-M18-E.mp4)。上一版见 [M18-D 单手剑验收](docs/m18-d.md)、[动作对照](builds/d18-sheet.png) 或 [实机录像](builds/CrownOfAshes-M18-D-preview.mp4)。[M18-C 样板](docs/m18-c.md) 保留作对照。上一版见 [M18-B 全员肖像与成长](docs/m18-b.md)。对比 [M18-A 样板](docs/m18-a.md) 和 [M17 战斗动画](docs/m17.md)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
 
-- [Windows x64 解压包](builds/CrownOfAshes-M19-B-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
-- [Android 调试包](builds/CrownOfAshes-M19-B-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
+- [Windows x64 解压包](builds/CrownOfAshes-M19-C-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
+- [Android 调试包](builds/CrownOfAshes-M19-C-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
 - [序章实战录像](builds/CrownOfAshes-M16-preview.mp4) · [移动路径](builds/CrownOfAshes-M16-route.png) · [预测详情](builds/CrownOfAshes-M16-detail.png) · [像素营地](builds/CrownOfAshes-M16-camp.png) · [战前部署](builds/CrownOfAshes-M16-deploy.png) · [下屏战报](builds/CrownOfAshes-M16-lower-log.png)
 
