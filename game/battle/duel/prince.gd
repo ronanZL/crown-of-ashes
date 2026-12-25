@@ -7,7 +7,9 @@ const SILHOUETTE := -2
 const Edge = preload("res://assets/prince/edge_frames160.gd")
 const DATA := {EDGE:Edge,SILHOUETTE:Edge,128:preload("res://assets/prince/frames128.gd"),
     160:preload("res://assets/prince/frames160.gd"),192:preload("res://assets/prince/frames192.gd")}
-# 常用档随场景初始化。切换试演分辨率时释放它，避免常驻两档纹理。
+const Atlas = preload("res://battle/duel/rig19/atlas.gd")
+var data: GDScript
+var hero := 1
 var standard: Texture2D
 var tail: Texture2D
 var density := 0
@@ -15,7 +17,29 @@ var pages: Array[Texture2D] = []
 
 
 static func eligible(actor: Dictionary) -> bool:
-    return actor.id==1 and actor.team==0 and actor.kind=="sword" and Puppet.mount_id(actor)<0
+    return actor.id==1 and foot_sword(actor)
+
+
+static func foot_sword(actor: Dictionary) -> bool:
+    return actor.team==0 and actor.kind=="sword" and Puppet.mount_id(actor)<0
+
+
+# 试演档位仅适用于艾德里安。每次换人先释放旧页，再决定是否启用单手剑节奏。
+func select_actor(actor: Dictionary, height: int) -> void:
+    if eligible(actor):
+        prepare(height)
+        return
+    var id: int = actor.id if actor.id in [2,11] and foot_sword(actor) else 0
+    if hero==id and density==EDGE: return
+    pages.clear()
+    standard = null
+    tail = null
+    data = null
+    density = 0
+    hero = id
+    if id!=0:
+        data = Atlas.load_edge(id,Edge.CLIPS.keys(),pages)
+        if data!=null: density = EDGE
 
 
 func modern() -> bool:
@@ -23,7 +47,9 @@ func modern() -> bool:
 
 
 func prepare(height: int) -> void:
-    if density==height: return
+    if hero==1 and density==height: return
+    hero = 1
+    data = DATA.get(height)
     pages.clear()
     density = height
     if height in DATA:
@@ -59,9 +85,9 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         phase = remap(t,0,Rhythm.IMPACT,0,0.6) if t<Rhythm.IMPACT else remap(t,Rhythm.IMPACT,settle,0.6,1)
     elif pose=="defeat":
         opacity *= 1.0-smoothstep(0.73,1.0,phase)
-    var span: Array = DATA[density].CLIPS[clip]
+    var span: Array = data.CLIPS[clip]
     var index := int(span[0])+roundi(clampf(phase,0,1)*(int(span[1])-1))
-    var cell: Array = DATA[density].FRAMES[index]
+    var cell: Array = data.FRAMES[index]
     var factor := size*268.0/(160 if modern() else density)
     var origin := (foot+Vector2(cell[4],cell[5])*factor).round()
     var dims := Vector2(cell[2],cell[3])
@@ -79,7 +105,7 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
 # 使用同帧握柄与剑尖的投影，剑光跟随刃线。闪避也有挥剑轨迹，命中反馈由交锋层决定。
 func trail(c: Node2D, foot: Vector2, scale_px: float, beat: Rhythm, p: float,
         frame: int, first: int, alpha: float) -> void:
-    var row: Array = Edge.TRACE[frame]
+    var row: Array = data.TRACE[frame]
     var guard := foot+Vector2(row[0],row[1])*scale_px
     var tip := foot+Vector2(row[2],row[3])*scale_px
     if beat.thrust():
@@ -100,7 +126,7 @@ func trail(c: Node2D, foot: Vector2, scale_px: float, beat: Rhythm, p: float,
     if p<0.44 or p>0.81: return
     var prev := tip
     for step in range(1,6):
-        var old: Array = Edge.TRACE[maxi(first,frame-step)]
+        var old: Array = data.TRACE[maxi(first,frame-step)]
         var point := foot+Vector2(old[2],old[3])*scale_px
         var fade := alpha*(1.0-smoothstep(0.62,0.81,p))*(6-step)/6.0
         var hue := Color("ffd37c") if beat.tier>0 else Color("9de9ff")
