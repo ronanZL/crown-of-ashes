@@ -11,6 +11,7 @@ const Locations = preload("res://battle/duel/locations.gd")
 const Art = preload("res://assets/pixel_art.gd")
 const Rhythm = preload("res://battle/duel/rhythm.gd")
 const Puppet = preload("res://battle/duel/puppet.gd")
+const Crossing = preload("res://battle/duel/crossing.gd")
 const ENTER := 0.78
 const EXIT := 0.60
 const IMPACT := Rhythm.IMPACT
@@ -37,7 +38,9 @@ var speech_time := 0.0
 var elapsed := 0.0
 var speed := 1.0
 var boost := false
-var map_scale := 1.0
+var preview_speed := 1.0
+var map_parent := Transform2D.IDENTITY
+var resume_board := false
 var beats: Array[Rhythm] = []
 var ending := 0.0
 var reduced := false
@@ -78,6 +81,10 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     demo = showcase
     field = board
     original = board.transform
+    # 冻结尚未完成的地图跟随，避免两套镜头在同一帧写入位置。
+    resume_board = not demo and board.is_processing()
+    if resume_board:
+        board.set_process(false)
     units.assign([a, b] if a.team == 0 else [b, a])
     foreground.prepare(board,units,demo)
     actors = {a.id:a,b.id:b}
@@ -86,7 +93,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     cells.clear()
     for u: Dictionary in units:
         cells.append(board.to_global(Vector2(u.pos) * 32 + Vector2(16, 16)))
-    map_scale = board.global_scale.x
+    map_parent = global_transform.affine_inverse()*board.global_transform*original.affine_inverse()
     records = events
     beats.clear()
     ending = ENTER if not demo else 0.0
@@ -100,7 +107,10 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     var previous := {}
     for event: Dictionary in events:
         var source: Dictionary = actors[event.source]
-        var beat := Rhythm.new(source.kind,event,ending,Puppet.Stance.new(source).tier(),
+        var victim: Dictionary = actors[event.target]
+        var display := event.duplicate()
+        display.finishing = event.hit and event.damage>=hp_before(beats.size(),victim)
+        var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)
         feet = beat.planted
         previous = event
@@ -121,6 +131,8 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         exchange.clear()
     elapsed = 0.0
     speed = 1.65 if fast else 1.0
+    if demo:
+        speed *= clampf(preview_speed,0.1,2.0)
     show()
     queue_redraw()
     set_process(true)
@@ -133,6 +145,9 @@ func skip() -> void:
         exchange.clear()
         interrupted.emit()
         field.transform = original
+        if resume_board:
+            field.set_process(true)
+            resume_board = false
         if sidebar:
             sidebar.modulate.a = 1.0
         set_process(false)
@@ -165,12 +180,8 @@ func _process(delta: float) -> void:
         if sidebar and not demo:
             sidebar.modulate.a = 1.0 - smoothstep(0.0,0.36,transition())
         if not demo and not reduced:
-            field.transform = original
-            var focus := (cells[0] + cells[1]) * 0.5
-            var z := transition()
-            var factor := 1.0 + z * 0.85
-            field.scale *= factor
-            field.position = focus.lerp(Vector2(640,360), z) + (original.origin - focus) * factor
+            var frame := Crossing.camera(map_parent*original,to_local(cells[0]),to_local(cells[1]),transition())
+            field.transform = map_parent.affine_inverse()*frame
         queue_redraw()
 
 
@@ -178,6 +189,30 @@ func transition() -> float:
     if demo:
         return 1.0
     return smoothstep(0.0, ENTER, elapsed) * (1.0 - smoothstep(ending, ending + EXIT, elapsed))
+
+
+func map_pair(z: float) -> void:
+    if demo or z>=0.84:
+        return
+    # 在侧景下面绘制原格角色，保留棋盘坐标以采样火光、林荫和朝向。
+    draw_set_transform_matrix(global_transform.affine_inverse()*field.global_transform)
+    var leaving := elapsed>=ending
+    for i in 2:
+        var unit := units[i]
+        var remaining := hp_before(records.size(),unit) if leaving else int(unit.hp)
+        if remaining<=0:
+            continue
+        var cell := Vector2(unit.pos)*32+Vector2(16,16)
+        var facing := Crossing.bearing(unit.pos,units[1-i].pos)
+        if not reduced:
+            Crossing.markers(self,cell,i,z)
+        if field.get("actors") and field.get("_view") is Dictionary:
+            var shown := unit.duplicate()
+            shown.hp = remaining
+            field.get("actors").draw(self,art,shown,cell,"idle" if reduced else "ready",z,facing,field.get("_view"))
+        else:
+            art.draw_unit(self,unit,cell,"idle",z)
+    draw_set_transform(Vector2.ZERO)
 
 
 func caption(s: String, x: float, y: float, size: int, tint: Color) -> void:
@@ -191,7 +226,7 @@ func hp_before(index: int, unit: Dictionary) -> int:
     for j in index:
         if records[j].target == unit.id:
             hp -= records[j].damage
-    return hp
+    return maxi(0,hp)
 
 
 func gauges(index: int, t: float, alpha: float) -> void:
@@ -222,7 +257,7 @@ func gauges(index: int, t: float, alpha: float) -> void:
         var hp := hp_before(index, u)
         var shown := float(hp)
         if current.target == u.id:
-            shown -= current.damage * smoothstep(IMPACT, IMPACT + 0.18, t)
+            shown -= mini(hp,current.damage) * smoothstep(IMPACT, IMPACT + 0.18, t)
         caption(u.name, x + 72, 54, 28, Color(color, alpha))
         caption(u.weapon, x + 240, 52, 20, Color(CREAM, alpha))
         caption("%d / %d" % [roundi(shown), u.max_hp], x + 438, 54, 24, Color(CREAM, alpha))
@@ -230,6 +265,8 @@ func gauges(index: int, t: float, alpha: float) -> void:
         draw_rect(Rect2(x, 72, 496.0 * hp / u.max_hp, 13), Color(GOLD, alpha))
         draw_rect(Rect2(x, 72, 496.0 * shown / u.max_hp, 13), Color(color, alpha))
     caption("演 武 场   /   试 映" if demo else location, 147, 704, 18, Color(GOLD, alpha))
+    if alpha<0.01:
+        return
     if sidebar and sidebar.get("bindings") and sidebar.get("controls")!="touch":
         preload("res://ui/prompts.gd").strip(self,font,sidebar.get("bindings"),sidebar.get("controls")!="keys",[["accept","加速中" if boost else "长按加速"],["panel","跳过"]],Vector2(1080,696),26,390,false)
     else:
@@ -404,10 +441,11 @@ func _draw() -> void:
         var age := elapsed - beat.contact
         var force := beat.shake * (1.0 - smoothstep(0, 0.26, age))
         shake = Vector2(d * cos(age*78), sin(age*92) * (1.0 if heavy else 0.45)) * force
-    var blend := smoothstep(0.18, 0.79, zoom)
+    var blend := smoothstep(0.45, 0.84, zoom)
     if not demo:
         draw_rect(Rect2(0,0,1280,720),Color(INK,0.42 * sin(PI * zoom)))
-    draw_texture_rect(backdrop, Rect2(shake, Vector2(1280,720)).grow(0 if reduced else 15 * blend), false, Color(Color.WHITE,blend))
+        map_pair(zoom)
+    Crossing.landscape(self,backdrop,zoom,shake,reduced)
     if beat.tier > 0 and not reduced:
         draw_rect(Rect2(0,114,1280,557),Color(INK,0.45 * smoothstep(0.05,0.34,t) * (1.0-smoothstep(IMPACT,0.65,t))))
         if t > 0.30 and t < 0.60:
@@ -426,22 +464,11 @@ func _draw() -> void:
         var advance := beat.advance(t)
         if i==attacker:
             home.x = lerpf(home.x,beat.planted[i],advance)
-        var cell := field.to_global(Vector2(units[i].pos)*32 + Vector2(16,16))
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
         var pos := home+shake
         var size := ACTOR_SCALE
-        var opacity := smoothstep(0.30,0.77,zoom)
+        var opacity := smoothstep(0.44,0.78,zoom)
         var alive := hp_before(index,units[i]) > 0
-        var defeated: bool = i != attacker and knocked_down and actor.id == units[i].id
-        # 地图图块跟随实际棋盘相机，仅在离开格子时切换到战斗骨架。
-        if zoom < 0.43 and alive and not defeated:
-            draw_set_transform(cell,0,field.global_scale)
-            if field.get("actors") and field.get("_view") is Dictionary:
-                field.get("actors").draw(self,art,units[i],Vector2.ZERO,"idle",fmod(elapsed,1.0),
-                    Vector2i.RIGHT if i == 0 else Vector2i.LEFT,field.get("_view"))
-            else:
-                art.draw_unit(self,units[i],Vector2.ZERO,"idle",elapsed)
-            draw_set_transform(Vector2.ZERO)
         if opacity <= 0:
             continue
         var pose := "idle"
@@ -527,7 +554,7 @@ func _draw() -> void:
     effects(event,beat,t,hit_pos + shake,d)
     feedback(event,beat,t,hit_pos,d,knocked_down)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
-    if elapsed < beat.cue and beat.tier > 0:
+    if elapsed >= beat.start and elapsed < beat.cue and beat.tier > 0:
         critical_cue(beat,attacker,striker)
     if not exchange.is_empty() and speech_time>0:
         var frame := Rect2(238,540,804,102)
@@ -552,7 +579,7 @@ func spell(t: float, hand: Vector2, target: Vector2, hit: bool, kind: String) ->
             var length := smoothstep(0.26+abs(j)*0.03,IMPACT,t)
             draw_line(top,top.lerp(pillar+Vector2(j*18,18),length),Color("a1ffdb",glow*0.50),12)
         return
-    var origin := hand + Vector2(0,-15)
+    var origin := hand
     var windup := smoothstep(0.09,0.27,t)
     var fade := 1.0 - smoothstep(0.31,0.45,t)
     if fade > 0:
