@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Turn = preload("res://battle/duel/turn.gd")
 const Keys = preload("res://battle/duel/pose_keys.gd")
 const Reaction = preload("res://battle/duel/pose_reaction.gd")
 const Stance = preload("res://battle/duel/stance.gd")
@@ -17,6 +18,7 @@ const BELT := Vector2(24,32)
 const I := Rhythm.IMPACT
 const RECOVER := 0.70
 
+var quarter: Turn
 var canvas: Node2D
 var base: Transform2D
 var row: int
@@ -56,10 +58,15 @@ static func frame(action: String, progress: float) -> int:
 
 
 func piece(column: int, at: Vector2, rotation := 0.0, pivot := GRIP, length := 1.0, far := false) -> void:
-    var matrix := base * Transform2D(rotation,Vector2(1,length),0,at)
+    var width := 1.0-0.44*quarter.open if column==6 and far and quarter else 1.0
+    var matrix := base * Transform2D(rotation,Vector2(width,length),0,at)
     matrix.origin = matrix.origin.round()
     canvas.draw_set_transform_matrix(matrix)
     var color := tint * Color(0.65,0.67,0.78) if far else tint
+    if column==1 and quarter and quarter.cel>=0:
+        canvas.draw_texture_rect_region(Turn.Sheet,Rect2(-pivot,Vector2(64,64)),
+            Rect2((2*quarter.cel+1)*64,row*64,64,64),color)
+        return
     canvas.draw_texture_rect_region(Body,Rect2(-pivot,Vector2(64,64)),
         Rect2(column*64,row*64,64,64),color)
 
@@ -67,6 +74,7 @@ func piece(column: int, at: Vector2, rotation := 0.0, pivot := GRIP, length := 1
 # 没有独立立绘的士兵使用自身图集截取头肩，避免在特写里再次出现全身站姿。
 func closeup(node: Node2D, unit: Dictionary, center: Vector2, zoom: float, alpha: float) -> void:
     canvas = node
+    quarter = null
     row = costume(unit)
     tint = Color(Color.WHITE,alpha)
     var facing := 1 if unit.team==0 else -1
@@ -90,7 +98,10 @@ func chain(start: Vector2, end: Vector2, leg: bool, far: bool) -> void:
     var reach := end-start
     var segment := 16.0 if leg else 13.0
     var bend := sqrt(maxf(0.0,segment*segment-reach.length_squared()*0.25))
-    var joint := start + reach*0.5 + reach.orthogonal().normalized()*bend*(1 if leg else -1)
+    var side := 1.0 if leg else -1.0
+    if leg and far and quarter:
+        side -= 1.68*quarter.open
+    var joint := start + reach*0.5 + reach.orthogonal().normalized()*bend*side
     var column := 4 if leg else 2
     piece(column,start,(joint-start).angle()-PI/2,GRIP,start.distance_to(joint)/segment,far)
     piece(column+1,joint,(end-joint).angle()-PI/2,GRIP,joint.distance_to(end)/segment,far)
@@ -126,7 +137,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         progress: float, alpha: float, stride := -1.0, target_y := 425.0, reduced := false,
         hp := -1, ready := 0.0, severity := 0.0, ground := INF, travel := 0.0,
         follow := false, gap := 0.0, stagger := 0.0, link := 0.0, reaction: String = "",
-        chain_mode: String = "") -> void:
+        chain_mode: String = "", victory: String = "", victory_phase: float = 0.0) -> void:
     canvas = node
     var beast := mount_id(u)
     var riding := beast >= 0
@@ -267,11 +278,17 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         lean += (0.31 if kind in ["dragon","lance","fist"] else -0.32)*swing
     if link>0: lean = lerpf(lean,bridge[1],link)
     if riding: lean += 0.08*breathe*(1.0-swing)
+    quarter = Turn.new(action,t,run_weight,link,maxf(maxf(flinch,fall),maxf(evade,block)))
+    var facing := quarter.open
+    if facing>0:
+        quarter.pose(kind,row,style,tired,ready,victory,victory_phase,reduced)
+        hip += quarter.hip*facing
+        lean += quarter.lean*facing
     var punch := follow and kind=="fist"
     var turn := (4*swing-3*load)*(-1 if punch else 1)
     if keys: turn += keys.turn*keys.blend*(1.0-link)
-    var shoulder := hip+Vector2(-4+turn,-18).rotated(lean)
-    var far := hip+Vector2(6-turn,-18).rotated(lean)
+    var shoulder := hip+Vector2(-4+turn-7*facing,-18+2*facing).rotated(lean)
+    var far := hip+Vector2(6-turn+5*facing,-18-2*facing).rotated(lean)
     var neck := hip+Vector2(1,-23).rotated(lean)
     var wrist := shoulder+Vector2(17,13)
     var other := far+Vector2(11,11)
@@ -409,6 +426,23 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         var edge := Vector2(58,22)
         var limit := asin(clampf((lift-wrist.y-2)/edge.length(),0,1))-edge.angle()
         angle = minf(angle,limit)
+    if facing>0:
+        var rest := hip+quarter.grip.rotated(lean*0.38)
+        angle = lerp_angle(angle,quarter.pitch+0.035*wave,facing)
+        # 下沉时托起弓梢与枪鐏，按旋转后的实际轮廓留出握点取整余量。
+        if kind=="lance":
+            rest.y = minf(rest.y,36*sin(angle)-3)
+        if kind=="bow":
+            rest.y = minf(rest.y,-Vector2(-15,39).rotated(angle).y-4)
+            other = other.lerp(rest,facing)
+            bow_pull = lerpf(bow_pull,quarter.pull,facing)
+            var string_hand := other+Vector2(-15-bow_length*bow_pull,0).rotated(angle)
+            wrist = wrist.lerp(string_hand+quarter.release,facing)
+        else:
+            wrist = wrist.lerp(rest,facing)
+            other = other.lerp(hip+quarter.guard,facing)
+    if kind=="bow" and not attacking:
+        wrist = other+Vector2(-15-bow_length*bow_pull,0).rotated(angle)+quarter.release*facing
     var haft := wrist
     # 两手沿柄分开，落斧时加大间距。
     var paired_sword := kind=="sword" and crit and attacking
@@ -421,7 +455,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
         other = wrist+Vector2(11+4*swing,0).rotated(angle)
     elif kind=="lance":
         other = wrist+Vector2(14,0).rotated(angle)
-    var head_angle := lean*0.48+0.05*wave+0.15*breath+response.head
+    var head_angle := lean*0.48+0.05*wave+0.15*breath+response.head+quarter.nod*facing
     var muzzle := wrist
     if kind == "bow":
         missile_origin = base*(other+Vector2(27,0).rotated(angle))
@@ -451,21 +485,27 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     piece(10,neck,flutter+0.13*wave+0.58*run_weight+0.44*swing-0.20*fall,Vector2(53,9))
     if kind == "bow":
         piece(11,shoulder+Vector2(-6,1),lean-0.52,Vector2(14,22))
-    if not riding: chain(hip,back,true,true)
+    if quarter.carry: weapon(kind,haft,angle)
+    var spread := Vector2(5*facing if not riding else 0,0)
+    if not riding: chain(hip-spread,back,true,true)
     chain(far,other,false,true)
     if kind == "fist": weapon(kind,other,angle if punch else -0.21)
-    chain(hip,front,true,false)
+    if quarter.cel>=0:
+        piece(12 if style.armored else 8,far,-lean,GRIP,1,true)
+    chain(hip+spread,front,true,false)
     piece(9,hip,0.09*wave+0.31*swing,BELT)
     piece(1,hip,lean,BELT)
-    if kind=="axe": weapon(kind,haft,angle)
+    if kind=="axe" and not quarter.carry: weapon(kind,haft,angle)
     # 图集左端发梢沿发根摆动，脸和头冠仍锚定颈部。
     var head := base*Transform2D(head_angle,neck.round())
     var lock := Vector2(-11,-14)
+    var face := Turn.Sheet if quarter.cel>=0 else Body
+    var offset := maxi(0,quarter.cel)*128
     canvas.draw_set_transform_matrix(head*Transform2D(0.42*drag-0.10*wave+0.14*load+0.12*evade,lock))
-    canvas.draw_texture_rect_region(Body,Rect2(-13,-16,14,64),Rect2(0,row*64,14,64),tint)
+    canvas.draw_texture_rect_region(face,Rect2(-13,-16,14,64),Rect2(offset,row*64,14,64),tint)
     canvas.draw_set_transform_matrix(head)
-    canvas.draw_texture_rect_region(Body,Rect2(-11,-30,51,64),Rect2(13,row*64,51,64),tint)
-    if row<5 and u.team==0:
+    canvas.draw_texture_rect_region(face,Rect2(-11,-30,51,64),Rect2(offset+13,row*64,51,64),tint)
+    if quarter.cel<0 and row<5 and u.team==0:
         insignia(crit,action=="hurt")
     if kind == "dragon":
         piece(13,neck.round(),head_angle,Vector2(24,30))
@@ -481,7 +521,7 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
             canvas.draw_line(tip-Vector2(4,1),tip,Color("fff4d4",tint.a),2.8)
     elif kind not in ["fist","axe"]:
         weapon(kind,haft,angle)
-    if kind in ["axe","lance"] and not attacking:
+    if (kind in ["axe","lance"] and not attacking) or (kind=="bow" and not attacking):
         piece(7,other)
     chain(shoulder,wrist,false,false)
     piece(12 if style.armored else 8,shoulder,lean)
