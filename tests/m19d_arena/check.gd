@@ -42,7 +42,9 @@ func samples() -> void:
         for kind: String in EXPECT:
             arena.select("arena_counter")
             var s := arena.sample()
-            var event: Dictionary = s.events.back()
+            var event: Dictionary = s.events.front()
+            check(s.a.kind==old.a.kind,"保留武器")
+            if kind in ["light","heavy"]: check(s.events[1].source==s.a.id,"我方反击")
             check(s.a.id==old.a.id and Puppet.mount_id(s.a)<0,"步战 "+kind)
             check(event.source==s.b.id and event.target==s.a.id and s.b.team==1,"敌攻 "+kind)
             var beat := Reactions.Rhythm.new(s.b.kind,event,0)
@@ -77,8 +79,8 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             check(root.get_texture().get_image().save_png("user://m19d-menu.png")==OK,"面板截图")
         click("arena_play")
-        var beat := duel.beats.back() as Reactions.Rhythm
-        var event: Dictionary = duel.records.back()
+        var beat := duel.beats.front() as Reactions.Rhythm
+        var event: Dictionary = duel.records.front()
         var hero: Dictionary = duel.units[0]
         var down: bool = event.hit and event.damage>=hero.hp
         check(duel.visible and event.target==hero.id and hero.id==1,title+" 播放")

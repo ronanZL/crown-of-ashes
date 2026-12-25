@@ -35,6 +35,9 @@ def options():
     if '--steps' in sys.argv:
         base = Path(f'builds/rig19/steps{actor}')
         dst = Path(f'game/assets/rig19/steps{actor}')
+    if '--responses' in sys.argv:
+        base = Path(f'builds/rig19/responses{actor}')
+        dst = Path(f'game/assets/rig19/responses{actor}')
     base.mkdir(parents=True,exist_ok=True)
     return actor,base,dst
 
@@ -82,3 +85,24 @@ def bind(actor,parts,frames):
             if not np.allclose(start[bone],end[bone],rtol=0,atol=1e-5):
                 raise ValueError((actor,after,bone,'Broken link'))
     return parts,motion
+
+
+def responses(actor, motion):
+    import numpy as np
+    clips = {'flinch':('light','heavy','armor','fall'),
+             'evade':('duck','lean','step'), 'defend':('shield','parry','ready')}
+    idle = next(pose for name,pose in motion if name=='idle')
+    result = []
+    for module, names in clips.items():
+        bank = list(importlib.import_module(module).build(actor,motion))
+        if [name for name,_ in bank]!=[key for key in names for _ in range(21)]:
+            raise ValueError((actor,module,'Invalid reaction bank'))
+        for i,(name,pose) in enumerate(bank):
+            if tuple(pose)!=tuple(idle) or not np.isfinite(np.array(list(pose.values()))).all():
+                raise ValueError((actor,name,i,'Invalid skeleton'))
+            if i%21==0 or (i%21==20 and name!='fall'):
+                for bone in idle:
+                    if not np.allclose(pose[bone],idle[bone],rtol=0,atol=1e-4):
+                        raise ValueError((actor,name,i,bone,'Broken stance'))
+        result.extend(bank)
+    return result

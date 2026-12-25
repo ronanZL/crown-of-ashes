@@ -68,7 +68,7 @@ for size in [160]:
     w,h=round(480*scale),round(324*scale)
     # Extra margin for taller rigs, without shrinking the actor or shifting the feet.
     cx,cy=round(w*228/480),round(h*270/324)
-    if actor!=1:
+    if actor!=1 or '--responses' in sys.argv:
         pad=160 if actor in WEAPONS else 48
         prog['viewport'].value=(w/(w+2*pad),h/(h+2*pad))
         w+=2*pad

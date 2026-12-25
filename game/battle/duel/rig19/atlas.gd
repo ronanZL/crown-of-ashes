@@ -4,6 +4,10 @@ extends RefCounted
 static func load_edge(hero: int, required: Array, pages: Array[Texture2D], steps := false) -> GDScript:
     var base := "res://assets/rig19/hero%d/" % hero
     if steps: base = "res://assets/rig19/steps%d/" % hero
+    return load_bank(base,required,pages)
+
+
+static func load_bank(base: String, required: Array, pages: Array[Texture2D]) -> GDScript:
     var path := base+"edge_frames160.gd"
     if not ResourceLoader.exists(path): return null
     var data := load(path) as GDScript

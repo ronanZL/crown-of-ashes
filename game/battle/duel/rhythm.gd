@@ -18,6 +18,9 @@ const BOW_LOOSE := 0.365
 
 # planted 始终表示命中锚点，离场站位由最后一步决定。
 var performer := 0
+var guard_point := Vector2.ZERO
+var responding := false
+var answering := false
 var stepping := false
 var leap := false
 var entry := 0.0
@@ -126,6 +129,15 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     recovery = end
     recoil = spec[3] * (1.25 + 0.1*tier if crit else 1.0)
     shake = spec[4] * (1.4 if crit else 1.0)
+
+
+# 给受击方完整的回稳时间，反击蓄势结束后才进入下一击。
+func defend(answer: bool, down: bool, strong: bool) -> void:
+    responding = true
+    answering = answer and not down
+    var duration := 0.61 if down else (0.42 if strong else 0.32)
+    recovery = maxf(recovery,release+duration)
+    end = recovery+(0.20 if answering else 0.0)
 
 
 func thrust() -> bool:

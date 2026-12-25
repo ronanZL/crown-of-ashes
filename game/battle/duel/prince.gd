@@ -11,6 +11,10 @@ const Atlas = preload("res://battle/duel/rig19/atlas.gd")
 var data: GDScript
 const LOADOUT := {2:"sword",11:"sword",3:"lance",4:"axe",5:"bow",14:"fist",7:"magic",10:"staff",26:"dragon"}
 const STEPS := ["approach","retreat","stumble","back_strike","back_critical","back_miss"]
+const RESPONSES := ["light","heavy","armor","fall","duck","lean","step","shield","parry","ready"]
+var response_bank: GDScript
+var response_pages: Array[Texture2D] = []
+var response_id := 0
 var step_bank: GDScript
 var step_pages: Array[Texture2D] = []
 var step_id := 0
@@ -36,6 +40,10 @@ static func standard_actor(actor: Dictionary) -> bool:
 
 # 试演档位仅适用于艾德里安。每次换人先释放旧页，再决定是否启用单手剑节奏。
 func select_actor(actor: Dictionary, height: int) -> void:
+    if response_id!=actor.id or not (eligible(actor) or standard_actor(actor)) or (actor.id==1 and height!=EDGE):
+        response_pages.clear()
+        response_id = 0
+        response_bank = null
     if step_id!=actor.id or Puppet.mount_id(actor)>=0 or actor.team!=0:
         step_id = 0
         step_bank = null
@@ -54,6 +62,26 @@ func select_actor(actor: Dictionary, height: int) -> void:
     if id!=0:
         data = Atlas.load_edge(id,Edge.CLIPS.keys(),pages)
         if data!=null: density = EDGE
+
+
+# 只有实际成为防守方时才加载。单页缺失或元数据不全则沿用基础动作。
+func prepare_responses() -> bool:
+    if density!=EDGE or hero==0: return false
+    if response_id!=hero:
+        response_pages.clear()
+        response_id = hero
+        response_bank = Atlas.load_bank("res://assets/rig19/responses%d/" % hero,RESPONSES,response_pages)
+    return response_bank!=null
+
+
+# 格挡中点取前手附近的武器线，双手长柄留出握距。
+func defense_point(clip: String, size: float) -> Vector2:
+    var span: Array = response_bank.CLIPS[clip]
+    var row: Array = response_bank.TRACE[int(span[0])+int(span[1]/2)]
+    var grip := Vector2(row[0],row[1])
+    var tip := Vector2(row[2],row[3])
+    var point := grip.lerp(tip,0.28 if hero in [3,4] else 0.12)
+    return Vector2(clampf(point.x,26,77),clampf(point.y,-153,-99))*size*268.0/178.0
 
 
 func prepare_steps() -> bool:
@@ -120,10 +148,12 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         if beat.follow: clip = "second" if beat.tier>0 else "follow"
         var settle := 1.0 if beat.chained else 0.87
         phase = remap(t,0,Rhythm.IMPACT,0,0.6) if t<Rhythm.IMPACT else remap(t,Rhythm.IMPACT,settle,0.6,1)
-    elif pose=="defeat":
+    elif pose in ["defeat","fall"]:
         opacity *= 1.0-smoothstep(0.73,1.0,phase)
     var walking := clip in STEPS
-    var bank := step_bank if walking else data
+    var defending := clip in RESPONSES
+    var bank := response_bank if defending else (step_bank if walking else data)
+    var textures := response_pages if defending else (step_pages if walking else pages)
     var span: Array = bank.CLIPS[clip]
     var index := int(span[0])+roundi(clampf(phase,0,1)*(int(span[1])-1))
     var cell: Array = bank.FRAMES[index]
@@ -145,7 +175,7 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         outlet = foot+tip_at(clip,emit_phase,size)
         if not reduced and beat.kind in ["sword","axe","lance","fist"]:
             trail(canvas,foot,size*268.0/178.0,beat,phase,index,span[0],opacity)
-    canvas.draw_texture_rect_region((step_pages if walking else pages)[cell[6]],Rect2(origin,(dims*factor).round()),
+    canvas.draw_texture_rect_region(textures[cell[6]],Rect2(origin,(dims*factor).round()),
         Rect2(Vector2(cell[0],cell[1]),dims),ink)
 
 

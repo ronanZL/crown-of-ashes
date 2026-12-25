@@ -12,9 +12,15 @@ def main():
     parser.add_argument('--blender',default='D:/develop/game-tools/blender-4.5.18-windows-x64/blender.exe')
     parser.add_argument('--actors',type=int,nargs='+',choices=ACTORS,default=[2,11,*WEAPONS])
     parser.add_argument('--check',action='store_true',help='Compare regenerated files without replacing game assets')
-    parser.add_argument('--steps',action='store_true',help='Bake separate melee footwork pages')
+    variant=parser.add_mutually_exclusive_group()
+    variant.add_argument('--responses',action='store_true',help='Bake individual defensive actions')
+    variant.add_argument('--steps',action='store_true',help='Bake separate melee footwork pages')
     args=parser.parse_args()
     extra=['--steps'] if args.steps else []
+    if args.responses:
+        extra=['--responses']
+        if '--actors' not in sys.argv:
+            args.actors=list(ACTORS)
     if args.steps and '--actors' not in sys.argv:
         args.actors=[1,2,11,3,4,14]
     if args.steps and set(args.actors)-{1,2,11,3,4,14}:
@@ -26,6 +32,8 @@ def main():
         target=Path('game/assets/prince' if actor==1 else f'game/assets/rig19/hero{actor}')
         if args.steps:
             target=Path(f'game/assets/rig19/steps{actor}')
+        if args.responses:
+            target=Path(f'game/assets/rig19/responses{actor}')
         with tempfile.TemporaryDirectory(dir='builds') as folder:
             subprocess.run([sys.executable,'tools/prince/render.py',flag,*extra,'--out='+folder],check=True)
             files=sorted(Path(folder).iterdir())

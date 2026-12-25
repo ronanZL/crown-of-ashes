@@ -10,6 +10,9 @@ if '--steps' in sys.argv:
     from footwork import build
     motion_bank=build(actor,motion_bank)
     assert len(motion_bank)==126
+if '--responses' in sys.argv:
+    from pipeline import responses
+    motion_bank=responses(actor,motion_bank)
 if actor in WEAPONS:
     (base/'trace.json').write_text(json.dumps(traces(actor,motion_bank),allow_nan=False))
 rig=bpy.data.armatures.new(ACTORS[actor])

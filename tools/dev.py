@@ -124,6 +124,8 @@ def suites():
 
 def extended_suites():
     return [
+        ("counter19","m19d_arena/check.gd","M19D_ARENA failures=0"),
+        ("defense19","m19d/check.gd","M19D_OK 90"),
         ("travel19","m19c1/check.gd","M19C1_TRAVEL_OK"),
         ("play19","m19c1_play/check.gd","M19C1_PLAY_OK 194"),
         ("fx19","m19c1_fx/check.gd","m19c1_fx headless PASS"),

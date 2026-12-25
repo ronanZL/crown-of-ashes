@@ -51,8 +51,7 @@ func fighter() -> Dictionary:
         if counter_index==Counter.ARMOR:
             unit.armored = true
         if counter_index==Counter.PARRY and unit.kind not in ["sword","lance","axe"]:
-            unit.kind = "sword"
-            unit.weapon = "铁剑"
+            unit.preview_parry = true
     elif mount!=0:
         unit.on_foot = mount==1
         unit.mounted = mount>1
@@ -88,8 +87,8 @@ func sample() -> Dictionary:
         "counter":
             match counter_index:
                 Counter.ORIGINAL: events.append(strike(b,a,4))
-                Counter.LIGHT: events.append(strike(b,a,2))
-                Counter.HEAVY: events.append(strike(b,a,10,true))
+                Counter.LIGHT: events = [strike(b,a,2),normal]
+                Counter.HEAVY: events = [strike(b,a,10,true),normal]
                 Counter.ARMOR: events = [strike(b,a,3)]
                 Counter.SHIELD,Counter.PARRY: events = [strike(b,a,0)]
                 Counter.DUCK,Counter.LEAN,Counter.STEP: events = [strike(b,a,0,false,false)]
@@ -237,5 +236,5 @@ func draw(h: Control) -> void:
     elif actor==1 and weapon==0 and mount<=1:
         hint = "选「角色」换人，再用「步剑换人」切换三位剑士"
     if showing_reaction():
-        hint = "偏转格挡时，非剑枪斧武器临时换为铁剑" if counter_index==Counter.PARRY else "重复选择「反击」查看我方步战受击与闪避"
+        hint = "以当前装备演示偏转，战役中按实际武器判定" if counter_index==Counter.PARRY else "重复选择「反击」查看我方步战受击与闪避"
     h.label(hint+"　·　试演不影响战役与存档",84,676,744,18,h.IVORY)

@@ -21,6 +21,7 @@ static func _kind(event: Dictionary, victim: Dictionary, beat: Rhythm, down: boo
     var armored: bool = victim.get("armored",false) or Puppet.Stance.new(victim).armored
     if event.damage == 0:
         var blade: bool = victim.get("kind","") in ["sword","lance","axe"]
+        if victim.get("preview_parry",false): return "parry"
         if not armored and blade and beat.kind in ["sword","lance","axe","fist"]:
             return "parry"
         return "shield"
@@ -76,6 +77,19 @@ static func sample(event: Dictionary, victim: Dictionary, beat: Rhythm, t: float
                 offset.x = kick*(1.0 if event.crit else 1.32)
             else:
                 offset.x = kick
+    if beat.responding and not reduced:
+        # 实体图集已经画出屈膝、侧仰和重心转移。根位移只补足离开攻击线的距离。
+        match kind:
+            "light","heavy","armor":
+                if pose=="hurt":
+                    # 首个接触帧已有轻微受力，在停顿期保持，随后才释放重心。
+                    phase = lerpf(0.10,1.0,phase)
+                offset *= 0.22 if kind=="armor" else (0.50 if kind=="heavy" else 0.30)
+                if pose=="idle": offset = Vector2.ZERO
+            "shield","parry","lean","duck":
+                offset *= 0.25
+            "fall":
+                offset.x *= 0.40
     if reduced:
         offset = Vector2(offset.x*0.22,0)
     return {"reaction":kind,"pose":pose,"phase":phase,"offset":offset}

@@ -194,6 +194,12 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             var next_crit: bool = beat.linked and events[n+1].hit and events[n+1].crit
             beat.plan(event.hit,display.finishing,next_crit)
             feet.x = beat.exit_x
+        if not reduced and players.has(victim.id) and players[victim.id].prepare_responses():
+            var answers: bool = n+1<events.size() and events[n+1].source==victim.id and events[n+1].target==source.id
+            beat.defend(answers,display.finishing,event.crit or event.damage*3>=victim.max_hp)
+            if event.hit and event.damage==0:
+                var block := Reactions.sample(event,victim,beat,IMPACT,false,false)
+                beat.guard_point = players[victim.id].defense_point(block.reaction,ACTOR_SCALE)
         previous = event
         # 只读演出账本。已结算事件不再扣减，零耐久也不移除武器。
         var uses: int = remaining.get(source.id,source.get("durability",-1))
@@ -340,6 +346,8 @@ func gauges(index: int, t: float, alpha: float) -> void:
         title = "协 防"
     elif current.get("assist",false):
         title = "协 攻"
+    if beats[index].answering and elapsed>=beats[index].recovery:
+        title = "接 招"
     if victory!="" and elapsed>=victory_start:
         title = "收 势"
     draw_rect(Rect2(0, 0, 1280, 114), Color(INK, alpha * 0.94))
@@ -432,6 +440,14 @@ func _draw() -> void:
     var hit_pos := Vector2(beat.feet[1-attacker], FLOOR_Y-(161 if Puppet.mount_id(victim)>=0 else 140)*ACTOR_SCALE)
     if beat.cut!="" and beat.kind in ["lance","axe","fist"]:
         hit_pos.y = FLOOR_Y+players[striker.id].tip_at(beat.cut,0.6,ACTOR_SCALE).y
+    if beat.responding and not event.hit:
+        # 抬高落空射线，让箭和枪尖掠过闪避者的头肩。
+        if bow: hit_pos.y = FLOOR_Y-215*ACTOR_SCALE
+        elif beat.kind=="lance": hit_pos.y = FLOOR_Y-182*ACTOR_SCALE
+    var blocking := beat.guard_point!=Vector2.ZERO
+    var intercept := Vector2(beat.feet[1-attacker],FLOOR_Y)+beat.guard_point
+    if blocking:
+        hit_pos = intercept+Vector2(30*d if bow else 0.0,0)
     var shake := Vector2.ZERO
     var silhouette := prince.density==Prince.SILHOUETTE
     if landed and not reduced and not silhouette:
@@ -467,6 +483,9 @@ func _draw() -> void:
             elif beat.kind=="sword" and players.has(actor.id) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
             home.x = beat.foot_x(elapsed) if beat.stepping else lerpf(home.x,beat.planted[i],advance)
+            if blocking and not ranged:
+                # 进攻者止步于招架点，保留原骨架伸展量，收招再归位。
+                home.x -= d*(beat.guard_point.x-6.0)*smoothstep(0.04,0.40,t)*(1.0-smoothstep(0.61,0.98,t))
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
         var pos := home+shake
         var size := ACTOR_SCALE
@@ -513,6 +532,12 @@ func _draw() -> void:
             pose = state.pose
             if pose!="idle":
                 phase = state.phase
+            if beat.responding:
+                if beat.answering and elapsed>=beat.recovery:
+                    pose = "ready"
+                    phase = clampf(inverse_lerp(beat.recovery,beat.end,elapsed),0,1)
+                elif pose!="idle":
+                    pose = reaction
             recoil = state.offset*Vector2(d,1)
             pos += recoil
         var hp := hp_before(index,actor)
@@ -562,7 +587,8 @@ func _draw() -> void:
             var tip := hit_pos + shake + recoil - Vector2(26*d,0)
             arrow(tip, Vector2(d,0.08+vibration),1.0-smoothstep(0.67,0.82,t),true)
     if not silhouette:
-        Reactions.draw(self,event,victim,beat,t,hit_pos+shake-Vector2(22*d,0),d,knocked_down,reduced)
+        var spark := intercept if blocking else hit_pos-Vector2(22*d,0)
+        Reactions.draw(self,event,victim,beat,t,spark+shake,d,knocked_down,reduced)
     effects(event,t,hit_pos+shake)
     feedback(event,beat,t,hit_pos+Vector2(pan,0),d,knocked_down)
     gauges(index,t,smoothstep(0.45,1.0,zoom))
