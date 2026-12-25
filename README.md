@@ -2,14 +2,14 @@
 
 一款以方格战术与角色培养为双核心的原创单机 SRPG。十七岁的亡国王子夺回故土后，必须决定谁来承担这片大陆维持繁荣的代价。
 
-**M16 战场、部署与同伴故事体验版 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，选「开启战役」或按 Enter / 手柄 A。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
+**M17 战斗动画与演武场体验版 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，选「开启战役」或按 Enter / 手柄 A。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
 
 下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
 
-在 `zhaoray/dev` 继续开发时，先看[战场操作与战斗动画交接记录](docs/battle-motion.md)，其中包含换机启动步骤、已验证范围和待优化项。
+先看 [M17 试玩与验收](docs/m17.md) 或 [三段交锋录像](builds/CrownOfAshes-M17-preview.mp4)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
 
-- [Windows x64 解压包](builds/CrownOfAshes-M16-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
-- [Android 调试包](builds/CrownOfAshes-M16-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
+- [Windows x64 解压包](builds/CrownOfAshes-M17-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
+- [Android 调试包](builds/CrownOfAshes-M17-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
 - [序章实战录像](builds/CrownOfAshes-M16-preview.mp4) · [移动路径](builds/CrownOfAshes-M16-route.png) · [预测详情](builds/CrownOfAshes-M16-detail.png) · [像素营地](builds/CrownOfAshes-M16-camp.png) · [战前部署](builds/CrownOfAshes-M16-deploy.png) · [下屏战报](builds/CrownOfAshes-M16-lower-log.png)
 
@@ -23,7 +23,7 @@
 
 攻击默认从地图进入战斗特写。长按手柄 A 或 Enter 加速，松开恢复原速。按 Start 或 Tab 跳过本次演出，在主菜单「设置」中可切换为地图演出。[键盘和手柄对照表](docs/development.md)
 
-主菜单选择「演武场」，可逐一试看剑、枪、斧、弓、拳套的普通命中和暴击。建议先用普通速度。设置中可减少镜头晃动。
+主菜单选择「演武场」。中栏选招式，右栏选角色、坐骑和半速，点左栏武器立即试演。剑、枪、斧、弓、拳套、法器、杖、龙石均可试看。试演不消耗战役资源。
 
 **设计基线 v0.4**　已整理至第二十轮 Q317。Q1–237 由用户确认，Q238–300 和标注的执行补充由助手按授权选定，Q301–317 根据试玩反馈修订。以下内容含剧情及结局剧透。
 

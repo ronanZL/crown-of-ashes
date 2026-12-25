@@ -16,4 +16,4 @@ $godot = "D:\develop\game-tools\godot-4.8\Godot_v4.8-stable_win64_console.exe"
 
 主菜单进入演武场。上下选行，左右换栏，回车或 A 确认，Tab 或 Start 跳过，Esc 或 B 返回。点武器直接播放。中栏切换片段，右栏循环选择角色和骑乘，切换半速，按“开始试演”重播。初始按武器匹配角色，依次为艾德里安、艾琳娜、布鲁诺、莉娅、雷欧、诺埃尔、塞西莉亚和露弥娜。选定角色后可跨职业换武器。杖攻击等组合仅供演出，不代表战役判定。
 
-Match 为 HUD 注入同一份 Arena 实例。未注入时独立 HUD 保留旧五项。保留 `demo_<kind>` 和 `Duel.play`，新增 magic、staff、dragon。示例记录由独立阵容生成，不写入存档。播放前用 set 设置 `preview_speed`，收到 finished 后恢复原值。旧播放器没有该属性时，仅临时设置 speed。主控接线后复跑专项即可验证非默认值恢复。
+Match 为 HUD 注入同一份 Arena 实例。未注入时独立 HUD 保留旧五项。保留 `demo_<kind>` 和 `Duel.play`，新增 magic、staff、dragon。示例记录由独立阵容生成，不写入存档。播放前设置 `preview_speed`，等待 `Duel.play` 结束后恢复原值，专项覆盖自然结束与跳过。

@@ -2,7 +2,9 @@
 
 [战斗规则](battle.md) · [武器](equipment.md) · [时序](../game/battle/duel/rhythm.gd) · [角色动作](../game/battle/duel/puppet.gd)
 
-## 2026-12-25 开发进度
+下文保留 M17 开工前的设计依据和时序对照。已完成的动作调整、现行试演操作及待验项目见 [M17 战斗动画与演武场](m17.md)。
+
+## 2026-12-25 M17 开工前的开发进度
 
 日常开发分支为 `zhaoray/dev`。本轮从 M16 基线 `04b0d78` 继续开发，尚未合入 `main`。换机后建议先在演武场看剑、斧、弓，再进入白榆河试炼看反击与追击。
 
@@ -43,7 +45,7 @@ python tools/setup.py godot
 
 工具目录默认是 `D:\develop\game-tools`。没有 D 盘时，在安装和启动前为同一个 PowerShell 窗口设置 `$env:COA_TOOLS = "$HOME\game-tools"`。双击 BAT 时需确保它也能读取相同的环境变量。完整工具、导出模板和测试环境见[Windows 开发环境](development.md)。录像、截图、引擎和本机存档不随 Git 同步。
 
-## 待优化项与验收建议
+## M17 开工前的优化建议
 
 以下按建议顺序排列，动画观感仍待实机试玩确认。优先在常速下验证，再看加速和减少晃动模式。
 
