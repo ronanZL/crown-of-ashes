@@ -2,11 +2,10 @@ extends RefCounted
 
 const Faces = preload("res://assets/portraits/atlas.gd")
 const Roster = preload("res://progression/roster.gd")
-const Trial = preload("res://core/contracts/trial.gd")
+const Arena = preload("res://arena/selector.gd")
 const LABELS := ["平静","紧张","微笑","悲伤","愤怒","坚定","错愕","沉思"]
 const ACCENTS := ["fac566","8bc6ed","76dbdb","ff9869","9fdb98"]
-const LINES := ["我不能再失去任何人！","到此为止。","看准了！","给我让开！","找到破绽了。"]
-const SCENES := ["普攻接暴击","普通连击","双暴击","反击后追击","落空后追击","首击暴击"]
+const SCENES := ["普攻接暴击","普通连击","双暴击","反击后暴击追击","落空后追击","首击暴击","暴击接普攻"]
 var opened := false
 var hero := 1
 var expression := 0
@@ -32,17 +31,12 @@ func prepare(h: Control) -> void:
 
 # 与演武场及战役名册隔离，事件只供 Duel 播放。
 func sample() -> Dictionary:
-    var a := Roster.make(hero,Vector2i(2,5))
-    var b: Dictionary = Trial.roster()[8]
-    if a.kind=="bow":
-        b.merge({"kind":"bow","weapon":"钢弓"},true)
-    var events := []
-    for token: String in [["hit","crit"],["hit","hit"],["crit","crit"],["hit","counter","crit"],
-            ["miss","hit"],["crit"]][scene]:
-        var reverse := token=="counter"
-        events.append({"source":b.id if reverse else a.id,"target":a.id if reverse else b.id,
-            "crit":token=="crit","hit":token!="miss","damage":0 if token=="miss" else (10 if token=="crit" else 4)})
-    return {"a":a,"b":b,"events":events}
+    var player := Arena.new()
+    player.actor = Arena.HEROES.find(hero)+1
+    player.weapon = Arena.KINDS.find(Roster.make(hero,Vector2i.ZERO).kind)
+    player.scene = Arena.SCENE_KEYS.find(["pair","follow","follow","follow","follow","critical","follow"][scene])
+    player.follow_index = [0,0,2,4,3,0,1][scene]
+    return player.sample()
 
 
 func draw(h: Control) -> void:
@@ -68,5 +62,5 @@ func draw(h: Control) -> void:
         var height := roundi(w*tex.get_height()/float(tex.get_width()))
         h.draw_texture_rect(tex,Rect2(x+(372-w)*0.5,480-height,w,height),false)
         h.box(x,480,372,2,col)
-    h.label("「"+LINES[hero-1]+"」",62,526,1156,24,h.IVORY,h.CENTER,true)
+    h.label("「"+Faces.CRIES[hero-1]+"」",62,526,1156,24,h.IVORY,h.CENTER,true)
     h.label("选择神态与招式，再试演当前人物。试演不影响战役。",64,660,750,18,h.MUTED)

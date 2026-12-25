@@ -111,7 +111,9 @@ func advance(t: float) -> float:
         return 0.0
     # 先踩稳再出手，斧头在举到最高处时已结束迈步。
     var plant := 0.28 if kind=="axe" else (0.42 if kind=="sword" else 0.40)
-    var p := clampf(inverse_lerp(0.035,plant,t),0,1)
+    # 剑暴击的举剑动作留在原地，到送肩时再踏出。
+    var launch := 0.235 if kind=="sword" and tier>0 else 0.035
+    var p := clampf(inverse_lerp(launch,plant,t),0,1)
     return lerpf(p,smoothstep(0,1,p),0.48)
 
 

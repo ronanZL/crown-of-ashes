@@ -124,6 +124,10 @@ def suites():
 
 def extended_suites():
     return [
+        ("cast18","m18_cast/check.gd","M18_CAST failures=0"),
+        ("reel18","m18_cast/reel.gd","M18_REEL_OK"),
+        ("stance18","m18_stance/check.gd","M18_STANCE_OK"),
+        ("theatre18","m18_theatre/check.gd","M18_THEATRE failures=0"),
         ("exchange17","integration/m17_exchange.gd","M17_EXCHANGE_OK"),
         ("pose17","m17_pose/check.gd","M17_POSE_OK"),
         ("reactions17","m17_reactions/check.gd","M17_REACTIONS_OK"),

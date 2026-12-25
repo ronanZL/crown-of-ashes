@@ -63,6 +63,7 @@ var dual_active := false:
 
 
 var pulse := 0.0
+var speech_start := 0.0
 var opening_time := 0.0
 var tick := -1
 
@@ -221,7 +222,9 @@ func choose(key: String) -> void:
 
 func refresh(data: Dictionary) -> void:
     var arrived: bool = data.mode=="moved" and mode!="moved"
-    if mode!=data.mode or (mode=="dialogue" and view.get("page")!=data.get("page")):
+    if data.mode=="dialogue" and (mode!="dialogue" or view.get("page")!=data.get("page")):
+        speech_start = pulse
+    if mode!=data.mode:
         opening_time = 0.0
     if mode!=data.mode or data.get("confirmation","")!="":
         floating.tray = false
@@ -588,7 +591,7 @@ func draw_page() -> void:
         label(view.message,233,555 if view.saving else 601,814,16,RED,CENTER)
         return
     if mode == "dialogue":
-        preload("res://direction/story.gd").draw(self,view,opening_time)
+        preload("res://direction/story.gd").draw(self,view,pulse,pulse-speech_start)
         return
     if mode in ["victory","defeat"]:
         result()

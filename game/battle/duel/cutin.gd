@@ -8,6 +8,12 @@ const LIGHT := Color("fff6d9")
 
 # 纹章从中轴向外逐行绘制，亮面、暗面分别用两种色阶。
 const SEALS := {
+    "anvil": [
+        "  #","  ##"," ##"," #","  #","#","           +","         +",
+        "+++++++++++","##########","#########","#######","#####","####","###","###","####","#####","#######","#######"],
+    "leaf": [
+        "#","##","###","# ##","#  ##","#   ##","#    ##","##   ##","# #   ##",
+        "#  #  ##","#   ###","#    ##","#    ##","#   ##","#  ##","# ##","###","##","#","#"],
     "dawn": [
         "#", "#", "#    +", "##  +", "## #", "#####    +",
         "#++### ##", "  ++####", "   ++##", "    +###",
@@ -75,6 +81,10 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
     var motion := 0.5 if reduced else p
     var style := Puppet.Stance.new(u)
     var hue := style.hue if style.mark!="" else (Color("ff8965") if attacker else Color("64e9e0"))
+    var mark := style.mark
+    if u.team==0 and u.id in [4,5]:
+        hue = Color("ffa45e") if u.id==4 else Color("82dfad")
+        mark = "anvil" if u.id==4 else "leaf"
     var d := 1 if attacker==0 else -1
     var origin := Vector2(640,382)
     var mirror := Vector2(d,1)
@@ -101,7 +111,7 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
         var tone := Color(hue,0.62*a) if radius==140 else Color(INK,0.85*a)
         duel.draw_colored_polygon(PackedVector2Array([Vector2.UP*radius,Vector2.RIGHT*radius,
             Vector2.DOWN*radius,Vector2.LEFT*radius]),tone)
-    seal(duel,style.mark,hue,a,beat.tier)
+    seal(duel,mark,hue,a,beat.tier)
     for side in [-1,1]:
         for j in 3:
             var x: int = side*(160+j*25)
@@ -151,5 +161,5 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
         duel.draw_rect(Rect2(i*32-640,y+10,32,2),Color(LIGHT,a))
     duel.draw_set_transform(Vector2.ZERO)
     if study and beat.chain_mode!="double":
-        var line: String = preload("res://ui/folio.gd").LINES[u.id-1]
+        var line: String = Portraits.CRIES[u.id-1]
         duel.caption(line,center.x,589,29,Color(LIGHT,a))

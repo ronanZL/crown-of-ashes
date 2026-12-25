@@ -411,14 +411,14 @@ func _draw() -> void:
         elif beat.counter:
             ready = 1.0-smoothstep(0,0.18,t)
         var link := 0.0
-        if i==attacker and beat.kind=="sword":
+        if i==attacker and beat.kind in Puppet.Keys.BRIDGE:
             if beat.follow:
                 link = 1.0-smoothstep(0.0,0.26,t)
             if beat.chained and beats[index+1].follow:
                 link += smoothstep(0.61,0.96,t)
         puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
             hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
-            absf(beat.planted.y-beat.planted.x),0.0,link,reaction)
+            absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "")
         if i == attacker:
             missile = puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)

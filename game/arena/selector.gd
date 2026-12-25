@@ -23,8 +23,9 @@ var slow := false
 
 func fighter() -> Dictionary:
     var unit := Roster.make(HEROES[weapon] if actor==0 else HEROES[actor-1],Vector2i(2,5))
-    unit.kind = KINDS[weapon]
-    unit.weapon = "治疗杖" if unit.kind=="staff" else Roster.EQUIPPED[HEROES[weapon]]
+    if unit.kind!=KINDS[weapon] or KINDS[weapon]=="staff":
+        unit.kind = KINDS[weapon]
+        unit.weapon = "治疗杖" if unit.kind=="staff" else Roster.EQUIPPED[HEROES[weapon]]
     if mount!=0:
         unit.mounted = mount>1
         unit.mount = BEASTS[mount]
@@ -131,7 +132,7 @@ func draw(h: Control) -> void:
         h.label(["武 器   /   立即试演","招 式   /   选择片段","出 场   /   试演配置"][i],106+348*i,142,302,18,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     var u := fighter()
     h.box(802,155,372,161,Color("1d354c"))
-    h.draw_texture_rect(Portraits.portrait(u.id,"resolve"),Rect2(810,161,132,154),false)
+    h.draw_texture_rect(Portraits.display(u.id,"resolve"),Rect2(810,161,132,154),false)
     h.label(u.name,952,202,213,27,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
     h.label(u.role+"  ·  "+u.weapon,952,244,213,19,h.BLUE)
     var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]

@@ -447,6 +447,8 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
     canvas.draw_texture_rect_region(Body,Rect2(-13,-16,14,64),Rect2(0,row*64,14,64),tint)
     canvas.draw_set_transform_matrix(head)
     canvas.draw_texture_rect_region(Body,Rect2(-11,-30,51,64),Rect2(13,row*64,51,64),tint)
+    if row<5 and u.team==0:
+        insignia(crit,action=="hurt")
     if kind == "dragon":
         piece(13,neck.round(),head_angle,Vector2(24,30))
     if kind == "bow":
@@ -478,6 +480,34 @@ func draw(node: Node2D, u: Dictionary, foot: Vector2, scale: float, action: Stri
 
 
 # 逐行画像素盾牌，窄边转正，盾脊跟随前臂。
+# 跟随头部骨骼。色块以颈部为原点，避免转身时眼神和发饰脱离。
+func insignia(critical: bool, hurt: bool) -> void:
+    match row:
+        0:
+            canvas.draw_rect(Rect2(-2,-19,3,5),Color("154ba6")*tint)
+            canvas.draw_rect(Rect2(-1,-19,1,2),Color("b9eaff")*tint)
+        1:
+            canvas.draw_line(Vector2(-10,-13),Vector2(-3,-16),Color("c6c2cd")*tint,2)
+            canvas.draw_line(Vector2(3,-8),Vector2(1,-5),Color("994b3f")*tint,1)
+        2,4:
+            var silver := Color("fff4ce")*tint
+            for i in 3:
+                var feather := Vector2(-6-i,-12-i)
+                canvas.draw_line(feather,feather+Vector2(-4-i,-1-i),silver,1.6)
+            canvas.draw_rect(Rect2(-8,-13,3,3),Color("196555" if row==4 else "3d59a0")*tint)
+        3:
+            # 年轻铁匠的下巴、斜向擦痕与发力时的口型。
+            var shadow := Color("a55c43")*tint
+            canvas.draw_colored_polygon(PackedVector2Array([Vector2(0,-8),Vector2(9,-5),
+                Vector2(9,0),Vector2(5,2),Vector2(0,-2)]),shadow)
+            canvas.draw_colored_polygon(PackedVector2Array([Vector2(1,-8),Vector2(8,-6),
+                Vector2(8,-2),Vector2(5,-1),Vector2(1,-4)]),Color("d28a5f")*tint)
+            canvas.draw_line(Vector2(0,-5),Vector2(3,-7),shadow,1)
+            canvas.draw_rect(Rect2(6,-5,3,2 if critical or hurt else 1),Color("552333")*tint)
+    if critical:
+        canvas.draw_rect(Rect2(7,-10,1,1),Color("fffad8")*tint)
+
+
 func shield(center: Vector2, strength: float) -> void:
     canvas.draw_set_transform_matrix(base*Transform2D(-0.13,center.round()))
     for y in range(-18,19):

@@ -116,7 +116,7 @@ static func emotion(speech: Dictionary, active: bool, time: float) -> String:
     return result
 
 
-static func draw(hud, view: Dictionary, elapsed: float) -> void:
+static func draw(hud, view: Dictionary, elapsed: float, line_time: float = -1.0) -> void:
     var speech: Dictionary = view.speech
     var pair := casting(view)
     var time := -1.0 if view.get("reduced",false) else elapsed
@@ -133,7 +133,7 @@ static func draw(hud, view: Dictionary, elapsed: float) -> void:
         if pair[i] == "":
             continue
         var active: bool = pair[i] == speech.speaker
-        var expression := emotion(speech,active,time)
+        var expression := emotion(speech,active,time if time<0 or line_time<0 else line_time)
         var id := Book.NAMES.find(pair[i])
         if expression not in (Faces.EXPRESSIONS if id in range(1,6) else Faces.MOODS):
             expression = "neutral"

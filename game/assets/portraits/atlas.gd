@@ -10,6 +10,7 @@ const STUDIES := [
     preload("res://assets/cast/hero3.png"), preload("res://assets/cast/hero4.png"),
     preload("res://assets/cast/hero5.png")]
 const EXPRESSIONS := MOODS + ["shock", "closed", "critical"]
+const CRIES := ["我不能再失去任何人！","到此为止。","看准了！","给我让开！","找到破绽了。"]
 static var _studies: Dictionary = {}
 
 

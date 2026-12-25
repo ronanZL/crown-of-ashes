@@ -74,7 +74,7 @@ func run() -> void:
         for j in 8:
             click(h.buttons.folio_mood)
             check(h.folio.expression==(j+1)%8,"切换神态")
-        for j in 6:
+        for j in h.folio.SCENES.size():
             click(h.buttons.folio_play)
             duel.set_process(false)
             check(duel.visible and duel.demo and duel.units[0].id==hero,"试演")
@@ -90,6 +90,8 @@ func run() -> void:
                 check(last.chain_mode=="riposte" and not last.follow,"防守后再攻")
             if j==4:
                 check(last.chain_mode=="miss" and last.follow,"挥空后衔接")
+            if j==6:
+                check(last.follow and last.tier==0 and duel.beats[0].tier>0,"暴击接普攻")
             if j in [0,1,5]:
                 duel.elapsed = lerpf(last.cue,last.contact,0.61)
                 duel.queue_redraw()
@@ -111,7 +113,15 @@ func run() -> void:
     var v: Dictionary = h.view.duplicate(true)
     v.merge({"mode":"dialogue","chapter":0,"title":first.title,"page":"2 / 10","opening":true,"speech":first.intro[1]},true)
     h.refresh(v)
-    h.opening_time = 1.05
+    await create_timer(0.24).timeout
+    h.speech_start = h.pulse-1.05
+    h.queue_redraw()
     await shot("story")
+    v = v.duplicate(true)
+    v.merge({"opening":false,"page":"2 / 3","speech":first.outro[1]},true)
+    h.refresh(v)
+    check(h.speech_start==h.pulse,"翻页重置情绪计时")
+    h.speech_start = h.pulse-1.15
+    await shot("news")
     print("M18_CAST failures=",failures)
     quit(int(failures>0))
