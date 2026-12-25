@@ -6,6 +6,8 @@ import importlib
 ACTORS = {1: 'Adrian', 2: 'Roland', 11: 'Kyle'}
 WEAPONS = {3:('lance','lance'),4:('axe','axe'),5:('bow','arrow'),14:('fist','arrow'),
            7:('magic','arcane'),10:('staff','arcane'),26:('dragon','arcane')}
+STYLES = {2:'blades',11:'blades',3:'guards',4:'guards',5:'strikers',14:'strikers',
+          7:'mystics',10:'mystics',26:'mystics'}
 ACTORS.update({i:kind.title() for i,(kind,_) in WEAPONS.items()})
 
 
@@ -42,6 +44,7 @@ def bind(actor,parts,frames):
         kind,module=WEAPONS[actor]
         sequence=[name for name,_ in motion]
         parts,motion=importlib.import_module(module).bind(kind,parts,motion)
+        motion=importlib.import_module(STYLES[actor]).personalize(actor,motion)
         if [name for name,_ in motion]!=sequence:
             raise ValueError('Weapon changed clip timing')
         if tuple(parts)[:len(bones)]!=bones:
@@ -51,6 +54,7 @@ def bind(actor,parts,frames):
         from look import dress
         from body import adapt
         source=[name for name,_ in motion]
+        motion=importlib.import_module(STYLES[actor]).personalize(actor,motion)
         parts,motion=adapt(dress(parts,actor),motion,actor)
         if source!=[name for name,_ in motion]:
             raise ValueError('Retargeting changed clip timing')
@@ -61,4 +65,14 @@ def bind(actor,parts,frames):
     for i,(name,pose) in enumerate(motion):
         if set(pose)!=set(bones) or not np.isfinite(np.array([pose[b] for b in bones])).all():
             raise ValueError((name,i,'Invalid pose'))
+    starts={}
+    for i,(name,_) in enumerate(motion):
+        starts.setdefault(name,i)
+    for after,before in [('follow','strike'),('miss','strike'),('second','strike'),
+                         ('draw','critical'),('finish','critical')]:
+        end=motion[starts[before]+(39 if before=='strike' else 47)][1]
+        start=motion[starts[after]][1]
+        for bone in bones:
+            if not np.allclose(start[bone],end[bone],rtol=0,atol=1e-5):
+                raise ValueError((actor,after,bone,'Broken link'))
     return parts,motion

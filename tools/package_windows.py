@@ -11,7 +11,7 @@ from dev import BUILD, ROOT
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("milestone", choices=[f"M{i}" for i in range(4, 18)] + ["M15-A","M15-B","M15-C","M18-A","M18-A1","M18-B","M18-C","M18-D","M18-E","M19-A","M19-B"] + ["M16-"+part for part in "ABCDE"])
+    parser.add_argument("milestone", choices=[f"M{i}" for i in range(4, 18)] + ["M15-A","M15-B","M15-C","M18-A","M18-A1","M18-B","M18-C","M18-D","M18-E","M19-A","M19-B","M19-C"] + ["M16-"+part for part in "ABCDE"])
     tag = parser.parse_args().milestone
     target = ROOT / "builds" / f"CrownOfAshes-{tag}-Windows-x64.zip"
     with tempfile.TemporaryDirectory(prefix="灰烬王冠 验收 ",dir=target.parent) as tmp:

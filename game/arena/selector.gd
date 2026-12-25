@@ -183,7 +183,10 @@ func draw(h: Control) -> void:
     var u := fighter()
     h.box(802,155,372,161,Color("1d354c"))
     h.draw_texture_rect(Portraits.display(u.id,"resolve"),Rect2(810,161,132,154),false)
-    h.label(u.name,952,202,213,27,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var signature: bool = Prince.standard_actor(u) or (Prince.eligible(u) and HEIGHTS[model]==Prince.EDGE)
+    h.label(u.name,952,190 if signature else 202,213,27,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+    if signature:
+        h.label(Prince.Rhythm.Style.NOTES[u.id],952,217,213,17,h.MUTED)
     h.label(u.role+"  ·  "+u.weapon,952,244,213,19,h.BLUE)
     var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]
     if SCENE_KEYS[scene]=="defeat": title = FINISH[finish_index]
@@ -191,7 +194,7 @@ func draw(h: Control) -> void:
     var hint := "选「步剑换人」轮换艾德里安、罗兰、凯尔"
     if weapon!=0:
         if Prince.standard_actor(u):
-            hint = "标准步战 · "+u.name+"　可开启慢动作查看发力和收招"
+            hint = "个人步战 · "+u.name+"　可开启慢动作查看发力和收招"
         else:
             hint = "角色选「随武器」、骑乘选「步战」可查看标准动作"
     elif actor==0 and weapon==0 and mount==0:

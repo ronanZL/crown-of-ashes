@@ -85,6 +85,8 @@ func finish_pose() -> void:
     victory_duration = 0.36 if reduced else float({"cool":0.65,"critical":1.03,"boss":1.55,"tired":0.85,"somber":1.0}[victory])
     if not reduced and players.has(winner.id):
         victory_duration = maxf(1.16,victory_duration)
+        if players[winner.id].modern() and victory not in ["tired","somber"]:
+            victory_duration = maxf(1.16,victory_duration*Rhythm.Style.tempo(winner.id).w)
     ending += victory_duration
 
 var field: Node2D
@@ -173,6 +175,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
         display.finishing = event.hit and event.damage>=hp_before(beats.size(),victim)
         if players.has(source.id) and players[source.id].modern():
             display.bank = true
+            display.performer = source.id
             display.same_next = n+1<events.size() and events[n+1].source==event.source and events[n+1].target==event.target
         var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)
@@ -448,8 +451,8 @@ func _draw() -> void:
         var home := Vector2(beat.feet[i],FLOOR_Y)
         var advance := beat.advance(t)
         if i==attacker:
-            if beat.thrust():
-                advance = smoothstep(0.80*IMPACT,IMPACT,t)
+            if beat.kind=="sword" and beat.cut!="":
+                advance = Rhythm.Style.step(actor.id,beat.thrust(),t)
             elif beat.kind=="sword" and players.has(actor.id) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
             home.x = lerpf(home.x,beat.planted[i],advance)

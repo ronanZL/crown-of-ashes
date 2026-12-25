@@ -124,6 +124,7 @@ def suites():
 
 def extended_suites():
     return [
+        ("styles19","m19c/check.gd","M19C_OK 30"),
         ("weapons19","m19b/check.gd","M19B_OK cases=88"),
         ("rig19","m19_runtime/check.gd","M19_RUNTIME_OK real"),
         ("arena19","m19_arena/check.gd","M19_ARENA failures=0"),

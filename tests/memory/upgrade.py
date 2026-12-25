@@ -77,7 +77,7 @@ def launch(game, args, marker):
 
 for rev, chapter in [("e26498c", 0), ("bc7a603", 4), ("fa0f9f4", 5), ("4f1a937", 5),
                      ("ed96c06", 5), ("04b0d78", 5), ("b276f73", 5), ("fbdfa06", 5),
-                     ("7746fb3", 5)]:
+                     ("7746fb3", 5), ("a7f324c", 5)]:
     with tempfile.TemporaryDirectory(dir=ROOT / "builds", prefix="旧版本回归 ") as temp:
         path = Path(temp)
         old = path / "previous.zip"

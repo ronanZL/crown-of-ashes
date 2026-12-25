@@ -1,6 +1,7 @@
 extends RefCounted
 
 # 首击准备、命中停顿、末击收势、受击幅度、震屏、近战间距、贴身准备、衔接收势。
+const Style = preload("res://battle/duel/rig19/style.gd")
 const PROFILES := {
     "sword": [0.58, 0.075, 0.46, 24.0, 4.0, 246.0, 0.28, 0.16],
     "lance": [0.66, 0.095, 0.50, 30.0, 5.0, 286.0, 0.34, 0.18],
@@ -89,10 +90,15 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
         # 连击不回到待机。暴击蓄力 0.24 秒，停 0.24 秒，突刺 0.12 秒。
         prep = 0.60 if thrust() else (0.43 if follow else 0.58)
         if cut=="finish": prep = 0.54
+    var tempo := Style.tempo(event.get("performer",0))
+    prep *= tempo.y if follow else tempo.x
+    if follow and cut!="" and kind=="fist":
+        # 交替手至少保留十三帧左右的换肩时间。
+        prep = maxf(prep,0.22)
     contact = cue + prep
     release = contact
     if event.hit:
-        release += 0.09 if cut!="" and kind=="sword" else float(spec[1])
+        release += (0.09 if cut!="" and kind=="sword" else float(spec[1]))*tempo.z
         if crit:
             release += 0.085 + (tier-1)*0.025
         # 终结由展示事件指定。与暴击叠加时缩短额外停顿。
@@ -101,7 +107,7 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
     var recover: float = spec[2]
     if chained:
         recover = spec[7]
-    end = release + recover
+    end = release + recover*tempo.w
     recoil = spec[3] * (1.25 + 0.1*tier if crit else 1.0)
     shake = spec[4] * (1.4 if crit else 1.0)
 
