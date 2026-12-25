@@ -18,9 +18,22 @@ func run() -> void:
     var frame := 0
     game.hud.choose("gallery")
     await create_timer(0.35).timeout
-    for key: String in ["arena_defeat","arena_critical","arena_follow","arena_follow","arena_follow"]:
+    var victories := "--victories" in OS.get_cmdline_user_args()
+    var keys := ["arena_defeat","arena_critical","arena_follow","arena_follow","arena_follow"]
+    var index := 0
+    if victories:
+        keys.fill("arena_defeat")
+    for key: String in keys:
         game.hud.choose(key)
         game.hud.choose("arena_play")
+        if victories:
+            var expected: String = ["cool","critical","boss","tired","somber"][index]
+            if game.duel.victory!=expected:
+                push_error("胜姿顺序错误 "+expected)
+                quit(1)
+                return
+            print(expected," ",frame)
+            index += 1
         while game.duel.visible:
             await RenderingServer.frame_post_draw
             if root.get_texture().get_image().save_png(folder+"/%04d.png"%frame)!=OK:

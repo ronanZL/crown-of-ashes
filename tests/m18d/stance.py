@@ -23,7 +23,7 @@ for name in ['cool','flash','boss','tired','somber']:
     for i in range(start,start+n):
         visible=[k for k in ['OpenL','SoftL','TightL','LegacyL'] if np.linalg.norm(m[i,names.index(k),:3,0])>.5]
         assert len(visible)==1
-        hull={b:tree(b,i) for b in ['Chest','Waist','Hem','Sword','ThighL']}
+        hull={b:tree(b,i) for b in ['Chest','Waist','Hem','Sword','ThighL','ThighR']}
         for bone in ['CuffL',visible[0],'CuffR','Sword']:
             arm=tree(bone,i)
             for b,obj in hull.items():
