@@ -124,6 +124,11 @@ def suites():
 
 def extended_suites():
     return [
+        ("exchange17","integration/m17_exchange.gd","M17_EXCHANGE_OK"),
+        ("pose17","m17_pose/check.gd","M17_POSE_OK"),
+        ("reactions17","m17_reactions/check.gd","M17_REACTIONS_OK"),
+        ("tempo17","m17_tempo/check.gd","M17_TEMPO_OK"),
+        ("arena17","m17_arena/check.gd","M17_ARENA failures=0"),
         ("battle_input","integration/battle_input.gd","BATTLE_INPUT_OK"),
         ("play16","integration/m16_play.gd","M16_PLAY_OK"),
         ("screen16","m16_mobile/campaign.gd","M16_CAMPAIGN_SCREEN_OK","--mobile","--test-settings"),

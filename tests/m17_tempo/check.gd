@@ -2,17 +2,13 @@ extends SceneTree
 
 const Rhythm = preload("res://battle/duel/rhythm.gd")
 const Trial = preload("res://core/contracts/trial.gd")
-const Cutin = preload("res://battle/duel/cutin.gd")
-
-class Preview extends "res://battle/duel/duel.gd":
-    func critical_cue(beat: Rhythm, attacker: int, u: Dictionary) -> void:
-        Cutin.draw(self,beat,attacker,u)
+const Duel = preload("res://battle/duel/duel.gd")
 
 class Board extends Node2D:
     var actors := preload("res://assets/vanguard/actors.gd").new()
     var _view := {"rows":Trial.ROWS,"flags":{}}
 
-var duel := Preview.new()
+var duel := Duel.new()
 var board := Board.new()
 var failed := false
 

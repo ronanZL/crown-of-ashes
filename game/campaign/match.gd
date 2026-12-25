@@ -1335,18 +1335,11 @@ func showcase(kind: String) -> void:
         hud.refresh(hud.view)
     var sample := arena.sample()
     var old_speed: float = duel.speed
-    var previous: Variant = duel.get("preview_speed")
-    var rate := 0.5 if arena.slow else 1.0
-    if previous!=null:
-        duel.set("preview_speed",rate)
-    # 兼容尚未接入 preview_speed 的播放器。
-    duel.play(board,sample.a,sample.b,sample.events,false,true)
-    if previous==null:
-        duel.speed = rate
-    await duel.finished
+    var previous := duel.preview_speed
+    duel.preview_speed = 0.5 if arena.slow else 1.0
+    await duel.play(board,sample.a,sample.b,sample.events,false,true)
     duel.speed = old_speed
-    if previous!=null:
-        duel.set("preview_speed",previous)
+    duel.preview_speed = previous
 
 
 func _unhandled_input(event: InputEvent) -> void:

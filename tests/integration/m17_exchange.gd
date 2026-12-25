@@ -24,6 +24,37 @@ func stroke(a: Dictionary, b: Dictionary, damage: int, crit := false) -> Diction
     return {"source":a.id, "target":b.id, "damage":maxi(0,damage), "crit":crit, "hit":damage>=0}
 
 
+func input_check() -> void:
+    game.start()
+    game.mode = "busy"
+    var a: Dictionary = game.army[0]
+    var b: Dictionary = game.army[3]
+    a.pos = Vector2i(5,3)
+    var events := [stroke(a,b,5),stroke(b,a,3),stroke(a,b,6,true)]
+    var duel := game.duel
+    contacts.clear()
+    game.present_exchange(a,b,events)
+    var press := InputEventJoypadButton.new()
+    press.button_index = JOY_BUTTON_A
+    press.pressed = true
+    root.push_input(press,true)
+    for i in 23:
+        await process_frame
+    check(duel.visible and duel.boost,"长按加速")
+    press.pressed = false
+    root.push_input(press,true)
+    await process_frame
+    check(duel.visible and not duel.boost,"松开恢复")
+    for i in 240:
+        if not contacts.is_empty(): break
+        await process_frame
+    check(contacts==["sword"] and b.hp==18,"命中反馈不重复扣血")
+    pad(JOY_BUTTON_START)
+    check(not duel.visible and a.hp==17 and b.hp==7 and game.hidden_ids.is_empty(),"中途跳过结算一次")
+    duel.skip()
+    check(a.hp==17 and b.hp==7,"重复跳过不影响战局")
+
+
 func exchange(label: String, a: Dictionary, b: Dictionary, events: Array) -> void:
     game.mode = "busy"
     game.refresh()
@@ -87,6 +118,8 @@ func run() -> void:
     game.fast = false
     game.duel.impact.connect(func(kind: String,_critical: bool) -> void:
         if kind!="glint": contacts.append(kind))
+    if not film:
+        await input_check()
     for offset in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
         check(Crossing.bearing(Vector2i.ONE,Vector2i.ONE+offset*2)==offset,"地图朝向")
     game.start()
@@ -110,6 +143,8 @@ func run() -> void:
     game.start()
     game.duel.reduced = true
     game.fast = true
-    await exchange("still",game.army[3],game.army[2],[stroke(game.army[3],game.army[2],8,true)])
+    game.army[2].pos = Vector2i(5,3)
+    if not film:
+        await exchange("still",game.army[3],game.army[2],[stroke(game.army[3],game.army[2],8,true)])
     print("M17 samples ",shots," frames ",sequence)
     finish_suite("M17_EXCHANGE_OK")
