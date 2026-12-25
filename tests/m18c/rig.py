@@ -4,7 +4,7 @@ import numpy as np
 D=np.load('builds/mesh.npz')
 rig=bpy.data.objects['Adrian']
 names=list(rig.pose.bones.keys())
-assert len(names)==23 and bpy.context.scene.frame_end==757
+assert len(names)==27 and bpy.context.scene.frame_end==757
 print('bones',len(names),'frames',bpy.context.scene.frame_end)
 errors=[]
 for frame in range(1,758):

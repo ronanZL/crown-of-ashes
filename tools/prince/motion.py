@@ -17,6 +17,48 @@ def ik(m,b,c,a,target,pole,h,k):
     for key,p,q in [(b,a,joint),(c,joint,a+l*u)]:
         m[key]=T(p)@Z.rotation_difference(q-p).to_matrix().to_4x4()
 
+# Arm pitch comes from the silhouette, with a slight forearm turn toward
+# the viewer. Keep the elbow outside the ribs throughout the sword flick.
+def free_arm(m, name, t, finish):
+    cuff = m['CuffL']
+    style = 'LegacyL'
+    if finish:
+        amp = dict(cool=1,flash=1.22,boss=.86,tired=.38,somber=.15)[name]
+        open_arm = smooth(0,.27,t)
+        swing = smooth(.28,.56,t)*(1-smooth(.56,.91,t))
+        trail = smooth(.35,.63,t)*(1-smooth(.63,.97,t))
+        rest = smooth(.55,.98,t)
+        tired = name=='tired'
+        upper = V(.48+.24*swing*amp, .14+.11*swing, -.88+.12*swing*amp)
+        lower = V(.17+.46*trail*amp, -.17-.07*trail, -.97+.18*trail*amp)
+        if name in ('tired','somber'):
+            lower.x -= .06*rest
+            upper.x -= .04*rest
+        shoulder = m['ArmL'].translation
+        shoulder.z -= open_arm*(1.8+(.8 if tired else 0)*rest)
+        for bone,direction,length in [('ArmL',upper,30),('CuffL',lower,27)]:
+            # Approach the same ready hand position from outside the belt.
+            old = V(.48,.23,-.88) if bone=='ArmL' else V(-.42,-.88,.18)
+            old.normalize()
+            axis = old.slerp(direction.normalized(),open_arm).normalized()
+            m[bone] = T(shoulder)@Z.rotation_difference(axis).to_matrix().to_4x4()
+            shoulder += axis*length
+        cuff = m['CuffL']
+        if t>=.12:
+            style = 'SoftL' if t<.28 else 'OpenL'
+            if t>=.73 and name not in ('tired','somber'):
+                style = 'TightL' if name in ('flash','boss') else 'SoftL'
+    # The local finger axis follows the wrist; thumb points toward the camera.
+    z = (cuff.to_3x3()@Z).normalized()
+    y = z.cross(V(0,1,0)).normalized()
+    x = y.cross(z)
+    hand = T(cuff@V(0,0,23))@Matrix((x,y,z)).transposed().to_4x4()
+    hand = hand@R(.98 if style!='OpenL' else .66,'Z')@Matrix.Diagonal((1.18,1.12,1.08,1))
+    hidden = T(cuff@V(0,0,18))@Matrix.Scale(.00001,4)
+    for key in ('LegacyL','OpenL','SoftL','TightL'):
+        m[key] = (cuff if key=='LegacyL' else hand) if key==style else hidden
+
+
 def pose(name,t):
     m={}
     action=name in sword.ATTACKS
@@ -38,8 +80,8 @@ def pose(name,t):
         turn=-.23*sweep+.26*lift
         if name=='boss':twist+=.18*smooth(.58,1,t)
         if name=='somber':
-            angle=.48-1.13*smooth(.12,.93,t)
-            grip=V(26,-21,96)+V(-2,0,-8)*sweep
+            angle=.48-1.19*smooth(.12,.93,t)
+            grip=V(26,-21,96)+V(-12,-7,-15)*smooth(.12,.78,t)
             twist=-.15*sweep
         bob=-3*brake*weight-3*sweep
         duck={'boss':-.16,'somber':.4,'tired':.56}.get(name,0)*sweep
@@ -52,6 +94,11 @@ def pose(name,t):
         grip+=V(-12,-1,28)*stagger
         angle+=stagger*1.09
         turn=stagger*.35
+    if finish:
+        settle=smooth(.51,.92,t)
+        bob+=settle*dict(cool=7.4,flash=7.2,boss=7.6,tired=3.6,somber=6)[name]
+        lean-=.06*settle
+        turn+=.09*settle
     yaw=-1.02+1.0*turn+.25*reach
     hip=V(-6*stagger+7*reach,0,91+bob)
     waist=T(hip)@R(yaw*.78,'Z')
@@ -80,6 +127,7 @@ def pose(name,t):
         elbow=V(-.6,s*.7,-1).lerp(V(-1.1,-.48,.12) if name in ('critical','second','riposte') else V(-.25,-1,-.37),smooth(0,.21,t)*(1-smooth(.75,1,t))) if action and s<0 else V(-.6,s*.55,-1)
         ik(m,'Arm'+side,'Cuff'+side,chest@V(0,s*20,30),grip if s<0 else palm,elbow,30,27)
     sword.cut_arm(m,name,t)
+    free_arm(m,name,t,finish)
     cape=chest@V(-10,0,36)
     for i in range(7):
         delay=i*.023

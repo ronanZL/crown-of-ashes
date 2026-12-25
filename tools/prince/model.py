@@ -127,10 +127,28 @@ def build():
         rings(b,silver,[(0,0,2,7,7),(0,0,19,4,4),(0,0,24,5,5)])
         band(b,gold,3,2,7.4,7.4)
         band(b,ink,21,3,5.3,5.3)
+        if s=='L': b='LegacyL'
         oval(b,'394466',0,0,27,5,5,6)
         for z in (25,28,31):
             band(b,'a9b8d9',z,1.9,5.35,5.35)
         oval(b,'d6e3fa',3,-3,25,2.6,2.6,4)
+    # Keep the old grip for attacks. Three gauntlets curl the fingers toward
+    # the hip, with separate knuckles, leather lining and an opposing thumb.
+    for b,curl in [('OpenL',.18),('SoftL',.64),('TightL',1.)]:
+        rings(b,ink,[(0,0,-1,4,3),(0,0,3,5,3.6),(0,0,7,5.4,3.3)])
+        oval(b,silver,0,2,3.4,4.9,2,3.9)
+        band(b,gold,0,1.1,4.9,4.2)
+        for j in range(4):
+            x=(j-1.5)*2.55
+            length=[5.6,6,5.3,4.2][j]
+            knuckle=(x,1,6.2)
+            bend=(x,1-curl*3,6.2+length*(1-.48*curl))
+            end=(x,-.8-4*curl,bend[2]+2-5*curl)
+            bar(b,'93a6d4',knuckle,bend,1.4)
+            oval(b,silver,*knuckle,1.42,1.72,1.6)
+            bar(b,'495681',bend,end,1.3)
+        bar(b,navy,(-4,0,2),(-6,-2,5),2.1)
+        bar(b,silver,(-6,-2,5),(-5+3*curl,-3.6,8-curl),1.8)
     b='Sword'
     band(b,navy,-17,26,2,2)
     oval(b,gold,0,0,-17,3,3,4)

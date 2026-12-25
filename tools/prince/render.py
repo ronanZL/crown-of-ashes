@@ -32,6 +32,29 @@ void main(){pixel=vec4(color,1);}
 vao=ctx.vertex_array(prog,[(ctx.buffer(data['v'].tobytes()),'3f 3f 3f 1f','pos','n','col','bone')])
 ctx.enable(gl.DEPTH_TEST)
 out=Path('game/assets/prince')
+if 'stances' in sys.argv:
+    # Game view, facing the chest, profile, then three moments of the flick.
+    page=Image.new('RGB',(6*298,5*229),'#62718b')
+    fbo=ctx.simple_framebuffer((960,648),components=4)
+    fbo.use()
+    matrices=data['m']
+    for row,clip in enumerate(('cool','flash','boss','tired','somber')):
+        first,n=clips[clip]
+        for col,(phase,angle) in enumerate([(1,0),(1,-.41),(1,-1.98),(.22,0),(.56,0),(.78,0)]):
+            c,s=np.cos(angle),np.sin(angle)
+            spin=np.array([[c,-s,0,0],[s,c,0,0],[0,0,1,0],[0,0,0,1]],'f')
+            m=spin@matrices[first+round(phase*(n-1))]
+            mats=np.zeros((32,4,4),'f')
+            mats[:len(m)]=m.transpose(0,2,1)
+            prog['bones'].write(mats.tobytes())
+            fbo.clear()
+            vao.render()
+            img=Image.frombytes('RGBA',fbo.size,fbo.read(components=4,alignment=1))
+            img=img.crop((158,118,754,576)).resize((298,229),Image.Resampling.BOX)
+            page.paste(img,(298*col,229*row),img)
+    page.save('builds/stances.png')
+    sys.exit(0)
+
 for size in [160]:
     scale=size/178
     w,h=round(480*scale),round(324*scale)
