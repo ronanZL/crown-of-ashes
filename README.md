@@ -2,14 +2,14 @@
 
 一款以方格战术与角色培养为双核心的原创单机 SRPG。十七岁的亡国王子夺回故土后，必须决定谁来承担这片大陆维持繁荣的代价。
 
-**M17 战斗动画与演武场体验版 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，选「开启战役」或按 Enter / 手柄 A。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
+**M18-A 五人肖像与连续攻击样板 · 序章至第十九章，四条结局路线**　双击 [启动游戏.bat](启动游戏.bat)，在「人物画廊」对比新旧肖像和试演招式。选「开启战役」或按 Enter / 手柄 A 开始序章。第一战护送王子从南门撤离。第一章守住民居、招募同伴并击退山贼，战后进入整备。第四章守城结束后开放行路图。第十六章表决决定最后三章的路线。
 
 下方 `builds/` 中的安装包、录像和截图为本地产物，不随 Git 克隆下载。从源码运行请先阅读[开发环境说明](docs/development.md)。
 
-先看 [M17 试玩与验收](docs/m17.md) 或 [三段交锋录像](builds/CrownOfAshes-M17-preview.mp4)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
+先看 [M18-A 试玩与验收](docs/m18-a.md) 或 [五人招式录像](builds/CrownOfAshes-M18-A-preview.mp4)。对比 [M17 战斗动画](docs/m17.md)。换机启动步骤见[开发交接记录](docs/battle-motion.md)。
 
-- [Windows x64 解压包](builds/CrownOfAshes-M17-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
-- [Android 调试包](builds/CrownOfAshes-M17-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
+- [Windows x64 解压包](builds/CrownOfAshes-M18-A-Windows-x64.zip) 含 EXE 和 PCK，请一起解压。保留 [M7 静音包](builds/CrownOfAshes-M7-Windows-x64.zip)。
+- [Android 调试包](builds/CrownOfAshes-M18-A-debug.apk) 已接入触控、改键、上下分区和独立副屏。仍需真机验收。
 - [M16 试玩和验收](docs/m16.md) · [M15 战场判断](docs/m15.md) · [M14 手柄与双屏](docs/m14.md) · [M12 战役范围](docs/release.md) · [键位、战役与存档](docs/development.md) · [开发路线](docs/roadmap.md)
 - [序章实战录像](builds/CrownOfAshes-M16-preview.mp4) · [移动路径](builds/CrownOfAshes-M16-route.png) · [预测详情](builds/CrownOfAshes-M16-detail.png) · [像素营地](builds/CrownOfAshes-M16-camp.png) · [战前部署](builds/CrownOfAshes-M16-deploy.png) · [下屏战报](builds/CrownOfAshes-M16-lower-log.png)
 
