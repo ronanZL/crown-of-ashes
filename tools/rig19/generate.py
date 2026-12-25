@@ -4,13 +4,13 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from pipeline import ACTORS
+from pipeline import ACTORS, WEAPONS
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--blender',default='D:/develop/game-tools/blender-4.5.18-windows-x64/blender.exe')
-    parser.add_argument('--actors',type=int,nargs='+',choices=ACTORS,default=[2,11])
+    parser.add_argument('--actors',type=int,nargs='+',choices=ACTORS,default=[2,11,*WEAPONS])
     parser.add_argument('--check',action='store_true',help='Compare regenerated files without replacing game assets')
     args=parser.parse_args()
     for actor in args.actors:

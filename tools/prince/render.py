@@ -6,7 +6,7 @@ from pathlib import Path
 import json,sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rig19'))
-from pipeline import options
+from pipeline import options, WEAPONS
 actor,base,out=options()
 out=next((Path(arg.split('=',1)[1]) for arg in sys.argv if arg.startswith('--out=')),out)
 out.mkdir(parents=True,exist_ok=True)
@@ -69,11 +69,12 @@ for size in [160]:
     # Extra margin for taller rigs, without shrinking the actor or shifting the feet.
     cx,cy=round(w*228/480),round(h*270/324)
     if actor!=1:
-        prog['viewport'].value=(w/(w+96),h/(h+96))
-        w+=96
-        h+=96
-        cx+=48
-        cy+=48
+        pad=160 if actor in WEAPONS else 48
+        prog['viewport'].value=(w/(w+2*pad),h/(h+2*pad))
+        w+=2*pad
+        h+=2*pad
+        cx+=pad
+        cy+=pad
     fbo=ctx.simple_framebuffer((w*2,h*2),components=4)
     fbo.use()
     cells=[];unique={};duplicates={}
@@ -108,24 +109,30 @@ for size in [160]:
             review.paste(tile,(j%5*360+148+cells[-1][2],j//5*285+255+cells[-1][3]),tile)
     review.save(base/('poses%d.png'%size))
     if 'review' in sys.argv:continue
-    x=y=row=0
-    sheet=Image.new('RGBA',(4096,8192))
+    x=y=row=page=0
+    def save_page():
+        suffix=chr(97+page) if page else ''
+        sheet.crop((0,0,4096,y+row)).save(out/f'edge{size}{suffix}.png')
+    sheet=Image.new('RGBA',(4096,4096))
     for i,tile,dx,dy in sorted(cells,key=lambda a:-a[1].height):
         if x+tile.width>=4096:x=0;y+=row+2;row=0
+        if y+tile.height>4096:
+            save_page()
+            page+=1
+            x=y=row=0
+            sheet=Image.new('RGBA',(4096,4096))
         sheet.paste(tile,(x,y))
-        meta[i]=[x,y,tile.width,tile.height,dx,dy]
+        meta[i]=[x,y,tile.width,tile.height,dx,dy,page]
         x+=tile.width+2
         row=max(row,tile.height)
     for i,j in duplicates.items():meta[i]=meta[j]
-    print(size,y+row,len(cells))
-    assert y+row<=8192
-    split=next((v[1] for v in sorted(meta,key=lambda r:r[1]) if v[1]+v[3]>4096),y+row)
-    if split<y+row:
-        sheet.crop((0,split,4096,y+row)).save(out/f'edge{size}b.png')
-    sheet.crop((0,0,4096,split)).save(out/f'edge{size}.png')
-    meta=[v+[0] if v[1]<split else [v[0],v[1]-split]+v[2:]+[1] for v in meta]
+    save_page()
+    print(size,page+1,len(cells))
     def point(mat,z):
         v=mat@[0,0,z,1]
         return [round(float(v[0]),2),round(float(-v[2]),2)]
-    trace=[point(m,10)+point(m,112) for m in data['m'][:,int(data['sword'])]]
+    if actor in WEAPONS:
+        trace=json.loads((base/'trace.json').read_text())
+    else:
+        trace=[point(m,10)+point(m,112) for m in data['m'][:,int(data['sword'])]]
     (out/f'edge_frames{size}.gd').write_text('extends RefCounted\nconst CLIPS := '+json.dumps(clips)+'\nconst FRAMES := [\n'+''.join('    '+str(row)+',\n' for row in meta)+']\nconst TRACE := [\n'+''.join('    '+str(row)+',\n' for row in trace)+']\n')

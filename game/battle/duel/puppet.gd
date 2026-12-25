@@ -32,6 +32,7 @@ static func mount_id(u: Dictionary) -> int:
         return Atlas.MOUNTS[key]
     if key in VARIANTS:
         return VARIANTS.find(key)
+    if u.get("on_foot",false) and not u.get("mounted",false): return -1
     var role: String = u.get("role","")
     if role in Classes.WYVERN: return 6
     if role in Classes.GRIFFIN: return 7

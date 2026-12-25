@@ -1,8 +1,21 @@
 """Shared 27-bone motion bank. No character copies of the animation keys."""
 from pathlib import Path
 import sys
+import importlib
 
 ACTORS = {1: 'Adrian', 2: 'Roland', 11: 'Kyle'}
+WEAPONS = {3:('lance','lance'),4:('axe','axe'),5:('bow','arrow'),14:('fist','arrow'),
+           7:('magic','arcane'),10:('staff','arcane'),26:('dragon','arcane')}
+ACTORS.update({i:kind.title() for i,(kind,_) in WEAPONS.items()})
+
+
+def traces(actor,motion):
+    kind,module=WEAPONS[actor]
+    point=importlib.import_module(module).point
+    return [[round(float(x),2) for v in point(kind,pose) for x in (v.x,-v.z)]
+            for _,pose in motion]
+
+
 CLIPS = ('idle','strike','critical','follow','second','draw','finish','miss','riposte',
          'hurt','block','dodge','defeat','cool','flash','boss','somber','tired')
 
@@ -25,7 +38,16 @@ def bind(actor,parts,frames):
     import numpy as np
     motion=list(frames)
     bones=tuple(parts)
-    if actor!=1:
+    if actor in WEAPONS:
+        kind,module=WEAPONS[actor]
+        sequence=[name for name,_ in motion]
+        parts,motion=importlib.import_module(module).bind(kind,parts,motion)
+        if [name for name,_ in motion]!=sequence:
+            raise ValueError('Weapon changed clip timing')
+        if tuple(parts)[:len(bones)]!=bones:
+            raise ValueError('Original bone order changed')
+        bones=tuple(parts)
+    elif actor!=1:
         from look import dress
         from body import adapt
         source=[name for name,_ in motion]

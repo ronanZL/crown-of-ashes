@@ -58,7 +58,7 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
                 chain_mode = "double"
         elif counter and event.get("riposte",false):
             chain_mode = "riposte"
-    if event.get("one_hand",false):
+    if event.get("one_hand",false) or event.get("bank",false):
         linked = event.get("same_next",false)
         if follow:
             if chain_mode=="double": cut = "finish"
@@ -85,14 +85,14 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
         prep = lerpf(close, prep, smoothstep(30, 200, distance))
         if crit:
             prep = maxf(prep, spec[0]*0.68)
-    if cut!="":
+    if cut!="" and kind=="sword":
         # 连击不回到待机。暴击蓄力 0.24 秒，停 0.24 秒，突刺 0.12 秒。
         prep = 0.60 if thrust() else (0.43 if follow else 0.58)
         if cut=="finish": prep = 0.54
     contact = cue + prep
     release = contact
     if event.hit:
-        release += 0.09 if cut!="" else float(spec[1])
+        release += 0.09 if cut!="" and kind=="sword" else float(spec[1])
         if crit:
             release += 0.085 + (tier-1)*0.025
         # 终结由展示事件指定。与暴击叠加时缩短额外停顿。
@@ -107,7 +107,7 @@ func _init(weapon: String, event: Dictionary, offset: float, default_tier := 1,
 
 
 func thrust() -> bool:
-    return cut in ["critical","second","riposte"]
+    return kind=="sword" and cut in ["critical","second","riposte"]
 
 
 func phase(now: float) -> float:

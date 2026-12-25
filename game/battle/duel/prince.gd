@@ -9,7 +9,9 @@ const DATA := {EDGE:Edge,SILHOUETTE:Edge,128:preload("res://assets/prince/frames
     160:preload("res://assets/prince/frames160.gd"),192:preload("res://assets/prince/frames192.gd")}
 const Atlas = preload("res://battle/duel/rig19/atlas.gd")
 var data: GDScript
+const LOADOUT := {2:"sword",11:"sword",3:"lance",4:"axe",5:"bow",14:"fist",7:"magic",10:"staff",26:"dragon"}
 var hero := 1
+var outlet := Vector2.ZERO
 var standard: Texture2D
 var tail: Texture2D
 var density := 0
@@ -24,12 +26,16 @@ static func foot_sword(actor: Dictionary) -> bool:
     return actor.team==0 and actor.kind=="sword" and Puppet.mount_id(actor)<0
 
 
+static func standard_actor(actor: Dictionary) -> bool:
+    return actor.team==0 and LOADOUT.has(actor.id) and LOADOUT[actor.id]==actor.kind and Puppet.mount_id(actor)<0
+
+
 # 试演档位仅适用于艾德里安。每次换人先释放旧页，再决定是否启用单手剑节奏。
 func select_actor(actor: Dictionary, height: int) -> void:
     if eligible(actor):
         prepare(height)
         return
-    var id: int = actor.id if actor.id in [2,11] and foot_sword(actor) else 0
+    var id: int = actor.id if standard_actor(actor) else 0
     if hero==id and density==EDGE: return
     pages.clear()
     standard = null
@@ -67,6 +73,13 @@ func prepare(height: int) -> void:
             pages.append(load(second))
 
 
+# 命中和发射位置与烘焙帧共用同一投影，y 轴已在生成时翻转。
+func tip_at(clip: String, phase: float, size: float) -> Vector2:
+    var span: Array = data.CLIPS[clip]
+    var row: Array = data.TRACE[int(span[0])+roundi(phase*(int(span[1])-1))]
+    return Vector2(row[2],row[3])*(size*268.0/178.0)
+
+
 func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: String,
         phase: float, beat: Rhythm, t: float, victory: String, progress: float, reduced := false) -> void:
     var clip := pose
@@ -78,6 +91,14 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
         var end := 0.78 if beat.linked else 1.0
         var settle := 1.0 if beat.chained else 0.87
         phase = remap(t,0,Rhythm.IMPACT,0,0.6) if t<Rhythm.IMPACT else remap(t,Rhythm.IMPACT,settle,0.6,end)
+        # 烘焙箭在 60% 帧离弦，随后改由战场绘制飞行及扎入。
+        if beat.kind=="bow":
+            if t<Rhythm.BOW_LOOSE:
+                phase = remap(t,0,Rhythm.BOW_LOOSE,0,0.6)
+            elif t<Rhythm.IMPACT:
+                phase = remap(t,Rhythm.BOW_LOOSE,Rhythm.IMPACT,0.625,0.68)
+            else:
+                phase = remap(t,Rhythm.IMPACT,settle,0.68,end)
     elif pose in ["attack","critical"]:
         clip = "critical" if beat.tier>0 else "strike"
         if beat.follow: clip = "second" if beat.tier>0 else "follow"
@@ -96,8 +117,13 @@ func draw(canvas: Node2D, foot: Vector2, size: float, opacity: float, pose: Stri
     canvas.draw_set_transform(Vector2.ZERO)
     var ink := Color.BLACK if density==SILHOUETTE else Color.WHITE
     ink.a = opacity
-    if density==EDGE and not reduced and victory=="" and pose in ["attack","critical"]:
-        trail(canvas,foot,size*268.0/178.0,beat,phase,index,span[0],opacity)
+    if density==EDGE and victory=="" and pose in ["attack","critical"]:
+        var emit_phase := phase
+        if beat.kind=="bow":
+            emit_phase = minf(phase,0.6)
+        outlet = foot+tip_at(clip,emit_phase,size)
+        if not reduced and beat.kind in ["sword","axe","lance","fist"]:
+            trail(canvas,foot,size*268.0/178.0,beat,phase,index,span[0],opacity)
     canvas.draw_texture_rect_region(pages[cell[6]],Rect2(origin,(dims*factor).round()),
         Rect2(Vector2(cell[0],cell[1]),dims),ink)
 
@@ -108,7 +134,7 @@ func trail(c: Node2D, foot: Vector2, scale_px: float, beat: Rhythm, p: float,
     var row: Array = data.TRACE[frame]
     var guard := foot+Vector2(row[0],row[1])*scale_px
     var tip := foot+Vector2(row[2],row[3])*scale_px
-    if beat.thrust():
+    if beat.thrust() or beat.kind=="lance":
         if p>=0.24 and p<0.48:
             var u := (p-0.24)/0.24
             var light := guard.lerp(tip,u)

@@ -3,9 +3,11 @@ from pathlib import Path
 import runpy
 globals().update(runpy.run_path(str(Path(__file__).with_name("model.py"))))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rig19'))
-from pipeline import ACTORS, bind, options
+from pipeline import ACTORS, bind, options, WEAPONS, traces
 actor,base,_=options()
 parts,motion_bank=bind(actor,parts,frames())
+if actor in WEAPONS:
+    (base/'trace.json').write_text(json.dumps(traces(actor,motion_bank),allow_nan=False))
 rig=bpy.data.armatures.new(ACTORS[actor])
 obj=bpy.data.objects.new(ACTORS[actor],rig)
 scene.collection.objects.link(obj)

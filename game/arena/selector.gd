@@ -40,6 +40,7 @@ func fighter() -> Dictionary:
         unit.kind = KINDS[weapon]
         unit.weapon = "治疗杖" if unit.kind=="staff" else Roster.EQUIPPED[HEROES[weapon]]
     if mount!=0:
+        unit.on_foot = mount==1
         unit.mounted = mount>1
         unit.mount = BEASTS[mount]
     return unit
@@ -188,7 +189,12 @@ func draw(h: Control) -> void:
     if SCENE_KEYS[scene]=="defeat": title = FINISH[finish_index]
     h.label(title,952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     var hint := "选「步剑换人」轮换艾德里安、罗兰、凯尔"
-    if actor==0 and weapon==0 and mount==0:
+    if weapon!=0:
+        if Prince.standard_actor(u):
+            hint = "标准步战 · "+u.name+"　可开启慢动作查看发力和收招"
+        else:
+            hint = "角色选「随武器」、骑乘选「步战」可查看标准动作"
+    elif actor==0 and weapon==0 and mount==0:
         hint = "骑乘切到「步战」，可轮换艾德里安、罗兰、凯尔"
     elif actor==1 and weapon==0 and mount<=1:
         hint = "选「角色」换人，再用「步剑换人」切换三位剑士"

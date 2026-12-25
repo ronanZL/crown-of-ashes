@@ -172,10 +172,15 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
             and records[n-2].source==event.source and records[n-2].target==event.target
         display.finishing = event.hit and event.damage>=hp_before(beats.size(),victim)
         if players.has(source.id) and players[source.id].modern():
-            display.one_hand = true
+            display.bank = true
             display.same_next = n+1<events.size() and events[n+1].source==event.source and events[n+1].target==event.target
         var beat := Rhythm.new(source.kind,display,ending,Puppet.Stance.new(source).tier(),
             previous,beats.size()+1<events.size(),feet,source.team,Puppet.mount_id(source)>=0)
+        if beat.cut!="" and source.kind in ["lance","axe","fist"]:
+            var reach := players[source.id].tip_at(beat.cut,0.6,ACTOR_SCALE)
+            # 对准敌方胸前而非模型中心。长兵器在贴身反击后先收步。
+            beat.planted.x = feet.y-maxf(104.0,reach.x+22)
+            beat.distance = absf(beat.planted.x-feet.x)
         feet = beat.planted
         previous = event
         # 只读演出账本。已结算事件不再扣减，零耐久也不移除武器。
@@ -413,6 +418,8 @@ func _draw() -> void:
     var severe: bool = event.hit and event.damage > 0 and (event.crit or event.damage*3 >= victim.max_hp)
     var heavy := beat.kind == "axe"
     var hit_pos := Vector2(beat.feet[1-attacker], FLOOR_Y-(161 if Puppet.mount_id(victim)>=0 else 140)*ACTOR_SCALE)
+    if beat.cut!="" and beat.kind in ["lance","axe","fist"]:
+        hit_pos.y = FLOOR_Y+players[striker.id].tip_at(beat.cut,0.6,ACTOR_SCALE).y
     var shake := Vector2.ZERO
     var silhouette := prince.density==Prince.SILHOUETTE
     if landed and not reduced and not silhouette:
@@ -443,7 +450,7 @@ func _draw() -> void:
         if i==attacker:
             if beat.thrust():
                 advance = smoothstep(0.80*IMPACT,IMPACT,t)
-            elif players.has(actor.id) and beat.tier==0:
+            elif beat.kind=="sword" and players.has(actor.id) and beat.tier==0:
                 advance = smoothstep(0.14,0.43,t)
             home.x = lerpf(home.x,beat.planted[i],advance)
         # 战场和交战使用独立的站位，靠叠化交接，避免角色沿直线飘回地图。
@@ -515,7 +522,7 @@ func _draw() -> void:
                 hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
                 absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "",closing,progress)
         if i == attacker:
-            missile = puppet.missile_origin
+            missile = players[actor.id].outlet if players.has(actor.id) else puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)
     if casting:
         spell(t,missile,hit_pos+shake,landed,beat.kind)

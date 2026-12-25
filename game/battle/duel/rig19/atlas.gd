@@ -19,11 +19,11 @@ static func load_edge(hero: int, required: Array, pages: Array[Texture2D]) -> GD
     var count := 1
     for i in frames.size():
         var cell: Array = frames[i]
-        if cell.size()<7 or cell[6] not in [0,1] or trace[i].size()<4: return null
-        if cell[6]==1: count = 2
+        if cell.size()<7 or cell[6] not in [0,1,2,3] or trace[i].size()<4: return null
+        count = maxi(count,1+int(cell[6]))
     var loaded: Array[Texture2D] = []
     for i in count:
-        var file := base+("edge160.png" if i==0 else "edge160b.png")
+        var file := base+"edge160%s.png"%["","b","c","d"][i]
         if not ResourceLoader.exists(file): return null
         var page := load(file) as Texture2D
         if page==null: return null
