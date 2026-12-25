@@ -65,6 +65,12 @@ func run() -> void:
             var span: Array = art.data.CLIPS[key]
             var tip := art.tip_at(key,0.6,duel.ACTOR_SCALE)
             check(tip.is_finite() and span[1]>1,key)
+        for key: String in ["follow","second","miss","draw","finish"]:
+            var crit := key in ["draw","finish"]
+            var end := int(art.data.CLIPS["critical" if crit else "strike"][0])+(47 if crit else 39)
+            var start := int(art.data.CLIPS[key][0])
+            check(art.data.FRAMES[start]==art.data.FRAMES[end],kind+" 接帧 "+key)
+            check(art.data.TRACE[start]==art.data.TRACE[end],kind+" 轨迹 "+key)
         for k in 11:
             if k>0:
                 hud.choose("arena_follow" if k<6 else "arena_defeat")
