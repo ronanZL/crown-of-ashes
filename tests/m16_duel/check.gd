@@ -115,7 +115,12 @@ func run() -> void:
         duel.play(board,hero,enemy,[hit],false)
         duel.set_process(false)
         var beat := duel.beats[0]
-        check(is_equal_approx(1000*(beat.release-beat.contact),float(STOPS[kind])),kind)
+        var expected_ms := 90.0 if kind=="sword" else float(STOPS[kind])
+        check(is_equal_approx(1000*(beat.release-beat.contact),expected_ms),kind)
+        if kind=="sword":
+            check(beat.cut=="strike","王子单手挥砍")
+            var legacy := Duel.Rhythm.new(kind,hit,0.0)
+            check(is_equal_approx(1000*(legacy.release-legacy.contact),float(STOPS[kind])),"普通剑旧停顿")
         check(beat.phase(beat.release)==beat.phase(beat.contact),kind+" freeze")
         check(duel.foreground.terrain==["f","b"] and duel.foreground.weather=="storm","map")
         if kind=="sword":
