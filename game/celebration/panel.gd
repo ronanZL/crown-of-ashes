@@ -1,5 +1,10 @@
 extends Control
 
+signal chime(step: int)
+
+const STEP := 0.18
+const GUARD := 0.35
+
 const Faces = preload("res://assets/portraits/atlas.gd")
 const Careers = preload("res://progression/careers.gd")
 const Growth = preload("res://progression/growth.gd")
@@ -48,6 +53,9 @@ const LINES := [
     "学院不肯教的，影子全告诉我了。",
 ]
 
+var manual := false
+var _waiting: bool
+var _next_step: int
 var _font := SystemFont.new()
 var _before: Dictionary
 var _after: Dictionary
@@ -93,17 +101,29 @@ func play(before: Dictionary, after: Dictionary, kind: String, fast: bool, reduc
     _gain = 100 * (after.level - before.level) + after.xp - before.xp
     var minor: bool = kind == "xp" and after.level == before.level
     _fill_time = clampf(_gain * 0.009, 0.32, 1.4) if kind == "xp" else 0.32
-    _finish = _fill_time + (0.0 if minor or kind == "skill" else _changed.size() * 0.13)
+    _finish = _fill_time + (0.0 if minor or kind == "skill" else _changed.size() * STEP)
+    var level_up: bool = kind == "xp" and after.level > before.level
+    _waiting = manual and level_up and not fast and not reduced
+    _next_step = 0
     _elapsed = _finish if reduced else 0.0
     var duration: float = _finish + (0.32 if minor else 1.85)
     show()
     set_process_input(true)
     queue_redraw()
-    while not _skipped and _elapsed < duration:
+    while not _skipped and (_waiting or _elapsed < duration):
         await get_tree().process_frame
         if ticket != _serial:
             return
-        _elapsed += get_process_delta_time() * (3.0 if fast else 1.0)
+        if _skipped:
+            break
+        if _waiting and _elapsed >= _finish + GUARD:
+            continue
+        var dt := get_process_delta_time()
+        _elapsed += minf(dt, STEP) if _waiting else dt * (3.0 if fast else 1.0)
+        if level_up and not reduced:
+            while _next_step < _changed.size() and _elapsed >= _fill_time + _next_step * STEP:
+                chime.emit(_next_step)
+                _next_step += 1
         if not reduced:
             queue_redraw()
     # 保持输入遮罩至下一帧，吞掉同一触摸模拟出的鼠标事件。
@@ -123,6 +143,13 @@ func _input(event: InputEvent) -> void:
     if not visible:
         return
     get_viewport().set_input_as_handled()
+    if _waiting:
+        if _elapsed < _finish + GUARD or not event.is_pressed() or event.is_echo():
+            return
+        var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+        if event is InputEventScreenTouch or click or event.is_action_pressed("ui_accept"):
+            skip()
+        return
     if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventScreenTouch:
         if event.is_pressed() and not event.is_echo():
             skip()
@@ -161,40 +188,80 @@ func _star(x: int, y: int, r: int, color: Color) -> void:
 func _draw() -> void:
     if _after.is_empty():
         return
-    _box(0, 0, 1280, 720, Color("#080c1bc9"))
-    _box(122, 96, 1048, 548, Color("#060817"))
-    _box(116, 86, 1048, 548, BRASS)
-    _box(119, 89, 1042, 542, INK)
-    draw_rect(Rect2(126, 96, 1028, 528), Color("#554633"), false, 2)
+    if _kind == "xp" and (_after.level == _before.level or _elapsed < _fill_time):
+        _ribbon()
+        return
+    _box(0, 0, 1280, 720, Color("#060919c9"))
+    _frame(96, 64, 1088, 592)
     _portrait()
     var complete: bool = _elapsed >= _finish
-    var up: bool = _after.level > _before.level
-    var special: bool = _kind == "xp" and up and _changed.size() >= 5 and complete
-    var title: String = "等级提升" if up and _elapsed >= _fill_time else "获得经验"
+    var special: bool = _kind == "xp" and _changed.size() >= 5 and complete
+    var title: String = "等级提升"
     if _kind == "career":
         title = "转职完成"
     elif _kind == "skill":
         title = "技能习得"
-    _text(526, 166, 536, title, 36, GOLD)
+    _text(526, 154, 536, title, 40, GOLD)
     for side: int in [-1, 1]:
-        _box(493 if side < 0 else 910, 148, 185, 2, BRASS)
-        _star(794 + side * 116, 149, 10, GOLD)
+        _box(493 if side < 0 else 910, 138, 185, 2, BRASS)
+        _star(794 + side * 116, 139, 10, GOLD)
         if special:
             for i: int in 5:
-                _star(794 + side * (143 + i * 32), 149, 6 + i, GOLD)
+                _star(794 + side * (143 + i * 32), 139, 6 + i, GOLD)
     match _kind:
         "xp": _experience()
         "career": _career()
         "skill": _skill()
     if _kind != "skill":
         _stats()
-    _box(484, 518, 620, 2, BRASS)
+    _box(484, 530, 620, 2, BRASS)
     if complete:
-        _text(486, 574, 616, "「%s」" % LINES[_after.id], 23, PAPER)
-    for x: int in [126, 1154]:
-        for y: int in [96, 624]:
-            _star(x, y, 13, GOLD)
-    _text(750, 680, 412, "按键或轻触跳过  ▸", 19, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+        _text(486, 586, 616, "「%s」" % _remark(), 24, PAPER)
+    if _waiting:
+        if _elapsed >= _finish + GUARD:
+            _text(430, 698, 420, "轻触或按确认键继续", 22, GOLD)
+    else:
+        _text(750, 698, 412, "按键或轻触跳过", 19, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _frame(x: int, y: int, w: int, h: int) -> void:
+    _box(x + 6, y + 9, w, h, Color("#060817aa"))
+    _box(x, y, w, h, BRASS)
+    _box(x + 3, y + 3, w - 6, h - 6, INK)
+    draw_rect(Rect2(x + 10, y + 10, w - 20, h - 20), Color("#65523d"), false, 2)
+    for edge: int in [x + 10, x + w - 10]:
+        for top: int in [y + 10, y + h - 10]:
+            _star(edge, top, 10, GOLD)
+
+
+func _ribbon() -> void:
+    _frame(220, 464, 840, 174)
+    _box(246, 488, 108, 126, Color("#293855"))
+    draw_texture_rect(Faces.display(_after.id), Rect2(246, 488, 108, 126), false)
+    _text(380, 526, 290, _after.name, 28, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+    _text(668, 526, 332, _after.role, 21, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+    _experience(380, 572)
+
+
+func _mood() -> String:
+    if _elapsed < _finish:
+        return "resolve"
+    if _kind != "xp" or _changed.size() >= 5:
+        return "smile"
+    if _changed.is_empty():
+        return "grief"
+    return "tense" if _changed.size() <= 2 else "neutral"
+
+
+func _remark() -> String:
+    if _kind == "xp":
+        if _changed.is_empty():
+            return "还差一点……再练一次。"
+        if _changed.size() <= 2:
+            return "这一步虽小，%s总算有了长进。" % LABELS[_changed[0]]
+        if _changed.size() >= 5:
+            return "好！" + LINES[_after.id]
+    return LINES[_after.id]
 
 
 func _portrait() -> void:
@@ -212,8 +279,7 @@ func _portrait() -> void:
     for i: int in 23:
         var rise: int = 0 if _still else int(_elapsed * 24)
         _star(154 + (i * 107) % 288, 448 - (i * 73 + rise) % 320, 2 + i % 5, GOLD)
-    var empty: bool = _kind == "xp" and _changed.is_empty()
-    var face: Texture2D = Faces.display(_after.id, "smile" if _elapsed >= _finish and not empty else "resolve")
+    var face: Texture2D = Faces.display(_after.id, _mood())
     draw_texture_rect(face, Rect2(154, 130, 288, 336), false)
     _box(144, 466, 308, 140, Color("#242e43"))
     _box(144, 466, 308, 3, GOLD)
@@ -221,25 +287,29 @@ func _portrait() -> void:
     _text(146, 571, 304, _after.role, 21, GOLD)
 
 
-func _experience() -> void:
+func _experience(x: int = 484, y: int = 207) -> void:
     var total: int = _xp_total()
     var level: int = _before.level + floori(total / 100.0)
     var xp: int = total % 100
     var label: String = "等级  %02d" % level
     if level > _before.level:
         label = "等级  %02d → %02d" % [_before.level, level]
-    _text(484, 216, 220, label, 23, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
-    _text(699, 216, 190, "经验  +%d" % _gain, 22, MINT)
+    _text(x, y, 220, label, 23, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
+    _text(x + 215, y, 190, "经验  +%d" % _gain, 22, MINT)
     var full: bool = level == Growth.MAX_LEVEL
-    _text(898, 216, 206, "已满级" if full else "%d / 100" % xp, 21, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
-    _box(484, 231, 620, 16, Color("#334358"))
+    _text(x + 414, y, 206, "已满级" if full else "%d / 100" % xp, 21, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
     var fill: int = 620 if full else roundi(xp * 6.2)
-    _box(484, 231, fill, 16, Color("#319f95"))
-    _box(484, 231, fill, 5, MINT)
-    for i: int in range(1, 20):
-        _box(484 + i * 31, 231, 2, 16, INK)
+    var previous: int = 0 if level > _before.level else roundi(_before.xp * 6.2)
+    _box(x - 2, y + 13, 624, 24, BRASS)
+    _box(x, y + 15, 620, 20, Color("#293650"))
+    _box(x, y + 15, fill, 20, Color("#319f95"))
+    _box(x, y + 15, fill, 4, MINT)
+    _box(x + previous, y + 15, fill - previous, 20, GOLD)
+    _box(x + previous, y + 15, fill - previous, 4, PAPER)
+    for i: int in range(1, 10):
+        _box(x + i * 62, y + 15, 2, 20, INK)
     if not _still and _elapsed < _fill_time:
-        _star(484 + fill, 239, 10, GOLD)
+        _star(x + fill, y + 25, 14, PAPER)
     if _elapsed >= _finish and level > _before.level:
         var result: String = "%d 项成长" % _changed.size()
         if _changed.is_empty():
@@ -261,20 +331,25 @@ func _stats() -> void:
     for i: int in Growth.STATS.size():
         var key: String = Growth.STATS[i]
         var order: int = _changed.find(i)
-        var age: float = _elapsed - _fill_time - order * 0.13
+        var age: float = _elapsed - _fill_time - order * STEP
         var active: bool = order >= 0 and age >= 0
         var x: int = 484 + (i >> 2) * 318
         var y: int = 269 + (i % 4) * 49
         var delta: int = _after[key] - _before[key] if active else 0
         var accent: Color = MINT if delta > 0 else Color("#ff9980")
-        _box(x, y, 302, 42, Color("#1d3942") if active else Color("#1c2639"))
+        var pulse := 1.0 - clampf(age / 0.42, 0.0, 1.0) if active and not _still else 0.0
+        if pulse > 0:
+            _box(x - 4, y - 4, 310, 50, Color(GOLD, pulse * 0.6))
+        _box(x, y, 302, 42, Color("#1d3942").lerp(accent, pulse * 0.3) if active else Color("#1c2639"))
+        if active:
+            draw_rect(Rect2(x, y, 302, 42), accent.lerp(GOLD, pulse), false, 1)
         _box(x, y, 4, 42, accent if active else Color("#38455e"))
         _text(x + 12, y + 29, 58, LABELS[i], 20, PAPER)
         _text(x + 75, y + 29, 46, str(_before[key]), 21, MUTED)
         _text(x + 126, y + 29, 30, "→", 19, BRASS)
         _text(x + 161, y + 29, 50, str(_before[key] + delta), 22, PAPER)
         if active:
-            _text(x + 221, y + 29, 65, "%+d" % delta, 22, accent)
+            _text(x + 221, y + 29, 65, "%+d" % delta, 24 + roundi(pulse * 5), accent)
             if not _still and age < 0.26:
                 _star(x + 284, y + 19 - int(age * 90), 9, GOLD)
 
