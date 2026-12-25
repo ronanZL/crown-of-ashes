@@ -10,6 +10,8 @@ const HEROES := [1,3,4,5,14,7,10,26,2,11]
 const ROLAND := 9
 const KAEL := 10
 const FOLLOW_TITLES := ["追击","暴击 → 普攻","双暴击","落空 → 追击","反击后暴击追击"]
+enum Counter { ORIGINAL, LIGHT, HEAVY, ARMOR, SHIELD, PARRY, DUCK, LEAN, STEP, FALL }
+const COUNTERS := ["反击","我方轻伤反击","重创反击","重甲受击","架势防御","偏转格挡","低身闪避","侧仰闪避","撤步闪避","我方倒地"]
 const SCENES := ["普攻 → 暴击","普攻","暴击","闪避","格挡","反击","追击","击倒"]
 const SCENE_KEYS := ["pair","normal","critical","dodge","block","counter","follow","defeat"]
 const MOUNTS := ["随角色","步战","战马","飞龙","狮鹫"]
@@ -27,6 +29,7 @@ var weapon := 0
 var actor := 0
 var mount := 0
 var scene := 0
+var counter_index := Counter.ORIGINAL
 var follow_index := 0
 const FINISH := ["击倒","暴击收招","首领战","残血获胜","昔日同伴","获得经验","升级"]
 var finish_index := 0
@@ -34,12 +37,23 @@ var cast_id := 0
 var slow := false
 
 
+func showing_reaction() -> bool:
+    return SCENE_KEYS[scene]=="counter" and counter_index!=Counter.ORIGINAL
+
+
 func fighter() -> Dictionary:
     var unit := Roster.make(cast_id if cast_id>0 else (HEROES[weapon] if actor==0 else HEROES[actor-1]),Vector2i(2,5))
     if cast_id==0 and (unit.kind!=KINDS[weapon] or KINDS[weapon]=="staff"):
         unit.kind = KINDS[weapon]
         unit.weapon = "治疗杖" if unit.kind=="staff" else Roster.EQUIPPED[HEROES[weapon]]
-    if mount!=0:
+    if showing_reaction():
+        unit.merge({"on_foot":true,"mounted":false,"flying":false,"mount":""},true)
+        if counter_index==Counter.ARMOR:
+            unit.armored = true
+        if counter_index==Counter.PARRY and unit.kind not in ["sword","lance","axe"]:
+            unit.kind = "sword"
+            unit.weapon = "铁剑"
+    elif mount!=0:
         unit.on_foot = mount==1
         unit.mounted = mount>1
         unit.mount = BEASTS[mount]
@@ -53,8 +67,16 @@ func strike(a: Dictionary, b: Dictionary, damage: int, crit := false, hit := tru
 func sample() -> Dictionary:
     # 每次新建演员和演出记录，任意搭配仅用于动作展示。
     var a := fighter()
-    var b: Dictionary = Trial.roster()[8]
-    if a.kind in ["bow","magic","staff","dragon"]:
+    var roster := Trial.roster()
+    var b: Dictionary = roster[8]
+    var ranged: bool = a.kind in ["bow","magic","staff","dragon"]
+    if showing_reaction():
+        # 弓箭引出架势防御和低身，斧劈引出撤步，其余由右侧枪骑士进攻。
+        if counter_index in [Counter.SHIELD,Counter.DUCK] or (ranged and counter_index in [Counter.LIGHT,Counter.HEAVY]):
+            b = roster[5]
+        elif counter_index==Counter.STEP:
+            b = roster[3]
+    elif ranged:
         b.merge({"kind":"bow","weapon":"钢弓"},true)
     var normal := strike(a,b,5)
     var events := [normal]
@@ -63,7 +85,15 @@ func sample() -> Dictionary:
         "critical": events = [strike(a,b,15,true)]
         "dodge": events = [strike(a,b,0,false,false)]
         "block": events = [strike(a,b,0)]
-        "counter": events.append(strike(b,a,4))
+        "counter":
+            match counter_index:
+                Counter.ORIGINAL: events.append(strike(b,a,4))
+                Counter.LIGHT: events.append(strike(b,a,2))
+                Counter.HEAVY: events.append(strike(b,a,10,true))
+                Counter.ARMOR: events = [strike(b,a,3)]
+                Counter.SHIELD,Counter.PARRY: events = [strike(b,a,0)]
+                Counter.DUCK,Counter.LEAN,Counter.STEP: events = [strike(b,a,0,false,false)]
+                Counter.FALL: events = [strike(b,a,a.hp)]
         "follow":
             match follow_index:
                 0: events.append(strike(a,b,6))
@@ -77,7 +107,7 @@ func sample() -> Dictionary:
             if finish_index==4: b.former_ally = true
             events = [strike(a,b,b.hp,finish_index==1)]
     # 只给试演演员补足生命，避免连击中途倒下或触发意外击倒。
-    if SCENE_KEYS[scene]!="defeat":
+    if SCENE_KEYS[scene]!="defeat" and not (showing_reaction() and counter_index==Counter.FALL):
         for unit: Dictionary in [a,b]:
             var required := 1
             for event: Dictionary in events:
@@ -101,6 +131,7 @@ func select(key: String) -> void:
         _:
             var index := SCENE_KEYS.find(key.trim_prefix("arena_"))
             if index>=0:
+                counter_index = (counter_index+1)%COUNTERS.size() if index==scene and SCENE_KEYS[index]=="counter" else 0
                 follow_index = (follow_index+1)%FOLLOW_TITLES.size() if index==scene and SCENE_KEYS[index]=="follow" else 0
                 finish_index = (finish_index+1)%FINISH.size() if index==scene and SCENE_KEYS[index]=="defeat" else 0
                 scene = index
@@ -143,6 +174,8 @@ func prepare(h: Control) -> void:
         option(h,"demo_"+KINDS[i],"剑　斜砍" if cutting else TITLES[i],106,i,i==weapon)
     for i in 8:
         var title: String = SCENES[i]
+        if SCENE_KEYS[i]=="counter":
+            title = "%s  %d/%d  ›" % [COUNTERS[counter_index],counter_index+1,COUNTERS.size()]
         if SCENE_KEYS[i]=="follow":
             title = "%s  %d/%d  ›" % [FOLLOW_TITLES[follow_index],follow_index+1,FOLLOW_TITLES.size()]
         if SCENE_KEYS[i]=="defeat":
@@ -153,6 +186,7 @@ func prepare(h: Control) -> void:
     var cast_title: String = "随武器" if actor==0 else u.name
     if auto_sword: cast_title = u.name+" · 选定可换版"
     var riding: String = "随角色 · 切到步战可换人" if mount==0 and actor==0 and weapon==0 else MOUNTS[mount]
+    if showing_reaction(): riding = MOUNTS[mount]+" · 本段步战"
     var captions := ["角色　"+cast_title+"   ›",
         "骑乘　"+riding+"   ›","慢动作　"+("开  ×0.5" if slow else "关  ×1"),
         "开始试演　"+TITLES[weapon].get_slice("　",0),"返回主菜单"]
@@ -176,7 +210,7 @@ func draw(h: Control) -> void:
     h.box(74,48,1132,590,Color("101b2bf2"))
     h.frame(Rect2(74,48,1132,590),h.GOLD)
     h.label("演 武 场",106,99,220,35,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-    h.label("重复选择「追击」或「击倒」切换片段，末两项试演成长",328,97,846,21,h.MUTED,h.RIGHT)
+    h.label("重复选择「反击」「追击」「击倒」切换片段，击倒末两项试演成长",328,97,846,21,h.MUTED,h.RIGHT)
     h.box(106,114,1068,1,h.EDGE)
     for i in 3:
         h.label(["武 器   /   立即试演","招 式   /   选择片段","出 场   /   试演配置"][i],106+348*i,142,302,18,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -189,6 +223,7 @@ func draw(h: Control) -> void:
         h.label(Prince.Rhythm.Style.NOTES[u.id],952,217,213,17,h.MUTED)
     h.label(u.role+"  ·  "+u.weapon,952,244,213,19,h.BLUE)
     var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]
+    if SCENE_KEYS[scene]=="counter": title = COUNTERS[counter_index]
     if SCENE_KEYS[scene]=="defeat": title = FINISH[finish_index]
     h.label(title,952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     var hint := "选「步剑换人」轮换艾德里安、罗兰、凯尔"
@@ -201,4 +236,6 @@ func draw(h: Control) -> void:
         hint = "骑乘切到「步战」，可轮换艾德里安、罗兰、凯尔"
     elif actor==1 and weapon==0 and mount<=1:
         hint = "选「角色」换人，再用「步剑换人」切换三位剑士"
+    if showing_reaction():
+        hint = "偏转格挡时，非剑枪斧武器临时换为铁剑" if counter_index==Counter.PARRY else "重复选择「反击」查看我方步战受击与闪避"
     h.label(hint+"　·　试演不影响战役与存档",84,676,744,18,h.IVORY)
