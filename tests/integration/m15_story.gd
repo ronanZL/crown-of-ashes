@@ -25,13 +25,13 @@ func run() -> void:
         if game.duel.visible and game.duel.speech_time>0.4 and not saw_line:
             saw_line = true
             await capture("m15-line")
-        if game.celebration.visible and game.celebration._elapsed>1.3 and not saw_level:
+        if game.celebration.visible and game.celebration._elapsed>=game.celebration._finish+game.celebration.GUARD and not saw_level:
             saw_level = true
             await capture("m15-level")
             pad(JOY_BUTTON_A)
         if game.mode=="idle":
             break
-    check(saw_line and saw_level and prince.level==2,"首战、升级及按键跳过")
+    check(saw_line and saw_level and prince.level==2,"首战、升级及手柄确认")
     check(game.mode=="idle" and prince.acted and game.selected.is_empty(),"没有点击穿透")
     var result := game.snapshot()
     button("undo")

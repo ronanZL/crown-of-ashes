@@ -46,13 +46,13 @@ func run() -> void:
     var rng := game.rng.state
     var initial := game.board.transform
     var cells := {}
-    for i in range(1,6):
+    for i in range(1,Faces.COUNT+1):
         for mood: String in Faces.EXPRESSIONS:
             var tex := Faces.display(i,mood,false) as AtlasTexture
             check(tex==Faces.display(i,mood,false) and tex.filter_clip,"缓存")
             check(Rect2(Vector2.ZERO,tex.atlas.get_size()).encloses(tex.region),"分格范围")
             cells[str(i)+str(tex.region)] = true
-    check(cells.size()==45 and Faces.display(6)==Faces.portrait(6) and Faces.display(0)==null,"独立分格和回退")
+    check(cells.size()==306 and Faces.display(6)!=Faces.portrait(6) and Faces.display(35)==null and Faces.display(0)==null,"独立分格和回退")
     var first: Dictionary = Chapters.chapter(0)
     check(Story.emotion(first.intro[1],true,0)=="resolve" and Story.emotion(first.intro[1],true,1)=="shock" and Story.emotion(first.intro[1],true,-1)=="tense","宣誓转折")
     check(Story.emotion(first.outro[1],false,1)=="shock" and Story.emotion(first.outro[1],false,2)=="grief","听者反应")

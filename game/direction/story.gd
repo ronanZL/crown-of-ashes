@@ -93,13 +93,11 @@ static func _actor(hud, who: String, right: bool, active: bool, expression: Stri
     var tint := Color.WHITE if active else Color(0.59,0.63,0.74)
     var y := (8 if active else 26) + rise
     hud.draw_set_transform(Vector2(1236 if right else 44,y),0,Vector2(-4 if right else 4,4))
-    if id <= Faces.STUDIES.size():
+    if id <= Faces.COUNT:
         var eyes := "closed" if blink and expression in ["neutral","resolve","smile"] else expression
         var bust := Faces.display(id,eyes,false)
         var height := 106.0*bust.get_height()/bust.get_width()
         hud.draw_texture_rect(bust,Rect2(-5,108-height,106,height),false,tint)
-    elif id <= Faces.COUNT and not blink:
-        hud.draw_texture(Faces.portrait(id,expression),Vector2.ZERO,tint)
     else:
         var index := id - 1 + (0 if blink else EXTRAS.size())
         var frame := index % 2 * 6 + maxi(0,Faces.MOODS.find(expression))
@@ -135,7 +133,7 @@ static func draw(hud, view: Dictionary, elapsed: float, line_time: float = -1.0)
         var active: bool = pair[i] == speech.speaker
         var expression := emotion(speech,active,time if time<0 or line_time<0 else line_time)
         var id := Book.NAMES.find(pair[i])
-        if expression not in (Faces.EXPRESSIONS if id in range(1,6) else Faces.MOODS):
+        if expression not in (Faces.EXPRESSIONS if id in range(1,Faces.COUNT+1) else Faces.MOODS):
             expression = "neutral"
         _actor(hud,pair[i],i==1,active,expression,time)
     var title: String = view.get("title","")

@@ -92,7 +92,7 @@ func run() -> void:
     data.fast = true
     click("threat")
     data.threat = true
-    await capture("menu",["cinematic","speed","tactical","threat","auto_next","reduced","audio","remap","bars","teach","layout","back"],"settings")
+    await capture("menu",["cinematic","speed","tactical","threat","auto_next","reduced","show_victory","audio","remap","bars","teach","layout","back"],"settings")
     click("bars")
     click("teach")
     click("audio")

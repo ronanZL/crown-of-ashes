@@ -18,12 +18,15 @@ var actor := 0
 var mount := 0
 var scene := 0
 var follow_index := 0
+const FINISH := ["击倒","暴击收招","首领战","残血获胜","昔日同伴","获得经验","升级"]
+var finish_index := 0
+var cast_id := 0
 var slow := false
 
 
 func fighter() -> Dictionary:
-    var unit := Roster.make(HEROES[weapon] if actor==0 else HEROES[actor-1],Vector2i(2,5))
-    if unit.kind!=KINDS[weapon] or KINDS[weapon]=="staff":
+    var unit := Roster.make(cast_id if cast_id>0 else (HEROES[weapon] if actor==0 else HEROES[actor-1]),Vector2i(2,5))
+    if cast_id==0 and (unit.kind!=KINDS[weapon] or KINDS[weapon]=="staff"):
         unit.kind = KINDS[weapon]
         unit.weapon = "治疗杖" if unit.kind=="staff" else Roster.EQUIPPED[HEROES[weapon]]
     if mount!=0:
@@ -57,7 +60,11 @@ func sample() -> Dictionary:
                 2: events = [strike(a,b,15,true),strike(a,b,15,true)]
                 3: events = [strike(a,b,0,false,false),strike(a,b,6)]
                 4: events = [normal,strike(b,a,4),strike(a,b,15,true)]
-        "defeat": events = [strike(a,b,b.hp)]
+        "defeat":
+            if finish_index==2: b.rank = "boss"
+            if finish_index==3: a.hp = 1
+            if finish_index==4: b.former_ally = true
+            events = [strike(a,b,b.hp,finish_index==1)]
     # 只给试演演员补足生命，避免连击中途倒下或触发意外击倒。
     if SCENE_KEYS[scene]!="defeat":
         for unit: Dictionary in [a,b]:
@@ -79,6 +86,7 @@ func select(key: String) -> void:
             var index := SCENE_KEYS.find(key.trim_prefix("arena_"))
             if index>=0:
                 follow_index = (follow_index+1)%FOLLOW_TITLES.size() if index==scene and SCENE_KEYS[index]=="follow" else 0
+                finish_index = (finish_index+1)%FINISH.size() if index==scene and SCENE_KEYS[index]=="defeat" else 0
                 scene = index
 
 
@@ -112,6 +120,8 @@ func prepare(h: Control) -> void:
         var title: String = SCENES[i]
         if SCENE_KEYS[i]=="follow":
             title = "%s  %d/%d  ›" % [FOLLOW_TITLES[follow_index],follow_index+1,FOLLOW_TITLES.size()]
+        if SCENE_KEYS[i]=="defeat":
+            title = "%s  %d/%d  ›" % [FINISH[finish_index],finish_index+1,FINISH.size()]
         option(h,"arena_"+SCENE_KEYS[i],title,454,i,i==scene)
     var u := fighter()
     var captions := ["角色　"+("随武器" if actor==0 else u.name)+"   ›",
@@ -126,7 +136,7 @@ func draw(h: Control) -> void:
     h.box(74,48,1132,590,Color("101b2bf2"))
     h.frame(Rect2(74,48,1132,590),h.GOLD)
     h.label("演 武 场",106,99,220,35,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-    h.label("重复选择「追击」切换组合，点按武器即可试演",328,97,846,21,h.MUTED,h.RIGHT)
+    h.label("重复选择「追击」或「击倒」切换片段，末两项试演成长",328,97,846,21,h.MUTED,h.RIGHT)
     h.box(106,114,1068,1,h.EDGE)
     for i in 3:
         h.label(["武 器   /   立即试演","招 式   /   选择片段","出 场   /   试演配置"][i],106+348*i,142,302,18,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -136,5 +146,6 @@ func draw(h: Control) -> void:
     h.label(u.name,952,202,213,27,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
     h.label(u.role+"  ·  "+u.weapon,952,244,213,19,h.BLUE)
     var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]
+    if SCENE_KEYS[scene]=="defeat": title = FINISH[finish_index]
     h.label(title,952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     h.label("自由搭配仅展示动作，不影响战役与存档",84,676,720,18,h.IVORY)

@@ -1,6 +1,7 @@
 extends Node2D
 
 signal finished
+signal settling
 signal impact(kind: String, critical: bool)
 signal contact_material(kind: String, armor: bool, blocked: bool)
 signal interrupted
@@ -46,10 +47,42 @@ var beats: Array[Rhythm] = []
 var ending := 0.0
 var reduced := false
 var demo := false
+var location := "白 榆 河 渡 口"
+var show_victory := true
+var overlap := false
+var victory := ""
+var victory_start := 0.0
+var victory_duration := 0.0
+
+# 仅在最后一击确实击倒对手且胜者仍在场时延长演出。战役判定和事件保持只读。
+func finish_pose() -> void:
+    victory = ""
+    victory_start = ending
+    victory_duration = 0.0
+    if records.is_empty() or not show_victory:
+        return
+    var last: Dictionary = records.back()
+    var winner: Dictionary = actors[last.source]
+    var loser: Dictionary = actors[last.target]
+    var hp := hp_before(records.size(),winner)
+    if winner.team!=0 or winner.id!=units[0].id or loser.id!=units[1].id or hp<=0:
+        return
+    if not last.hit or hp_before(records.size()-1,loser)<=0 or hp_before(records.size(),loser)>0:
+        return
+    if loser.get("former_ally",false):
+        victory = "somber"
+    elif hp*4<=winner.max_hp:
+        victory = "tired"
+    elif loser.get("rank","")=="boss":
+        victory = "boss"
+    else:
+        victory = "critical" if last.crit else "cool"
+    victory_duration = 0.36 if reduced else float({"cool":0.65,"critical":1.03,"boss":1.55,"tired":0.85,"somber":1.0}[victory])
+    ending += victory_duration
+
 var field: Node2D
 var original: Transform2D
 var sidebar: CanvasItem
-var location := "白 榆 河 渡 口"
 
 
 func _ready() -> void:
@@ -78,7 +111,7 @@ func set_stage(chapter: int, route: String = "") -> void:
     backdrop = stages[chapter]
 
 
-func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool, showcase := false, participants: Array = []) -> void:
+func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool, showcase := false, participants: Array = [], allow_overlap := false) -> void:
     demo = showcase
     field = board
     original = board.transform
@@ -131,6 +164,7 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
                     if uses == 0: beat.exhausted = true
         beats.append(beat)
         ending = beat.end
+    finish_pose()
     speech_time = 0.0
     if demo:
         exchange.clear()
@@ -141,7 +175,20 @@ func play(board: Node2D, a: Dictionary, b: Dictionary, events: Array, fast: bool
     show()
     queue_redraw()
     set_process(true)
-    await finished
+    overlap = allow_overlap and victory in ["cool","critical"] and not reduced and not fast
+    if overlap:
+        # 仅在所有命中已播放后释放结算。画面仍从旧快照读取血量。
+        units = units.duplicate(true)
+        actors = actors.duplicate(true)
+        await settling
+    else:
+        await finished
+
+
+func release_settlement() -> void:
+    if overlap:
+        overlap = false
+        settling.emit()
 
 
 func skip() -> void:
@@ -157,6 +204,7 @@ func skip() -> void:
             sidebar.modulate.a = 1.0
         set_process(false)
         hide()
+        release_settlement()
         finished.emit()
 
 
@@ -179,6 +227,8 @@ func _process(delta: float) -> void:
             impact.emit(beat.kind,hit.crit)
             if not demo:
                 contact_material.emit(beat.kind,actors[hit.target].get("armored",false),hit.damage==0)
+    if overlap and elapsed >= victory_start + victory_duration*0.65:
+        release_settlement()
     if elapsed >= ending + EXIT:
         skip()
     else:
@@ -247,6 +297,8 @@ func gauges(index: int, t: float, alpha: float) -> void:
         title = "协 防"
     elif current.get("assist",false):
         title = "协 攻"
+    if victory!="" and elapsed>=victory_start:
+        title = "收 势"
     draw_rect(Rect2(0, 0, 1280, 114), Color(INK, alpha * 0.94))
     draw_rect(Rect2(0, 112, 1280, 2), Color(GOLD, alpha * 0.75))
     caption(title, 640, 60, 30, Color(GOLD, alpha))
@@ -267,7 +319,9 @@ func gauges(index: int, t: float, alpha: float) -> void:
         caption(u.weapon, x + 240, 52, 20, Color(CREAM, alpha))
         caption("%d / %d" % [roundi(shown), u.max_hp], x + 438, 54, 24, Color(CREAM, alpha))
         draw_rect(Rect2(x, 72, 496, 13), Color("384058", alpha))
-        draw_rect(Rect2(x, 72, 496.0 * hp / u.max_hp, 13), Color(GOLD, alpha))
+        # 失血残影在收招前退至真实血量，防止零血时仍像满槽。
+        var trail := lerpf(float(hp),shown,smoothstep(0.66,0.87,t))
+        draw_rect(Rect2(x, 72, 496.0 * trail / u.max_hp, 13), Color(GOLD, alpha))
         draw_rect(Rect2(x, 72, 496.0 * shown / u.max_hp, 13), Color(color, alpha))
     caption("演 武 场   /   试 映" if demo else location, 147, 704, 18, Color(GOLD, alpha))
     if alpha<0.01:
@@ -416,9 +470,13 @@ func _draw() -> void:
                 link = 1.0-smoothstep(0.0,0.26,t)
             if beat.chained and beats[index+1].follow:
                 link += smoothstep(0.61,0.96,t)
+        var closing := victory if i==attacker and elapsed>=victory_start else ""
+        var progress := 0.0
+        if closing!="":
+            progress = 1.0 if reduced else clampf((elapsed-victory_start)/victory_duration,0,1)
         puppet.draw(self,actor,pos,size,pose,phase,opacity,stride,hit_pos.y,reduced,
             hp,ready,1.0 if severe else 0.0,ground,travel,beat.follow and i==attacker,
-            absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "")
+            absf(beat.planted.y-beat.planted.x),0.0,link,reaction,beat.chain_mode if i==attacker else "",closing,progress)
         if i == attacker:
             missile = puppet.missile_origin
     foreground.draw(self,0.0 if reduced else elapsed,blend,shake)
@@ -442,6 +500,11 @@ func _draw() -> void:
     gauges(index,t,smoothstep(0.45,1.0,zoom))
     if elapsed >= beat.start and elapsed < beat.cue and beat.tier > 0:
         Cutin.draw(self,beat,attacker,striker)
+    if victory=="boss" and elapsed>=victory_start:
+        var quotes := ["守住了。我们继续走。","都还站得稳吗？","走吧，大家在等我们。","这下，村里能睡个安稳觉了。","听，风声又回来了。"]
+        var line: String = quotes[striker.id-1] if striker.id in range(1,6) else "前路已经打开了。"
+        draw_rect(Rect2(333,505,614,54),Color("101729ef"))
+        caption(line,640,541,24,CREAM)
     if not exchange.is_empty() and speech_time>0:
         var frame := Rect2(238,540,804,102)
         draw_rect(frame,Color("0c1429f5"))

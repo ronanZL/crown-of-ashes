@@ -65,6 +65,7 @@ func configure(game: Node, file: String = OPTIONS) -> void:
             var value: Variant = config.get_value("play",key,game.get(key))
             if value is bool:
                 game.set(key,value)
+        game.duel.show_victory = config.get_value("play","show_victory",true)==true
         game.duel.reduced = config.get_value("play","reduced",false)==true
     for channel: String in ["music","ambient","ui","fx0","fx1","fx2","fx3"]:
         var player := AudioStreamPlayer.new()
@@ -83,6 +84,7 @@ func save() -> void:
         config.set_value("volume",key,levels[key])
     for key: String in ["fast","cinematic","threat","teaching","show_bars","tactical","auto_next"]:
         config.set_value("play",key,session.get(key))
+    config.set_value("play","show_victory",session.duel.show_victory)
     config.set_value("play","reduced",session.duel.reduced)
     if config.save(path)!=OK:
         push_warning("设置未能写入磁盘。")
@@ -202,7 +204,11 @@ func impact_layer(weapon: String, armor: bool, blocked: bool) -> void:
         cue("block" if blocked or armor else "hide")
 
 
-func cue(kind: String, critical := false) -> void:
+func growth_chime(step: int) -> void:
+    cue("cursor" if step<0 else "reward",false,1.0+0.065*clampi(step,0,8))
+
+
+func cue(kind: String, critical := false, pitch := 1.0) -> void:
     if not active or levels.master==0 or levels.effects==0:
         return
     if kind=="glint":
@@ -217,7 +223,7 @@ func cue(kind: String, critical := false) -> void:
     if name in ["sword","lance","fist","axe","bow","hide","block","stone","grass","wood","hoof","armor"]:
         strikes += 1
         scale = [1.0,0.953,1.035,0.986,1.054][strikes%5]
-    player.pitch_scale = scale*(0.89 if critical else 1.0)
+    player.pitch_scale = pitch*scale*(0.89 if critical else 1.0)
     player.volume_db = linear_to_db(levels.master*levels.effects/10000.0) - (7.0 if name in ["hide","block"] else 0.0)
     player.play()
     if critical and name!="blast":

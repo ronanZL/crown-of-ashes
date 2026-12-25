@@ -14,8 +14,8 @@ var scene := 0
 
 func select(key: String) -> void:
     match key:
-        "folio_prev": hero = posmod(hero-2,5)+1
-        "folio_next": hero = hero%5+1
+        "folio_prev": hero = posmod(hero-2,Faces.COUNT)+1
+        "folio_next": hero = hero%Faces.COUNT+1
         "folio_mood": expression = (expression+1)%LABELS.size()
         "folio_scene": scene = (scene+1)%SCENES.size()
 
@@ -32,7 +32,7 @@ func prepare(h: Control) -> void:
 # 与演武场及战役名册隔离，事件只供 Duel 播放。
 func sample() -> Dictionary:
     var player := Arena.new()
-    player.actor = Arena.HEROES.find(hero)+1
+    player.cast_id = hero
     player.weapon = Arena.KINDS.find(Roster.make(hero,Vector2i.ZERO).kind)
     player.scene = Arena.SCENE_KEYS.find(["pair","follow","follow","follow","follow","critical","follow"][scene])
     player.follow_index = [0,0,2,4,3,0,1][scene]
@@ -41,10 +41,10 @@ func sample() -> Dictionary:
 
 func draw(h: Control) -> void:
     var unit := Roster.make(hero,Vector2i.ZERO)
-    var tint := Color(ACCENTS[hero-1])
+    var tint := Color(ACCENTS[(hero-1)%ACCENTS.size()])
     h.box(21,21,1238,678,Color("0b1526f5"))
     h.label("人物画廊",64,86,220,33,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-    h.label("%02d  /  05" % hero,278,84,155,19,tint)
+    h.label("%02d  /  %02d" % [hero,Faces.COUNT],278,84,155,19,tint)
     h.label(unit.name+"   ·   "+unit.role,452,85,392,31,tint,h.CENTER,true)
     h.label(unit.weapon,922,82,295,22,h.IVORY,h.RIGHT)
     var mood: String = Faces.EXPRESSIONS[expression]
@@ -59,6 +59,7 @@ func draw(h: Control) -> void:
         h.label(label,x,150,372,19,col,h.CENTER,true)
         var tex := Faces.portrait(hero,mood if expression<6 else "neutral") if i==0 else Faces.display(hero,mood if i==1 else "critical",false)
         var w := 264 if i==0 else 326
+        w = mini(w,floori(325.0*tex.get_width()/tex.get_height()))
         var height := roundi(w*tex.get_height()/float(tex.get_width()))
         h.draw_texture_rect(tex,Rect2(x+(372-w)*0.5,480-height,w,height),false)
         h.box(x,480,372,2,col)

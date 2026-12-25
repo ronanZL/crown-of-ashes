@@ -184,7 +184,7 @@ func _camp() -> void:
     note = "在主画面查看详情"
     if game.mode=="reward":
         heading = "成长记录"
-        button("@accept","跳过",Rect2(390,480,500,84))
+        button("@accept","快进 / 确认",Rect2(390,480,500,84))
         return
     if game.mode=="status":
         heading = "战场档案"

@@ -168,6 +168,9 @@ func setup(field: Script, rules: Script, interface: Script, art: RefCounted) -> 
     add_child(director)
     add_child(status_screen)
     add_child(celebration)
+    celebration.manual = true
+    celebration.chime.connect(sound.growth_chime)
+    celebration.xp_tick.connect(sound.growth_chime.bind(-1))
     careers.promoted.connect(celebrate.bind("career"))
     campaign.capture_growth = not instant
     position_board()
@@ -216,7 +219,7 @@ func refresh() -> void:
         "markers":campaign.markers(), "remaining":campaign.book.remaining,
         "can_undo":campaign.book.can_undo(), "slots":campaign.slots, "saving":campaign.saving,
         "flags":campaign.flags, "report":campaign.report,
-        "cinematic": cinematic, "hidden_ids": hidden_ids, "reduced": duel.reduced,
+        "show_victory": duel.show_victory, "cinematic": cinematic, "hidden_ids": hidden_ids, "reduced": duel.reduced,
         "selected": selected, "target": target, "preview": preview, "moves": moves,
         "hover": at(hover_cell), "hover_cell": hover_cell, "attacks": attacks,
         "danger": danger if threat and team == 0 and mode != "busy" else [],
@@ -1097,6 +1100,8 @@ func action(key: String) -> void:
     if key.begins_with("volume_") and mode=="menu":
         sound.cycle(key.trim_prefix("volume_"))
         sound.cue("button")
+    elif key == "show_victory":
+        duel.show_victory = not duel.show_victory
     elif key == "reduced":
         duel.reduced = not duel.reduced
     elif key == "speed":
@@ -1320,7 +1325,7 @@ func action(key: String) -> void:
             await MapCommands.after_attack(self)
         await finish_unit()
         return
-    if key in ["reduced","fast","speed","threat","cinematic"]:
+    if key in ["show_victory","reduced","fast","speed","threat","cinematic"]:
         sound.save()
     refresh()
 
@@ -1342,10 +1347,23 @@ func showcase(kind: String) -> void:
     var sample := arena.sample()
     var old_speed: float = duel.speed
     var previous := duel.preview_speed
+    var reward := arena.finish_index if arena.SCENE_KEYS[arena.scene]=="defeat" else 0
     duel.preview_speed = 0.5 if arena.slow else 1.0
     await duel.play(board,sample.a,sample.b,sample.events,false,true)
     duel.speed = old_speed
     duel.preview_speed = previous
+    if reward>=5:
+        # 试演只使用独立副本，不访问战役成长随机流或存档。
+        var before: Dictionary = sample.a.duplicate(true)
+        before.xp = 82 if reward==6 else 31
+        var after := before.duplicate(true)
+        after.xp = 14 if reward==6 else 63
+        if reward==6:
+            after.level += 1
+            for key: String in ["max_hp","str","skl","spd","def"]:
+                after[key] += 1
+            after.hp += 1
+        await celebrate(before,after,"xp")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1477,7 +1495,11 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
         message = "%s 与 %s 交战" % [a.name, d.name]
         refresh()
         duel.exchange = exchange
-        await duel.play(board, a, d, main, fast, false, army)
+        var simple := campaign.chapter>=0 and main.size()==events.size() and not rushing
+        for hit: Dictionary in main:
+            if hit.get("assist",false) or hit.has("covered") or actors[hit.target].team==0:
+                simple = false
+        await duel.play(board, a, d, main, fast, false, army,simple)
         hidden_ids = []
     for event: Dictionary in events:
         var source: Dictionary = actors[event.source]
@@ -1515,6 +1537,14 @@ func present_exchange(a: Dictionary, d: Dictionary, events: Array) -> void:
                 break
     if campaign.chapter >= 0:
         campaign.grant(a,d,events)
+    # 普通经验条叠在收招末尾。升级、代承和剧情仍按完整顺序展示。
+    if staged and duel.visible:
+        if campaign.celebrations.size()==1:
+            var pair: Array = campaign.celebrations[0]
+            if pair[0].level==pair[1].level:
+                await present_growth()
+        if duel.visible:
+            await duel.finished
     if staged:
         refresh()
     await present_growth()

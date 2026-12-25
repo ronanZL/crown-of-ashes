@@ -124,6 +124,15 @@ def suites():
 
 def extended_suites():
     return [
+        ("cast18b","m18b_finish/cast.gd","M18B_CAST_OK"),
+        ("portraits18b1","m18b_art1/check.gd","M18B_ART1 failures=0"),
+        ("portraits18b2","m18b_art2/check.gd","M18B_ART2 failures=0"),
+        ("portraits18b3","m18b_art3/check.gd","M18-B art3 failures: 0"),
+        ("portraits18b4","m18b_art4/check.gd","M18B_ART4 frames=72 failures=0"),
+        ("turn18b","m18b_turn/check.gd","M18B_TURN_OK"),
+        ("growth18b","m18b_growth/check.gd","M18B_GROWTH PASS"),
+        ("overlap18b","m18b_finish/overlap.gd","M18B_OVERLAP_OK"),
+        ("finish18b","m18b_finish/check.gd","M18B_FINISH_OK"),
         ("cast18","m18_cast/check.gd","M18_CAST failures=0"),
         ("reel18","m18_cast/reel.gd","M18_REEL_OK"),
         ("stance18","m18_stance/check.gd","M18_STANCE_OK"),

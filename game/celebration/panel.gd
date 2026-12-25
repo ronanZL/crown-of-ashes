@@ -1,6 +1,7 @@
 extends Control
 
 signal chime(step: int)
+signal xp_tick
 
 const STEP := 0.18
 const GUARD := 0.35
@@ -106,7 +107,8 @@ func play(before: Dictionary, after: Dictionary, kind: String, fast: bool, reduc
     _waiting = manual and level_up and not fast and not reduced
     _next_step = 0
     _elapsed = _finish if reduced else 0.0
-    var duration: float = _finish + (0.32 if minor else 1.85)
+    var tick_at := 0.0
+    var duration: float = _finish + (0.68 if minor else 1.85)
     show()
     set_process_input(true)
     queue_redraw()
@@ -120,6 +122,9 @@ func play(before: Dictionary, after: Dictionary, kind: String, fast: bool, reduc
             continue
         var dt := get_process_delta_time()
         _elapsed += minf(dt, STEP) if _waiting else dt * (3.0 if fast else 1.0)
+        if kind=="xp" and not reduced and not fast and tick_at<_fill_time and _elapsed>=tick_at:
+            xp_tick.emit()
+            tick_at = _elapsed+0.105
         if level_up and not reduced:
             while _next_step < _changed.size() and _elapsed >= _fill_time + _next_step * STEP:
                 chime.emit(_next_step)
@@ -147,7 +152,8 @@ func _input(event: InputEvent) -> void:
         if _elapsed < _finish + GUARD or not event.is_pressed() or event.is_echo():
             return
         var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
-        if event is InputEventScreenTouch or click or event.is_action_pressed("ui_accept"):
+        var pad: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A
+        if event is InputEventScreenTouch or click or pad or event.is_action_pressed("ui_accept"):
             skip()
         return
     if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventScreenTouch:
@@ -219,7 +225,11 @@ func _draw() -> void:
         _text(486, 586, 616, "「%s」" % _remark(), 24, PAPER)
     if _waiting:
         if _elapsed >= _finish + GUARD:
-            _text(430, 698, 420, "轻触或按确认键继续", 22, GOLD)
+            var session := get_parent()
+            if session and session.get("hud") and session.hud.bindings and session.hud.controls!="touch":
+                preload("res://ui/prompts.gd").footer(self,_font,[["accept","确认继续"]],Vector2(640,689))
+            else:
+                _text(430, 698, 420, "轻触或按确认键继续", 22, GOLD)
     else:
         _text(750, 698, 412, "按键或轻触跳过", 19, PAPER, HORIZONTAL_ALIGNMENT_RIGHT)
 

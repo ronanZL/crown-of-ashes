@@ -120,7 +120,7 @@ static func draw(duel: Node2D, beat: Rhythm, attacker: int, u: Dictionary) -> vo
                 Vector2(x+r,0),Vector2(x,r)]),Color(LIGHT,a))
     var slide := roundf(14*smoothstep(0,0.28,motion)+7*motion-13)*4
     var face := origin+Vector2((-148+slide)*d,0)
-    var study: bool = u.team==0 and u.id in range(1,6)
+    var study: bool = u.team==0 and u.id in range(1,Portraits.COUNT+1)
     var portrait := Portraits.display(u.id,"critical" if study else "resolve",false) if u.team==0 else null
     var shine := a*(0.42 if reduced else 1.0-smoothstep(0.0,0.29,absf(p-0.39)))
     if study:
