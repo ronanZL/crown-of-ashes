@@ -5,7 +5,8 @@ const Trial = preload("res://core/contracts/trial.gd")
 const Portraits = preload("res://assets/portraits/atlas.gd")
 const KINDS := ["sword","lance","axe","bow","fist","magic","staff","dragon"]
 const TITLES := ["剑　突刺","枪　挺枪","斧　重劈","弓　贯射","拳套　震击","法器　魔弹","杖　圣光","龙石　吐息"]
-const HEROES := [1,3,4,5,14,7,10,26]
+const HEROES := [1,3,4,5,14,7,10,26,2]
+const FOLLOW_TITLES := ["追击","暴击 → 普攻","双暴击","落空 → 追击","反击后暴击追击"]
 const SCENES := ["普攻 → 暴击","普攻","暴击","闪避","格挡","反击","追击","击倒"]
 const SCENE_KEYS := ["pair","normal","critical","dodge","block","counter","follow","defeat"]
 const MOUNTS := ["随角色","步战","战马","飞龙","狮鹫"]
@@ -16,6 +17,7 @@ var weapon := 0
 var actor := 0
 var mount := 0
 var scene := 0
+var follow_index := 0
 var slow := false
 
 
@@ -47,8 +49,23 @@ func sample() -> Dictionary:
         "dodge": events = [strike(a,b,0,false,false)]
         "block": events = [strike(a,b,0)]
         "counter": events.append(strike(b,a,4))
-        "follow": events.append(strike(a,b,6))
+        "follow":
+            match follow_index:
+                0: events.append(strike(a,b,6))
+                1: events = [strike(a,b,15,true),normal]
+                2: events = [strike(a,b,15,true),strike(a,b,15,true)]
+                3: events = [strike(a,b,0,false,false),strike(a,b,6)]
+                4: events = [normal,strike(b,a,4),strike(a,b,15,true)]
         "defeat": events = [strike(a,b,b.hp)]
+    # 只给试演演员补足生命，避免连击中途倒下或触发意外击倒。
+    if SCENE_KEYS[scene]!="defeat":
+        for unit: Dictionary in [a,b]:
+            var required := 1
+            for event: Dictionary in events:
+                if event.target==unit.id:
+                    required += int(event.damage)
+            unit.hp = maxi(unit.hp,required)
+            unit.max_hp = maxi(unit.max_hp,unit.hp)
     return {"a":a,"b":b,"events":events}
 
 
@@ -60,6 +77,7 @@ func select(key: String) -> void:
         _:
             var index := SCENE_KEYS.find(key.trim_prefix("arena_"))
             if index>=0:
+                follow_index = (follow_index+1)%FOLLOW_TITLES.size() if index==scene and SCENE_KEYS[index]=="follow" else 0
                 scene = index
 
 
@@ -90,7 +108,10 @@ func prepare(h: Control) -> void:
     for i in 8:
         option(h,"demo_"+KINDS[i],TITLES[i],106,i,i==weapon)
     for i in 8:
-        option(h,"arena_"+SCENE_KEYS[i],SCENES[i],454,i,i==scene)
+        var title: String = SCENES[i]
+        if SCENE_KEYS[i]=="follow":
+            title = "%s  %d/%d  ›" % [FOLLOW_TITLES[follow_index],follow_index+1,FOLLOW_TITLES.size()]
+        option(h,"arena_"+SCENE_KEYS[i],title,454,i,i==scene)
     var u := fighter()
     var captions := ["角色　"+("随武器" if actor==0 else u.name)+"   ›",
         "骑乘　"+MOUNTS[mount]+"   ›","慢动作　"+("开  ×0.5" if slow else "关  ×1"),
@@ -104,7 +125,7 @@ func draw(h: Control) -> void:
     h.box(74,48,1132,590,Color("101b2bf2"))
     h.frame(Rect2(74,48,1132,590),h.GOLD)
     h.label("演 武 场",106,99,220,35,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-    h.label("选择招式与出场角色，点按武器即可试演",328,97,846,21,h.MUTED,h.RIGHT)
+    h.label("重复选择「追击」切换组合，点按武器即可试演",328,97,846,21,h.MUTED,h.RIGHT)
     h.box(106,114,1068,1,h.EDGE)
     for i in 3:
         h.label(["武 器   /   立即试演","招 式   /   选择片段","出 场   /   试演配置"][i],106+348*i,142,302,18,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -113,5 +134,6 @@ func draw(h: Control) -> void:
     h.draw_texture_rect(Portraits.portrait(u.id,"resolve"),Rect2(810,161,132,154),false)
     h.label(u.name,952,202,213,27,h.IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
     h.label(u.role+"  ·  "+u.weapon,952,244,213,19,h.BLUE)
-    h.label(SCENES[scene],952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+    var title: String = FOLLOW_TITLES[follow_index] if SCENE_KEYS[scene]=="follow" else SCENES[scene]
+    h.label(title,952,288,213,21,h.GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
     h.label("自由搭配仅展示动作，不影响战役与存档",84,676,720,18,h.IVORY)
