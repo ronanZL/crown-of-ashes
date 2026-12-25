@@ -14,6 +14,7 @@ var hue := Color("82eeff")
 var relic := false
 var awake := false
 var armored := false
+var signature := 0
 
 
 func _init(u: Dictionary) -> void:
@@ -54,8 +55,23 @@ func _init(u: Dictionary) -> void:
         lean = 0.12
         angle = -0.15
         cloak = 0.19
+    elif role in ["猎人","弓箭手","狙击手","神射手"]:
+        spread = 4 if role=="猎人" else 2
+        lean = 0.16 if role=="猎人" else -0.11
+        hips = Vector2(-2,3) if role=="猎人" else Vector2(1,-1)
+    elif role in ["战士","海盗","狂战士","格斗士","龙裔","魔导人偶"]:
+        spread = 5
+        lean = 0.21
+        hips = Vector2(-2,3)
+        cloak = 0.32
+    elif role in ["魔法师","暗术师","修士","神官","贤者","主教"]:
+        spread = -4
+        lean = 0.19 if role=="暗术师" else -0.14
+        cloak = -0.13
 
     var id: int = u.get("id",0)
+    if id in Relics.TABLE and u.get("kind","")==Relics.TABLE[id][0]:
+        signature = id
     relic = id in Relics.TABLE and u.get("weapon","") == Relics.title(id)
     awake = u.get("personal",{}).get("awakened",false) or u.get("arts",{}).get("awakened",false)
     if u.get("rank","") == "boss" or u.get("sprite","") == "captain":
@@ -87,24 +103,43 @@ func _init(u: Dictionary) -> void:
 
 # 专属蓄力姿态叠加在武器动作上。
 func flourish(power: float) -> void:
+    # 专属武器持有人的重心与握距，不改变暴击等级。
+    if mark=="":
+        match signature:
+            10: lean -= 0.38*power
+            14: hips += Vector2(6,5)*power
+            16: hips += Vector2(-3,4)*power
+            18: lean += 0.41*power
+            19: hips += Vector2(4,6)*power
+            20:
+                grip += Vector2(11,-5)*power
+                angle += 0.49*power
+            21:
+                grip += Vector2(-8,4)*power
+                angle += 0.48*power
+            25:
+                grip += Vector2(5,8)*power
+                angle -= 0.44*power
+            26: lean -= 0.45*power
     match mark:
         "dawn":
-            grip += Vector2(26,-11)*power
-            angle += 1.46*power
-            lean -= 0.23*power
+            grip += Vector2(9,-8)*power
+            angle -= 0.65*power
+            lean -= 0.25*power
         "oath":
-            grip += Vector2(22,14)*power
-            angle += 2.80*power
-            hips.y += 5*power
+            grip += Vector2(12,-16)*power
+            angle += 0.54*power
+            hips.y += 3*power
+            lean += 0.22*power
         "rose":
-            grip += Vector2(-5,14)*power
-            angle += 1.73*power
-            lean -= 0.49*power
+            grip += Vector2(-7,8)*power
+            angle -= 0.33*power
+            lean -= 0.38*power
         "boss":
-            hips += Vector2(-6,8)*power
-            lean += 0.39*power
-            grip += Vector2(-6,-6)*power
-            angle -= 0.36*power
+            hips += Vector2(-4,4)*power
+            lean += 0.35*power
+            grip += Vector2(-5,-6)*power
+            angle -= 0.26*power
 
 
 func crest(canvas: Node2D, center: Vector2, strength: float) -> void:
